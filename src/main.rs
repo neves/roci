@@ -34,7 +34,7 @@ fn main() -> ExitCode {
     );
     if help_flag || (leaf.is_none() && args.peek().is_none()) {
         if let Some(text) = help::lookup(&path) {
-            if leaf.is_none() {
+            if !path.is_empty() && leaf.is_none() {
                 eprint!("{text}");
                 return ExitCode::from(2);
             }

@@ -2,6 +2,8 @@
 from importlib.metadata import version
 from pathlib import Path
 import sys
+import subprocess
+import zlib
 
 import click
 import help_data
@@ -33,6 +35,8 @@ def inventory(service):
 def main():
     if sys.version_info[:2] != (3, 12) or version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
         raise SystemExit("Expected Python 3.12, oci-cli 3.98.0 and oci 2.194.0")
+    output=subprocess.check_output([Path(sys.executable).with_name("oci"), "--help"])
+    (ROOT / "data/root.zlib").write_bytes(zlib.compress(output, 9))
     names=sorted(set(cli.commands) | set(service_mapping))
     context=mp.get_context("fork" if sys.platform=="linux" else "spawn")
     with context.Pool(2,maxtasksperchild=1) as pool:

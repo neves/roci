@@ -2,7 +2,11 @@ use std::process::Command;
 
 #[test]
 fn unsupported_invocations_do_not_report_success() {
-    for args in [&[][..], &["os", "--version"], &["--version=bad"]] {
+    for args in [
+        &["bogus", "--help"][..],
+        &["os", "--version"],
+        &["--version=bad"],
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
             .args(args)
             .output()
@@ -41,4 +45,22 @@ fn known_unimplemented_commands_fail_without_config() {
         output.stderr,
         b"roci: compute instance list is not implemented yet\n"
     );
+}
+
+#[test]
+fn root_help_aliases_and_no_arguments() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("cases/help.json")).unwrap();
+    let expected = cases.iter().find(|c| c["id"] == "help-root").unwrap()["stdout"]
+        .as_str()
+        .unwrap();
+    for args in [&[][..], &["-h"], &["-?"]] {
+        let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, expected.as_bytes());
+        assert!(result.stderr.is_empty());
+    }
 }

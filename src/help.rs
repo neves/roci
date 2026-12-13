@@ -9,6 +9,12 @@ fn load(bytes: &[u8]) -> HashMap<String, String> {
 }
 
 pub fn lookup(path: &str) -> Option<String> {
+    if path.is_empty() {
+        let data = include_bytes!("../data/root.zlib");
+        return Some(
+            String::from_utf8(miniz_oxide::inflate::decompress_to_vec_zlib(data).unwrap()).unwrap(),
+        );
+    }
     let service = path.split(' ').next().unwrap();
     let index = SERVICES
         .binary_search_by_key(&service, |(name, _)| *name)
