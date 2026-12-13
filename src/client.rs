@@ -14,6 +14,7 @@ pub struct Options {
     config: Option<String>,
     profile: Option<String>,
     endpoint: Option<String>,
+    federation: Option<String>,
     region: Option<String>,
     connect: i64,
     read: i64,
@@ -82,6 +83,7 @@ impl Options {
                 "--region" => &mut opts.region,
                 "--query" => &mut opts.query,
                 "--output" => &mut opts.output,
+                "--federation-endpoint" => &mut opts.federation,
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
             };
@@ -128,47 +130,64 @@ pub fn execute<'a>(
 
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
-    let values = crate::config::load(opts.config, opts.profile)?;
-    let field = |key: &str| {
-        values
-            .get(key)
-            .map(String::as_str)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| format!("missing config value {key}"))
-    };
-    let origin = match opts.endpoint {
-        Some(origin) => origin,
-        None => {
-            let region = opts.region;
-            let region = match region.as_deref() {
-                Some(r) => r,
-                None => field("region")?,
-            };
-            crate::endpoint::origin(op.domain, region)?
-        }
-    };
-    let mut url = crate::endpoint::endpoint(&origin, "/")?;
-    let key_id = if opts.auth.as_deref() == Some("security_token") {
-        crate::auth::session(&values)?
-    } else {
-        format!(
-            "{}/{}/{}",
-            field("tenancy")?,
-            field("user")?,
-            field("fingerprint")?
-        )
-    };
-    let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout_connect(timeouts.0)
         .timeout_read(timeouts.1)
         .build();
-    let key = crate::signer::load(
-        expand(field("key_file")?)?,
-        pass.as_deref()
-            .or_else(|| values.get("pass_phrase").map(String::as_str)),
-    )?;
+    let (mut url, key_id, key) = if opts.auth.as_deref() == Some("instance_principal") {
+        let principal = crate::instance::acquire(&agent, opts.federation)?;
+        let origin = match opts.endpoint {
+            Some(origin) => origin,
+            None => crate::endpoint::origin(
+                op.domain,
+                opts.region.as_deref().unwrap_or(&principal.region),
+            )?,
+        };
+        (
+            crate::endpoint::endpoint(&origin, "/")?,
+            principal.key_id,
+            principal.key,
+        )
+    } else {
+        let values = crate::config::load(opts.config, opts.profile)?;
+        let field = |key: &str| {
+            values
+                .get(key)
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| format!("missing config value {key}"))
+        };
+        let origin = match opts.endpoint {
+            Some(origin) => origin,
+            None => {
+                let region = opts.region;
+                let region = match region.as_deref() {
+                    Some(r) => r,
+                    None => field("region")?,
+                };
+                crate::endpoint::origin(op.domain, region)?
+            }
+        };
+        let url = crate::endpoint::endpoint(&origin, "/")?;
+        let key_id = if opts.auth.as_deref() == Some("security_token") {
+            crate::auth::session(&values)?
+        } else {
+            format!(
+                "{}/{}/{}",
+                field("tenancy")?,
+                field("user")?,
+                field("fingerprint")?
+            )
+        };
+        let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
+        let key = crate::signer::load(
+            expand(field("key_file")?)?,
+            pass.as_deref()
+                .or_else(|| values.get("pass_phrase").map(String::as_str)),
+        )?;
+        (url, key_id, key)
+    };
     let stream = matches!(op.response, crate::operation::Response::Stream);
     let mut head = stream;
     let mut params = args.clone();

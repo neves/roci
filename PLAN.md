@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R33c.** Take the first open item, split broad items into smaller
+**Start with R34.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -134,7 +134,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R33a** Reuse the in-memory signing identity and transport across requests.
 - [x] **R33b** Validate instance certificate identity and fingerprint.
 - [x] **R33b2** Sign a local federation request with the instance key.
-- [ ] **R33c** Test an instance-principal command end to end with fake metadata and federation.
+- [x] **R33c** Test an instance-principal command end to end with fake metadata and federation.
 - [ ] **R34** Add resource principals using isolated environment fixtures.
 - [ ] **R35** Audit all remaining Engine keys, transport options and generated
   failures. Append one step per gap until every Generated leaf passes its

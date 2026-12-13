@@ -68,6 +68,10 @@ fn decrypt_legacy(pem: &str, password: &str) -> Result<RsaKeyPair> {
 pub fn load(path: PathBuf, pass: Option<&str>) -> Result<RsaKeyPair> {
     crate::config::warn_permissions(&path);
     let text = zeroize::Zeroizing::new(std::fs::read_to_string(path)?);
+    parse(&text, pass)
+}
+
+pub fn parse(text: &str, pass: Option<&str>) -> Result<RsaKeyPair> {
     let text = text.trim().trim_end_matches("OCI_API_KEY").trim();
     if text.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
         return password(pass, rpassword::prompt_password).and_then(|p| decrypt_pkcs8(text, &p));

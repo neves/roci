@@ -10,6 +10,8 @@ lto = true
 panic = "abort"
 
 [dependencies]
+rand = "0.8"
+rsa = "0.9"
 tempfile = "3"
 base64 = "0.22"
 httpdate = "1"
@@ -33,9 +35,7 @@ jmespath = "0.5.0"
 x509-cert = "0.2.5"
 
 [dev-dependencies]
-rand = "0.8"
 rcgen = "0.13"
-rsa = "0.9"
 tiny_http = "0.12"
 
 # Keep ephemeral test-key generation fast on debug builds.

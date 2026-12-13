@@ -8,6 +8,7 @@ mod endpoint;
 mod help;
 mod index;
 mod input;
+mod instance;
 mod namespace;
 mod operation;
 mod output;
