@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "dns record zone patch": (oci.dns.DnsClient, "patch_zone_records"),
     "os ns update-metadata": (oci.object_storage.ObjectStorageClient, "update_namespace_metadata"),
     "os bucket create": (oci.object_storage.ObjectStorageClient, "create_bucket"),
     "os bucket list": (oci.object_storage.ObjectStorageClient, "list_buckets"),
@@ -34,8 +35,8 @@ def operation(client, method):
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "header_params"
                 and isinstance(node.value, ast.Dict)):
             for key, value in zip(node.value.keys, node.value.values):
-                if key.value in ("if-match", "if-none-match"):
-                    headers.append((key.value, ast.literal_eval(value.args[0])))
+                if key.value.lower() in ("if-match", "if-none-match", "if-unmodified-since"):
+                    headers.append((key.value.lower(), ast.literal_eval(value.args[0])))
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "path_params"
                 and isinstance(node.value, ast.Dict)):
             path_params = [(k.value, v.id) for k, v in zip(node.value.keys, node.value.values)]
@@ -56,9 +57,10 @@ def operation(client, method):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
             fields["response"] = ast.literal_eval(node.value)
-    assert fields["method"] in ("GET", "POST", "PUT")
+    assert fields["method"] in ("GET", "POST", "PUT", "PATCH")
     body = []
     inputs = {
+        "patch_zone_records": oci.dns.models.PatchZoneRecordsDetails,
         "create_bucket": oci.object_storage.models.CreateBucketDetails,
         "update_namespace_metadata": oci.object_storage.models.UpdateNamespaceMetadataDetails,
     }
@@ -67,8 +69,9 @@ def operation(client, method):
         body = [(wire, name, details.swagger_types[name]) for name, wire in details.attribute_map.items()]
     model = []
     model_name = fields["response"].removeprefix("list[").removesuffix("]")
-    if model_name in ("Bucket", "BucketSummary", "NamespaceMetadata"):
-        definition = getattr(oci.object_storage.models, model_name)()
+    if model_name in ("Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
+        definition = (oci.dns.models.Record() if model_name == "RecordCollection"
+                      else getattr(oci.object_storage.models, model_name)())
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
     return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],

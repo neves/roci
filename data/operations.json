@@ -1,4 +1,86 @@
 {
+  "dns record zone patch": {
+    "method": "PATCH",
+    "body": [
+      [
+        "items",
+        "items",
+        "list[RecordOperation]"
+      ]
+    ],
+    "headers": [
+      [
+        "if-match",
+        "if_match"
+      ],
+      [
+        "if-unmodified-since",
+        "if_unmodified_since"
+      ]
+    ],
+    "model": [
+      [
+        "domain",
+        "domain",
+        "str"
+      ],
+      [
+        "recordHash",
+        "record-hash",
+        "str"
+      ],
+      [
+        "isProtected",
+        "is-protected",
+        "bool"
+      ],
+      [
+        "rdata",
+        "rdata",
+        "str"
+      ],
+      [
+        "rrsetVersion",
+        "rrset-version",
+        "str"
+      ],
+      [
+        "rtype",
+        "rtype",
+        "str"
+      ],
+      [
+        "ttl",
+        "ttl",
+        "int"
+      ]
+    ],
+    "path_params": [
+      [
+        "zoneNameOrId",
+        "zone_name_or_id"
+      ]
+    ],
+    "service": "dns",
+    "domain": "dns",
+    "name": "patch_zone_records",
+    "path": "/20180115/zones/{zoneNameOrId}/records",
+    "response": "RecordCollection",
+    "query": [
+      [
+        "scope",
+        "scope"
+      ],
+      [
+        "viewId",
+        "view_id"
+      ],
+      [
+        "compartmentId",
+        "compartment_id"
+      ]
+    ]
+  },
   "os ns update-metadata": {
     "method": "PUT",
     "body": [

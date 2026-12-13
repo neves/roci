@@ -1,0 +1,65 @@
+[
+  {
+    "id": "dns-record-zone-patch-other1",
+    "argv": [
+      "dns",
+      "record",
+      "zone",
+      "patch",
+      "--zone-name-or-id",
+      "example.test",
+      "--items",
+      "[]"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"items\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/20180115/zones/example.test/records",
+      "method": "PATCH",
+      "body": "{\"items\": []}",
+      "reply": {
+        "items": []
+      },
+      "status": 200,
+      "headers": {}
+    }
+  },
+  {
+    "id": "dns-record-zone-patch-patch0",
+    "argv": [
+      "dns",
+      "record",
+      "zone",
+      "patch",
+      "--zone-name-or-id",
+      "example.test",
+      "--items",
+      "[{\"domain\":\"example.test\",\"operation\":\"ADD\",\"rtype\":\"A\",\"ttl\":30,\"rdata\":\"192.0.2.1\"}]",
+      "--if-match",
+      "etag1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"items\": [\n      {\n        \"domain\": \"example.test\",\n        \"is-protected\": null,\n        \"rdata\": \"192.0.2.1\",\n        \"record-hash\": null,\n        \"rrset-version\": null,\n        \"rtype\": \"A\",\n        \"ttl\": 30\n      }\n    ]\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/20180115/zones/example.test/records",
+      "method": "PATCH",
+      "body": "{\"items\": [{\"domain\": \"example.test\", \"operation\": \"ADD\", \"rtype\": \"A\", \"ttl\": 30, \"rdata\": \"192.0.2.1\"}]}",
+      "reply": {
+        "items": [
+          {
+            "domain": "example.test",
+            "rtype": "A",
+            "ttl": 30,
+            "rdata": "192.0.2.1"
+          }
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "if-match": "etag1"
+      }
+    }
+  }
+]

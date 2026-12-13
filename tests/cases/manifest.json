@@ -58,5 +58,10 @@
     "key": "os ns update-metadata",
     "kind": "leaf",
     "cases": "os-ns-update-metadata.json"
+  },
+  {
+    "key": "dns record zone patch",
+    "kind": "leaf",
+    "cases": "dns-record-zone-patch.json"
   }
 ]
