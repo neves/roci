@@ -70,6 +70,8 @@ bds instance install-patch
 bds instance install-patch-batching-based-odh-patching-config
 bds instance install-patch-domain-based-odh-patching-config
 bds instance install-patch-downtime-based-odh-patching-config
+bv backup copy
+bv boot-volume-backup copy
 capacity-management demand-signal occm-demand-signal-item create
 capacity-management demand-signal occm-demand-signal-item update
 capacity-management occ-capacity-request create
@@ -372,6 +374,7 @@ db pluggable-database relocate-pdb
 db pluggable-database remote-clone
 db system launch-from-database
 db system launch-from-db-system
+db system patch
 db system update
 db upgrade-history get
 db vm-cluster create
@@ -534,6 +537,7 @@ gdp pipeline update
 generative-ai imported-model create-from-huggingface
 generative-ai imported-model create-from-objectstorage
 generative-ai imported-model update
+generative-ai-data enrichment-jobs cancel
 generative-ai-data enrichment-jobs generate
 generative-ai-data enrichment-jobs generate-delta-refresh
 generative-ai-data enrichment-jobs generate-full-build
@@ -570,6 +574,7 @@ iam tag retire
 iam tag update
 iam tag-namespace reactivate
 iam tag-namespace retire
+iam tag-namespace update
 iam user api-key upload
 identity-domains api-key create
 identity-domains app create

@@ -2259,3 +2259,99 @@ fn iam_tag_state_and_group_parameters() {
         "Usage: oci iam group add-user [OPTIONS]\n\nError: Missing option(s) --group-id.\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn sdk_callback_requests() {
+    for key in ["bv backup copy", "bv boot-volume-backup copy"] {
+        let mut case = generated_case(key);
+        let region = case
+            .argv
+            .iter()
+            .position(|arg| arg == "--destination-region")
+            .unwrap()
+            + 1;
+        case.argv[region] = "us-phoenix-1".into();
+        case.argv.extend([
+            "--display-name".into(),
+            "test".into(),
+            "--kms-key-id".into(),
+            "example-key".into(),
+        ]);
+        case.argv
+            .extend(["--opc-request-id".into(), "callback-case".into()]);
+        let request = case.request.as_mut().unwrap();
+        request.request_id = Some("callback-case".into());
+        request.body = r#"{"destinationRegion": "us-phoenix-1", "displayName": "test", "kmsKeyId": "example-key"}"#.into();
+        check(&case).unwrap();
+    }
+
+    let mut case = generated_case("generative-ai-data enrichment-jobs cancel");
+    case.argv
+        .extend(["--opc-request-id".into(), "callback-case".into()]);
+    let request = case.request.as_mut().unwrap();
+    request.request_id = Some("callback-case".into());
+    request.reply = serde_json::json!({});
+    check(&case).unwrap();
+
+    let mut case = generated_case("db system patch");
+    case.argv
+        .extend(["--is-older-version-acknowledged".into(), "false".into()]);
+    case.request.as_mut().unwrap().body =
+        r#"{"version": {"patchId": "example2", "isOlderVersionAcknowledged": false, "action": "APPLY"}}"#.into();
+    check(&case).unwrap();
+
+    let mut case = generated_case("iam tag-namespace update");
+    case.argv.extend([
+        "--description".into(),
+        "test".into(),
+        "--freeform-tags".into(),
+        r#"{"a":"b"}"#.into(),
+        "--defined-tags".into(),
+        r#"{"ns":{"a":"b"}}"#.into(),
+    ]);
+    case.request.as_mut().unwrap().body =
+        r#"{"description": "test", "freeformTags": {"a": "b"}, "definedTags": {"ns": {"a": "b"}}}"#
+            .into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn sdk_callback_blank_identifiers_are_usage_errors() {
+    for (key, flag) in [
+        ("bv backup copy", "--volume-backup-id"),
+        ("bv boot-volume-backup copy", "--boot-volume-backup-id"),
+        (
+            "generative-ai-data enrichment-jobs cancel",
+            "--semantic-store-id",
+        ),
+        ("generative-ai-data enrichment-jobs cancel", "--job-id"),
+        ("iam tag-namespace update", "--tag-namespace-id"),
+    ] {
+        let mut case = generated_case(key);
+        let index = case.argv.iter().position(|arg| arg == flag).unwrap() + 1;
+        case.argv[index] = " ".into();
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout =
+            format!("UsageError: Parameter {flag} cannot be whitespace or empty string\n");
+        case.stderr.clear();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn backup_copy_rejects_an_invalid_destination_before_transport() {
+    let mut case = generated_case("bv backup copy");
+    let index = case
+        .argv
+        .iter()
+        .position(|arg| arg == "--destination-region")
+        .unwrap()
+        + 1;
+    case.argv[index] = "invalid/domain".into();
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr = "invalid region\n".into();
+    check(&case).unwrap();
+}

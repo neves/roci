@@ -62,16 +62,9 @@ fn cert_bundle_validation_precedes_requests() {
     }
 }
 
-#[test]
-fn ca_bundle_priority_and_untrusted_server() {
-    let home = tempfile::tempdir().unwrap();
-    profile(home.path());
-    let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
-    fs::write(home.path().join("trusted"), cert.cert.pem()).unwrap();
-    let other = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
-    fs::write(home.path().join("other"), other.cert.pem()).unwrap();
+fn tls_server(cert: &rcgen::CertifiedKey) -> Arc<ServerConfig> {
     #[expect(deprecated, reason = "Match the ring provider used by ureq 2.12")]
-    let config = Arc::new(
+    Arc::new(
         ServerConfig::builder_with_provider(Arc::new(
             ureq::rustls::crypto::ring::default_provider(),
         ))
@@ -83,7 +76,18 @@ fn ca_bundle_priority_and_untrusted_server() {
             PrivatePkcs8KeyDer::from(cert.key_pair.serialize_der()).into(),
         )
         .unwrap(),
-    );
+    )
+}
+
+#[test]
+fn ca_bundle_priority_and_untrusted_server() {
+    let home = tempfile::tempdir().unwrap();
+    profile(home.path());
+    let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    fs::write(home.path().join("trusted"), cert.cert.pem()).unwrap();
+    let other = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    fs::write(home.path().join("other"), other.cert.pem()).unwrap();
+    let config = tls_server(&cert);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     for mode in [
@@ -315,4 +319,113 @@ fn proxy_observes_selected_service_hosts_without_external_dns() {
             "{args}"
         );
     }
+}
+
+#[test]
+fn backup_copy_polls_the_destination_region() {
+    let home = tempfile::tempdir().unwrap();
+    profile(home.path());
+    let source = "iaas.us-ashburn-1.oraclecloud.com";
+    let destination = "iaas.us-phoenix-1.oraclecloud.com";
+    let cert = rcgen::generate_simple_self_signed(vec![source.into(), destination.into()]).unwrap();
+    fs::write(home.path().join("trusted"), cert.cert.pem()).unwrap();
+    let config = tls_server(&cert);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let child = std::thread::spawn({
+        let home = home.path().to_owned();
+        let proxy = format!("http://{}", listener.local_addr().unwrap());
+        move || {
+            Command::new(env!("CARGO_BIN_EXE_roci"))
+                .env_clear()
+                .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+                .env("HOME", &home)
+                .current_dir(home)
+                .args([
+                    "bv",
+                    "backup",
+                    "copy",
+                    "--volume-backup-id",
+                    "original",
+                    "--destination-region",
+                    "us-phoenix-1",
+                    "--wait-for-state",
+                    "AVAILABLE",
+                    "--opc-request-id",
+                    "caller-id",
+                    "--no-retry",
+                    "--config-file",
+                    "config",
+                    "--cert-bundle",
+                    "trusted",
+                    "--proxy",
+                    &proxy,
+                ])
+                .output()
+                .unwrap()
+        }
+    });
+    for (host, target, body) in [
+        (
+            source,
+            "POST /20160918/volumeBackups/original/actions/copy",
+            r#"{"id":"copied"}"#,
+        ),
+        (
+            destination,
+            "GET /20160918/volumeBackups/copied",
+            r#"{"id":"copied","lifecycleState":"AVAILABLE"}"#,
+        ),
+    ] {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let (socket, _) = loop {
+            if let Ok(connection) = listener.accept() {
+                break connection;
+            }
+            assert!(!child.is_finished() && std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        socket.set_nonblocking(false).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut handshake = BufReader::new(socket);
+        let mut header = String::new();
+        while !header.ends_with("\r\n\r\n") {
+            assert_ne!(handshake.read_line(&mut header).unwrap(), 0);
+        }
+        assert_eq!(
+            header.lines().next().unwrap(),
+            format!("CONNECT {host}:443 HTTP/1.1")
+        );
+        handshake
+            .get_mut()
+            .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .unwrap();
+        let mut stream = BufReader::new(StreamOwned::new(
+            ServerConnection::new(config.clone()).unwrap(),
+            handshake.into_inner(),
+        ));
+        let mut headers = String::new();
+        while !headers.ends_with("\r\n\r\n") {
+            assert_ne!(stream.read_line(&mut headers).unwrap(), 0);
+        }
+        let (verb, path) = target.split_once(' ').unwrap();
+        assert_eq!(
+            headers.lines().next().unwrap(),
+            format!("{verb} https://{host}{path} HTTP/1.1")
+        );
+        assert_eq!(
+            headers
+                .to_ascii_lowercase()
+                .contains("opc-request-id: caller-id"),
+            host == source
+        );
+        write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        stream.get_mut().flush().unwrap();
+    }
+    let output = child.join().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["data"]["lifecycle-state"], "AVAILABLE");
 }

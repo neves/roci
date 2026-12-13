@@ -214,6 +214,22 @@ pub fn execute<'a>(
         crate::body::serialize(op, args)?.map(String::into_bytes)
     };
 
+    let copy_backup = matches!(op.name, "copy_volume_backup" | "copy_boot_volume_backup");
+    let destination = if copy_backup {
+        let region = args["destination_region"][0].as_str();
+        crate::endpoint::origin(op.domain, region)?;
+        Some(region)
+    } else {
+        None
+    };
+    let callback_id = if copy_backup || op.name == "cancel_enrichment_job" {
+        opts.request_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    } else {
+        None
+    };
     let deleting = op.delete_poll.is_some();
     let work = op.work_poll.is_some();
     let poll_error = op.work_error.or(op.resource_error);
@@ -405,7 +421,12 @@ pub fn execute<'a>(
                     body: body.as_deref(),
                 },
             )?;
-            let request_id = propagated.clone().unwrap_or_else(crate::request_id::fresh);
+            let request_id = callback_id
+                .as_ref()
+                .filter(|_| waiter.is_none())
+                .or(propagated.as_ref())
+                .cloned()
+                .unwrap_or_else(crate::request_id::fresh);
             let mut request = service
                 .request(method, url.as_str())
                 .set("date", &date)
@@ -596,11 +617,29 @@ pub fn execute<'a>(
                     op = poll;
                 } else if let Some(poll) = op.delete_poll.as_deref() {
                     op = poll;
+                } else if let Some(poll) = op
+                    .resource_poll
+                    .as_deref()
+                    .filter(|poll| poll.path_params == op.path_params)
+                {
+                    // Some getters use all of the original path parameters.
+                    op = poll;
                 } else {
                     let Some(id) = data["id"].as_str() else {
                         return Err("missing resource ID for waiter".into());
                     };
                     if let Some(poll) = op.resource_poll.as_deref() {
+                        // Copies use the returned ID in the destination region. An explicit
+                        // endpoint, if supplied, remains in effect for both requests.
+                        if copy_backup {
+                            url = crate::endpoint::for_poll(
+                                url,
+                                poll.domain,
+                                resolved_region.as_deref().and(destination),
+                                opts.routing,
+                                poll.service,
+                            );
+                        }
                         params.insert("resource_id".into(), vec![id.to_owned()]);
                         op = poll;
                     } else {

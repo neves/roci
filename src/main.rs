@@ -230,6 +230,16 @@ fn main() -> ExitCode {
             .is_some_and(|items| items[0].trim().is_empty())
         {
             let flag = name.replace('_', "-");
+            if matches!(
+                path.as_str(),
+                "bv backup copy"
+                    | "bv boot-volume-backup copy"
+                    | "generative-ai-data enrichment-jobs cancel"
+                    | "iam tag-namespace update"
+            ) {
+                println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
+                return ExitCode::FAILURE;
+            }
             if path.starts_with("rover ") || path.starts_with("iam tag ") {
                 eprintln!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
                 return ExitCode::FAILURE;

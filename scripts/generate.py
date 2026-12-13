@@ -234,6 +234,11 @@ def bind_waiter(command, row, client, op, rename):
         poll["model"] = fields(model)
         poll["response"] = "Model"
         if not work:
+            if row["operation"] == "cancel_enrichment_job":
+                poll["path_params"] = [(wire, rename.get(source, source)) for wire, source in poll["path_params"]]
+                poll.update(query=[], headers=[])
+                op["resource_poll"] = poll
+                return None
             if len(poll["path_params"]) != 1:
                 signature = inspect.signature(getattr(client, method))
                 missing = [param.name for param in list(signature.parameters.values())[2:]
@@ -532,7 +537,26 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if path == "iam group add-user":
+        if path in {"bv backup copy", "bv boot-volume-backup copy"}:
+            nonblank.append("volume_backup_id" if path == "bv backup copy" else "boot_volume_backup_id")
+            op["body"] = [("destinationRegion", "destination_region", "str"),
+                          ("displayName", "display_name", "str"), ("kmsKeyId", "kms_key_id", "str")]
+        elif path == "db system patch":
+            op["headers"] = []
+            op["body"] = [("version.patchId", "patch_id", "str"),
+                          ("version.isOlderVersionAcknowledged", "is_older_version_acknowledged", "bool"),
+                          ("version.action", "patch_action", "str")]
+        elif path == "iam tag-namespace update":
+            nonblank.append("tag_namespace_id")
+            op["query"] = []
+            op["body"] = [("description", "description", "str"), ("freeformTags", "freeform_tags", "json"),
+                          ("definedTags", "defined_tags", "json")]
+        elif path == "generative-ai-data enrichment-jobs cancel":
+            rename["enrichment_job_id"] = "job_id"
+            nonblank.extend(["semantic_store_id","job_id"])
+            op["body"] = []
+            op["no_payload"] = True
+        elif path == "iam group add-user":
             op["body"] = [("userId", "user_id", "str"), ("groupId", "group_id", "str")]
         elif re.fullmatch(r"iam tag(-namespace)? (retire|reactivate)", path):
             fixed["is_retired"] = str(path.endswith(" retire")).lower()
@@ -668,7 +692,7 @@ def generate(row):
             op["path"] = op["path"].replace("{" + placeholder + "}", constants[source])
             op["path_params"].remove((placeholder, source))
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
-    if rover:
+    if rover or path == "iam tag-namespace update":
         wait = None
     if (write or row["verb"] == "DELETE") and wait:
         gap = bind_waiter(command, row, client, op, rename)
@@ -758,6 +782,8 @@ def generate(row):
             value = p["choices"][0]
         if path == "database-migration connection create-oracle-connection" and p["name"] == "technology_type":
             value = "ORACLE_DATABASE"
+        if p["name"] == "destination_region":
+            value = "us-ashburn-1"
         if p["name"] == "secret_content_content":
             value = "ZXhhbXBsZQ=="
         if p["name"] == "connection_ips":
@@ -796,7 +822,8 @@ def generate(row):
         if param and param.get("multiple") and len(param.get("choices", [])) >= 2:
             for value in param["choices"][:2]:
                 argv.extend([param["flags"][0], value])
-    poll_example = path in {"adm remediation-run cancel", "adm knowledge-base change-compartment"}
+    poll_example = path in {"adm remediation-run cancel", "adm knowledge-base change-compartment",
+                           "bv backup copy", "bv boot-volume-backup copy", "generative-ai-data enrichment-jobs cancel"}
     if wait and (not write or poll_example) and not op.get("work_error"):
         argv.extend(["--wait-for-state", wait["choices"][0]])
     if path in {"compute instance list", "network vcn list", "compute compute-cluster list"}:

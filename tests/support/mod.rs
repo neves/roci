@@ -25,6 +25,7 @@ pub struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    pub request_id: Option<String>,
     token: Option<String>,
     pub etag: Option<String>,
     pub work: Option<String>,
@@ -209,6 +210,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     .unwrap()
                     .value
                     .as_str();
+                if let Some(expected) = &exchange.request_id {
+                    if observed.is_empty() {
+                        assert_eq!(id, expected, "initial request ID");
+                    }
+                }
                 assert!(
                     request_ids.insert(id.to_owned()),
                     "request ID reused across attempts"
