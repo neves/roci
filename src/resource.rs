@@ -146,7 +146,7 @@ fn instance_exchange(
     let endpoint = env::var(format!("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT{suffix}"))
         .map_err(|_| "ValueError: resource_principal_token_endpoint must be provided")?;
     let rpt = crate::endpoint::endpoint(&endpoint, &path)?;
-    let instance = crate::instance::acquire(agent, federation)?;
+    let instance = crate::instance::acquire(agent, federation, None)?;
     let rpst = session_url(
         &instance.region,
         env::var(format!("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT{suffix}")).ok(),

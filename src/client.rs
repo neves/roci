@@ -20,6 +20,7 @@ pub struct Options {
     federation: Option<String>,
     cert_bundle: Option<String>,
     proxy: Option<String>,
+    purpose: Option<String>,
     region: Option<String>,
     connect: i64,
     read: i64,
@@ -96,6 +97,7 @@ impl Options {
                 "--query" => &mut opts.query,
                 "--output" => &mut opts.output,
                 "--proxy" => &mut opts.proxy,
+                "--auth-purpose" => &mut opts.purpose,
                 "--cert-bundle" => &mut opts.cert_bundle,
                 "--federation-endpoint" => &mut opts.federation,
                 "--endpoint" => &mut opts.endpoint,
@@ -175,7 +177,11 @@ pub fn execute<'a>(
         } else if opts.auth.as_deref() == Some("resource_principal") {
             crate::resource::acquire(&agent, opts.federation.clone())
         } else {
-            crate::instance::acquire(&agent, opts.federation.clone())
+            crate::instance::acquire(
+                &agent,
+                opts.federation.clone(),
+                opts.purpose.as_deref().filter(|_| delegated.is_none()),
+            )
         }
     };
     let (mut url, mut key_id, mut key): (_, _, Box<dyn crate::signer::SigningKey>) =

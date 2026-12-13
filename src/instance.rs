@@ -34,7 +34,11 @@ fn destination(region: &str, explicit: Option<String>) -> Result<Url> {
     crate::endpoint::endpoint(&url[..Position::BeforePath], "/").map(|_| url)
 }
 
-pub fn acquire(agent: &ureq::Agent, endpoint: Option<String>) -> Result<Identity> {
+pub fn acquire(
+    agent: &ureq::Agent,
+    endpoint: Option<String>,
+    purpose: Option<&str>,
+) -> Result<Identity> {
     let base = metadata_base(std::env::var("OCI_METADATA_BASE_URL").ok());
     let base = base.trim_end_matches('/');
     let region = metadata(agent, base, "instance/region")?.trim().to_owned();
@@ -49,7 +53,9 @@ pub fn acquire(agent: &ureq::Agent, endpoint: Option<String>) -> Result<Identity
         .to_public_key()
         .to_public_key_der()
         .expect("generated RSA public key");
-    let body=serde_json::json!({"certificate":cert,"publicKey":STANDARD.encode(public.as_bytes()),"intermediateCertificates":[chain]}).to_string();
+    let mut payload=serde_json::json!({"certificate":cert,"publicKey":STANDARD.encode(public.as_bytes()),"intermediateCertificates":[chain]});
+    if let Some(value) = purpose { payload["purpose"]=value.to_uppercase().into(); }
+    let body=payload.to_string();
     let date = httpdate::fmt_http_date(SystemTime::now());
     let (auth, hash) = signer::sign_request(
         &key,

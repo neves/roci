@@ -73,7 +73,8 @@ fn exchange(resource: bool, failure: Option<&str>, delegated: bool) {
     } else {
         cli()
     };
-    cmd.env("OCI_METADATA_BASE_URL", format!("{base}/opc/v2"))
+    cmd.args(["--auth-purpose", "service_Principal"])
+        .env("OCI_METADATA_BASE_URL", format!("{base}/opc/v2"))
         .args([
             "--endpoint",
             &base,
@@ -162,6 +163,10 @@ fn exchange(resource: bool, failure: Option<&str>, delegated: bool) {
                     assert_eq!(
                         data["certificate"],
                         roci::federation::certificate(&cert).unwrap()
+                    );
+                    assert_eq!(
+                        data.get("purpose").and_then(|v| v.as_str()),
+                        (!resource && !delegated).then_some("SERVICE_PRINCIPAL")
                     );
                     let public = STANDARD
                         .decode(data["publicKey"].as_str().unwrap())
