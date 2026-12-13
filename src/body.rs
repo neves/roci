@@ -89,8 +89,12 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "wallet" if !std::path::Path::new(raw).is_file() => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
                     "file" | "wallet" | "tf_state" => Value::String(read_field(kind, raw)?),
-                    "json" if op.name == "copy_object" => parse_named(source, raw)
-                        .map_err(|error| crate::output::StdoutError(error.to_string()))?,
+                    "json"
+                        if matches!(op.name, "copy_object" | "update_log_analytics_log_group") =>
+                    {
+                        parse_named(source, raw)
+                            .map_err(|error| crate::output::StdoutError(error.to_string()))?
+                    }
                     "json" if op.name == "create_data_guard_association" => {
                         parse_named(source, raw)?
                     }

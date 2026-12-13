@@ -213,16 +213,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if parameters::log_analytics_group_by_id(&path) {
-        for (option, flag) in [
+    let log_group_error = if parameters::log_analytics_group_by_id(&path) {
+        [
             ("namespace_name", "namespace-name"),
             ("log_group_id", "log-analytics-log-group-id"),
-        ] {
-            if values.get(option).is_some_and(|v| v[0].trim().is_empty()) {
-                println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
-                return ExitCode::FAILURE;
-            }
-        }
+        ]
+        .into_iter()
+        .find(|(option, _)| values.get(*option).is_some_and(|v| v[0].trim().is_empty()))
+        .map(|(_, flag)| {
+            format!("UsageError: Parameter --{flag} cannot be whitespace or empty string")
+        })
+    } else {
+        None
+    };
+    if let Some(message) = log_group_error.as_ref().filter(|_| op.method != "DELETE") {
+        println!("{message}");
+        return ExitCode::FAILURE;
     }
     if path == "database-migration connection create-oracle-connection"
         && values.contains_key("sshkey_file")
@@ -358,7 +364,12 @@ fn main() -> ExitCode {
     }
     if !values.contains_key("force") {
         for (fields, message) in &op.confirmation {
-            if fields.iter().any(|field| values.contains_key(*field)) && !confirm(message) {
+            if fields.iter().any(|field| {
+                values.get(*field).is_some_and(|v| {
+                    op.name != "update_log_analytics_log_group" || !v[0].is_empty()
+                })
+            }) && !confirm(message)
+            {
                 eprintln!("Abort: ");
                 return ExitCode::FAILURE;
             }
@@ -381,6 +392,10 @@ fn main() -> ExitCode {
             })
         {
             eprintln!("Abort: ");
+            return ExitCode::FAILURE;
+        }
+        if let Some(message) = log_group_error {
+            println!("{message}");
             return ExitCode::FAILURE;
         }
     }

@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37ao.** Take the first open item, split broad items into smaller
+**Start with R37ap.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -239,7 +239,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37al** Bind Database backup list scope, expiry filters and version alias.
 - [x] **R37am** Resolve Log Analytics group lookup options and signed request paths.
 - [x] **R37an** Replay Log Analytics group compartment changes with conditional headers.
-- [ ] **R37ao** Replay Log Analytics group updates and deletes with reference confirmation behavior.
+- [x] **R37ao** Replay Log Analytics group updates and deletes with reference confirmation behavior.
+- [ ] **R37ap** Bind Data Flow application and run wrappers with plain text and JSON options.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

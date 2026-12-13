@@ -3670,3 +3670,108 @@ fn log_analytics_group_change_compartment_reports_missing_options() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn log_analytics_group_mutations_sign_forced_requests() {
+    for (verb, args, request, stdout) in [
+        (
+            "update",
+            vec![
+                "--description",
+                "g",
+                "--display-name",
+                "example",
+                "--freeform-tags",
+                r#"{"team":"example"}"#,
+                "--query",
+                "data.id",
+                "--raw-output",
+            ],
+            serde_json::json!({
+                "method": "PUT",
+                "path": "/20200601/namespaces/store/logAnalyticsLogGroups/grp",
+                "body": r#"{"displayName": "example", "description": "g", "freeformTags": {"team": "example"}}"#,
+                "reply": {"id":"grp"},
+            }),
+            "grp\n",
+        ),
+        (
+            "delete",
+            vec!["--if-match", "tag"],
+            serde_json::json!({
+                "method": "DELETE",
+                "path": "/20200601/namespaces/store/logAnalyticsLogGroups/grp",
+                "status": 204,
+                "headers": {"if-match":"tag"},
+                "reply": null,
+            }),
+            "",
+        ),
+    ] {
+        let mut argv = vec![
+            "log-analytics",
+            "log-group",
+            verb,
+            "--namespace-name",
+            "store",
+            "--log-group-id",
+            "grp",
+            "--force",
+        ];
+        argv.extend(args);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "log-analytics-group-mutation",
+            "argv": argv,
+            "request": request,
+            "stdout": stdout,
+            "stderr": "",
+            "exitCode": 0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn log_analytics_group_mutations_respect_confirmation_order() {
+    for (flags, input, stdout, stderr) in [
+        (
+            vec!["delete", "--log-group-id", " "],
+            Some("n\n"),
+            "Are you sure you want to delete this resource? [y/N]: ",
+            "Abort: \n",
+        ),
+        (
+            vec!["delete", "--log-group-id", " ", "--force"],
+            None,
+            "UsageError: Parameter --log-analytics-log-group-id cannot be whitespace or empty string\n",
+            "",
+        ),
+        (
+            vec!["update", "--log-group-id", "grp", "--freeform-tags", "bad"],
+            Some("n\n"),
+            "WARNING: Updates to freeform-tags and defined-tags will replace any existing values. Are you sure you want to continue? [y/N]: ",
+            "Abort: \n",
+        ),
+        (
+            vec!["update", "--log-group-id", "grp", "--freeform-tags", ""],
+            None,
+            "Parameter 'freeform_tags' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+            "",
+        ),
+    ] {
+        let mut argv=vec!["log-analytics", "log-group"];
+        argv.extend(flags);
+        argv.extend(["--namespace-name", "store"]);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "log-analytics-group-mutation-confirmation",
+            "argv": argv,
+            "stdin": input,
+            "stdout": stdout,
+            "stderr": stderr,
+            "exitCode": 1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}

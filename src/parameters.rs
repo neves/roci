@@ -59,7 +59,10 @@ pub fn image_transfer(path: &str) -> bool {
 pub fn log_analytics_group_by_id(path: &str) -> bool {
     matches!(
         path,
-        "log-analytics log-group change-compartment" | "log-analytics log-group get"
+        "log-analytics log-group change-compartment"
+            | "log-analytics log-group delete"
+            | "log-analytics log-group get"
+            | "log-analytics log-group update"
     )
 }
 

@@ -192,7 +192,10 @@ pub fn execute<'a>(
     let object_copy = op.service == "object_storage" && op.name == "copy_object";
     let log_group_by_id = matches!(
         op.name,
-        "change_log_analytics_log_group_compartment" | "get_log_analytics_log_group"
+        "change_log_analytics_log_group_compartment"
+            | "delete_log_analytics_log_group"
+            | "get_log_analytics_log_group"
+            | "update_log_analytics_log_group"
     );
     if object_copy
         && !args.contains_key("destination_region")
