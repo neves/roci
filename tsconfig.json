@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "types": ["bun"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "module": "Preserve",
+    "target": "ESNext",
+    "skipLibCheck": true
+  },
+  "include": ["*.ts"]
+}

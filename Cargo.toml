@@ -1,0 +1,20 @@
+[package]
+name = "roci"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+strip = true
+lto = true
+panic = "abort"
+
+[dependencies]
+base64 = "0.22"
+httpdate = "1"
+ring = "0.17"
+rustls-pki-types = "1"
+serde_json = "1"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+url = "2"
+serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,163 @@
+# Build roci one feature at a time
+
+Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
+standalone executable named `roci`. Keep the CLI independent of Bun, Python
+and the OCI SDK. Optional development tools may run separately.
+
+**Start with R01.** Take the first open item, split broad items into smaller
+steps before implementation and commit one passing behavior at a time.
+
+## Baseline and rules
+
+- Use `oci-cli==3.98.0` on Python 3.12 as the reference. Capture expected
+  behavior in this repository. A golden records stdout, stderr, exit code,
+  relevant file changes and normalized requests for a case.
+- The initial target is 9,397 leaf commands. Generate a local inventory from
+  the pinned reference, classifying direct API mappings as Generated and
+  commands with additional logic as Custom. Track shared Engine features
+  separately. Reconcile any inventory differences before claiming full parity.
+- Use local replay, temporary credentials and isolated HOME directories.
+  Never send test operations to a real account. Verify signed requests with
+  the temporary public key. Never retry an uncertain mutation through another CLI.
+- Keep the CLI's Click-compatible parsing and OCI signing under project
+  control. Review new crates for portability and binary size.
+
+## Definition of done
+
+1. Start with a failing case or tooling test. Add missing fixtures locally
+   using the pinned CLI against a fake endpoint. Never change expected output
+   just to match Rust. Named cases below are targets to create here.
+2. Check success and a relevant error. Compare all recorded behavior.
+   Distinguish request-only coverage from full response coverage.
+3. Run the [verification commands](README.md#development) and all previously
+   passing cases. Fail on unexpected skips and regressions.
+4. Record evidence and tick the item. Leave blocked items open with a reproducer.
+
+## 1. Establish independent parity reporting
+
+- [ ] **R01** Create a local case runner and golden format. Start with
+  `version`, `version-short` and `version-before-help` from
+  [the version tests](tests/version.rs). Require three executed passes
+  against `target/release/roci` and a failing check for a wrong version.
+- [ ] **R02** Add a Rust case manifest and status report. Track passing IDs,
+  request-only coverage, fully verified leaves, Engine features and remaining
+  cases separately. Derive counts from the current corpus. Report an untested
+  leaf if it has no case. Invalidate stale results when fixtures change.
+- [ ] **R03** Add an offline CI job that builds with Cargo.lock and runs the
+  manifest on Linux. Disable fallback, isolate HOME, deny external requests
+  and fail if the process tries to use real configuration.
+- [ ] **R04** Capture size, version startup and signed list latency with
+  [bench.ts](bench.ts). Add a first-request timestamp at the fake endpoint.
+  Record it separately from process exit and rerun at each phase boundary.
+
+## 2. Finish the first end-to-end command
+
+Keep [iam region list](src/regions.rs) working through each extraction.
+Use the [local sandbox](sandbox.ts) and its ephemeral key.
+
+- [ ] **R05** Register `generated-get-iam-region-list` as request-only.
+  Validate method, route, headers, key ID and RSA signature.
+- [ ] **R06** Add response cases for one region, then an empty list. Pin key
+  ordering, missing fields, ignored fields and the trailing newline.
+- [ ] **R07** Extract profile loading. Test flag, environment and default
+  precedence with conflicting values and a missing profile.
+- [ ] **R08** Match config and key path expansion, then file permission
+  warnings. Split by platform where expected behavior differs.
+- [ ] **R09** Extract signing. Test PKCS#1 and PKCS#8 keys with the existing
+  signature verifier, then add encrypted keys and passphrase errors separately.
+- [ ] **R10** Extract endpoint selection. Verify the signed host and path
+  for explicit endpoints and resolve default regions and realms offline.
+- [ ] **R11** Match service error output for a recorded 403. Add malformed
+  response handling as a separate case.
+- [ ] **R12** Add `os ns get` through the same client. Create the
+  `os-ns-get` golden to pass with a scalar response and no duplicated signing.
+- [ ] **R13** Implement connection timeouts using the slow-header fixture.
+- [ ] **R14** Implement retry policy from recorded response sequences.
+  Pin attempt counts for `--no-retry` and `--max-retries` before enabling defaults.
+
+## 3. Replace hard-coded dispatch with the shared command surface
+
+- [ ] **R15** Generate a compact service index from a locally extracted spec at
+  build time. Prove all 9,397 leaf paths resolve and version output needs
+  no service decoding. Keep the release binary self-contained.
+- [ ] **R16** Load one service on demand and render `iam region list --help`.
+  Expand to group and root help in separate steps.
+- [ ] **R17** Parse root options with Click ordering. Start with version and
+  help precedence, then add short aliases, repeated flags and unknown options.
+- [ ] **R18** Parse leaf arguments from spec metadata. Split conversions by
+  type and test missing required options, invalid choices and exit code 2.
+- [ ] **R19** Resolve CLI RC defaults and aliases. Add one precedence rule
+  per step, including conflicting flags, profiles and environment settings.
+- [ ] **R20** Execute the two existing GETs from operation metadata. Remove
+  their hard-coded routes once the same parity cases pass through dispatch.
+- [ ] **R21** Add path interpolation, query encoding and header mapping one
+  at a time. Run the matching generated GET cohort after each change.
+
+## 4. Expand by shared Engine feature
+
+For every row below, select one representative invocation first. Run the
+affected generated cases together, group failures by cause and add a separate
+checkbox per remaining cause. Enable only proven operations. Keep a report of
+unsupported spec shapes so new commands cannot be silently skipped.
+
+- [ ] **R22** Follow page tokens with `os bucket list --all`. Check request
+  order, aggregation, termination and an empty last page.
+- [ ] **R23** Apply list limits and page size across page boundaries.
+- [ ] **R24** Match table output using `os-ns-get-output-table`.
+- [ ] **R25** Add JMESPath using `os-ns-get-jmespath-query`, then raw output
+  and invalid expression handling.
+- [ ] **R26** Read JSON arguments from `file://`, then stdin. Test malformed
+  input before any request is sent.
+- [ ] **R27** Merge `--from-json` with flags. Cover generated JSON templates
+  separately and assert they require no credentials.
+- [ ] **R28** Serialize a POST body and sign its content headers. Compare
+  exact bytes, omitted values and explicit nulls against the fake endpoint.
+- [ ] **R29** Expand to PUT, PATCH and DELETE one verb at a time. Cover
+  confirmation, cancellation and conditional headers before enabling writes.
+- [ ] **R30** Stream a binary response to a file. Test checksums, overwrite
+  rules, stdout and cleanup after interruption as separate steps.
+- [ ] **R31** Implement a waiter with replayed state transitions. Cover
+  success, terminal failure and timeout without real delays.
+- [ ] **R32** Add security-token auth with temporary token files.
+- [ ] **R33** Add instance principals using fake metadata and federation.
+- [ ] **R34** Add resource principals using isolated environment fixtures.
+- [ ] **R35** Audit all remaining Engine keys, transport options and generated
+  failures. Append one step per gap until every Generated leaf passes its
+  applicable cases, including all generated cases.
+
+## 5. Custom commands and robustness
+
+- [ ] **R36** Inventory remaining Custom leaves by shared behavior using
+  the extracted inventory and recorded cases.
+  Emit an ordered queue with affected IDs and counts. Reconcile it with status.
+- [ ] **R37** Implement the most common missing program operation on one
+  representative leaf. Repeat with a new checkbox per operation until no
+  shared program gaps remain. Recheck all affected leaves after each change.
+- [ ] **R38** Expand remaining hand-written commands into individual checklist
+  items. Start with read-only commands, then file transfers, multipart and
+  bulk operations, then interactive setup and session flows. Test side effects
+  in temporary directories and replay success, cancellation and partial failure.
+- [ ] **R39** Check unsupported command and option errors, including exit
+  codes and absence of network or filesystem side effects.
+- [ ] **R40** Add deterministic differential fuzzing against the pinned CLI
+  on isolated fixtures. Save seeds and promote mismatches into regression cases.
+
+## 6. Release gates and rollback
+
+- [ ] **R41** Run the complete corpus without the Rust allowlist. Require
+  every applicable case and leaf to pass, account for platform skips, review
+  accepted divergences and resolve any new differences. Repeat the existing
+  differential fuzz seeds and promote mismatches to cases.
+- [ ] **R42** Run parity on Linux, macOS and Windows. Build and smoke-test
+  every existing release target, including ARM64 and musl where shipped.
+  Verify a clean install runs without the source tree or Bun.
+- [ ] **R43** Repeat the [benchmark](README.md) on the same hardware with
+  release artifacts. Report binary bytes, first run, median and p95 across
+  100 fresh processes with warm OS caches. Check the original targets of
+  version startup under 50 ms and first request on the wire under 100 ms.
+- [ ] **R44** Prepare a release candidate with checksums and installation
+  instructions. Test clean installs and upgrades in temporary directories.
+- [ ] **R45** After release approval, publish versioned roci binaries.
+  Verify downloaded artifacts and document rollback to a prior build.
+- [ ] **R46** Rehearse a reference upgrade. Regenerate the local inventory,
+  review changed goldens and verify the previous release remains reproducible.

@@ -1,0 +1,64 @@
+# roci
+
+See the [development plan](PLAN.md) for the next step.
+
+Standalone Rust CLI for Oracle Cloud Infrastructure with two entry points, `--version` (also `-v`) and
+`iam region list`. The latter reads an OCI profile and an unencrypted RSA
+PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
+and prints the region keys and names as JSON. An empty list produces no output.
+
+Use `roci iam region list [--profile NAME] [--config-file PATH] [--endpoint URL]`.
+The defaults are `DEFAULT` and `~/.oci/config`. The corresponding environment
+variables are `OCI_CLI_PROFILE` and `OCI_CLI_CONFIG_FILE`. Named profiles inherit
+default values. Use standard user, tenancy, fingerprint, region and key_file entries.
+The default Identity URL assumes a commercial OCI region. An explicit origin
+must use HTTPS except for loopback HTTP. Redirects are disabled.
+
+This subset lacks retries, encrypted keys, other authentication modes, general
+OCI CLI options and exact error formatting. No live account was used.
+
+## Development
+
+Install stable Rust with Cargo. Build and test from the repository root.
+
+```sh
+cargo build --locked --release
+./target/release/roci --version
+cargo test --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+The CLI and Rust tests require only the Rust toolchain and the crates in
+Cargo.lock. The optional integration checks and benchmark use Bun 1.4.5.
+They create a temporary HOME and RSA key, sign requests to a loopback HTTP
+server and verify the signatures, headers, output and exit status. No OCI
+account, real configuration or other checkout is needed.
+
+```sh
+bun bench.ts --check
+bun bench.ts
+```
+
+For optional TypeScript checks and a version-only Bun comparison, run
+
+```sh
+bun install --frozen-lockfile
+bun check
+bun build --compile --minify bun-version.ts --outfile target/bun-version
+bun bench.ts --bun-control
+```
+
+## Local benchmark
+
+Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 2,170,232 bytes.
+
+| Command | First (ms) | Median (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: |
+| iam region list | 2.174 | 1.895 | 2.552 |
+| --version | 0.878 | 0.882 | 1.419 |
+
+Each measurement starts a fresh process and includes output capture through
+exit. The first observation is separate from the next 100 samples. The OS page
+cache remains enabled. The region workload returns 45 synthetic regions over
+loopback HTTP and excludes external network latency and TLS handshakes.
