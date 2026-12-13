@@ -18,6 +18,7 @@ pub struct Options {
     profile: Option<String>,
     endpoint: Option<String>,
     federation: Option<String>,
+    cert_bundle: Option<String>,
     region: Option<String>,
     connect: i64,
     read: i64,
@@ -90,6 +91,7 @@ impl Options {
                 "--region" => &mut opts.region,
                 "--query" => &mut opts.query,
                 "--output" => &mut opts.output,
+                "--cert-bundle" => &mut opts.cert_bundle,
                 "--federation-endpoint" => &mut opts.federation,
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
@@ -141,11 +143,7 @@ pub fn execute<'a>(
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
-    let agent = ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(timeouts.0)
-        .timeout_read(timeouts.1)
-        .build();
+    let agent = crate::transport::builder(timeouts, opts.cert_bundle)?.build();
     let mut resolved_region = None;
     let principal_auth = matches!(
         opts.auth.as_deref(),

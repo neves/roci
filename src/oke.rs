@@ -2,9 +2,7 @@
 use crate::{instance::Identity, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey};
-use rustls_pki_types::{pem::PemObject, CertificateDer};
-use std::{env, io::Read, sync::Arc, time::Duration};
-use ureq::rustls::{ClientConfig, RootCertStore};
+use std::{env, io::Read, time::Duration};
 use zeroize::Zeroizing;
 
 fn service_token() -> Result<Zeroizing<String>> {
@@ -43,28 +41,13 @@ fn cluster_agent() -> Result<ureq::Agent> {
     let path = path
         .as_deref()
         .unwrap_or("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt");
-    let mut roots = RootCertStore::empty();
-    let certificates =
-        CertificateDer::pem_file_iter(path)?.collect::<std::result::Result<Vec<_>, _>>()?;
-    if roots.add_parsable_certificates(certificates).0 == 0 {
-        return Err("invalid Kubernetes CA certificate".into());
-    }
-    #[expect(
-        deprecated,
-        reason = "Use the same ring provider as the locked ureq 2.12 transport"
-    )]
-    let tls = ClientConfig::builder_with_provider(Arc::new(
-        ureq::rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("ring supports default TLS versions")
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    Ok(ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout(Duration::from_secs(30))
-        .tls_config(Arc::new(tls))
-        .build())
+    crate::transport::tls(std::path::Path::new(path)).map(|tls| {
+        ureq::AgentBuilder::new()
+            .redirects(0)
+            .timeout(Duration::from_secs(30))
+            .tls_config(tls)
+            .build()
+    })
 }
 
 fn decode(response: ureq::Response) -> Result<String> {
