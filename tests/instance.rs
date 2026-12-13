@@ -7,23 +7,34 @@ use std::time::Duration;
 use tiny_http::{Response, Server};
 
 fn cli() -> Command {
+    authenticated("instance_principal")
+}
+fn authenticated(mode: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
         .env_clear()
         .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
-        .args([
-            "iam",
-            "region",
-            "list",
-            "--auth",
-            "instance_principal",
-            "--no-retry",
-        ]);
+        .args(["iam", "region", "list", "--auth", mode, "--no-retry"]);
     command
 }
 
 #[test]
 fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
+    exchange(false, None);
+}
+
+#[test]
+fn resource_v11_uses_instance_credentials_then_a_new_session() {
+    exchange(true, None);
+}
+
+#[test]
+fn resource_v11_rejects_missing_metadata_and_invalid_token_endpoints() {
+    for failure in ["id", "url", "instance", "session", "token"] {
+        exchange(true, Some(failure));
+    }
+}
+fn exchange(resource: bool, failure: Option<&str>) {
     let server = Server::http("127.0.0.1:0").unwrap();
     let host = server.server_addr().to_string();
     let key = rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
@@ -36,7 +47,15 @@ fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
     let cert = params.self_signed(&pair).unwrap().pem();
     let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
     let base = format!("http://{host}");
-    let mut cmd = cli();
+    let mut cmd = if resource {
+        let mut c = authenticated("resource_principal");
+        c.env("OCI_RESOURCE_PRINCIPAL_VERSION", "1.1")
+            .env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", &base)
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT", &base);
+        c
+    } else {
+        cli()
+    };
     cmd.env("OCI_METADATA_BASE_URL", format!("{base}/opc/v2"))
         .args([
             "--endpoint",
@@ -44,22 +63,54 @@ fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
             "--federation-endpoint",
             &format!("{base}/v1/x509"),
         ]);
+    match failure {
+        Some("url") => {
+            cmd.env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", "invalid");
+        }
+        Some("session") => {
+            cmd.env("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT", "invalid");
+        }
+        _ => {}
+    }
     let child = std::thread::spawn(move || cmd.output().unwrap());
     let mut session = None;
-    for round in 0..2 {
-        for path in [
+    'rounds: for round in 0..2 {
+        let mut paths = vec![];
+        if resource {
+            paths.push("/opc/v2/instance/id");
+        }
+        paths.extend([
             "/opc/v2/instance/region",
             "/opc/v2/identity/cert.pem",
             "/opc/v2/identity/key.pem",
             "/opc/v2/identity/intermediate.pem",
             "/v1/x509",
-            "/20160918/regions",
-        ] {
+        ]);
+        if resource {
+            paths.extend([
+                "/20180711/resourcePrincipalToken/instance-test",
+                "/v1/resourcePrincipalSessionToken",
+            ]);
+        }
+        paths.push("/20160918/regions");
+        for path in paths {
             let mut req = server
                 .recv_timeout(Duration::from_secs(15))
                 .unwrap()
                 .expect("expected request");
             assert_eq!(req.url(), path);
+            if matches!(
+                (failure, path),
+                (Some("id"), "/opc/v2/instance/id")
+                    | (Some("instance"), "/opc/v2/instance/region")
+                    | (
+                        Some("token"),
+                        "/20180711/resourcePrincipalToken/instance-test"
+                    )
+            ) {
+                req.respond(Response::empty(403)).unwrap();
+                break 'rounds;
+            }
             let header = |name: &'static str| {
                 req.headers()
                     .iter()
@@ -92,6 +143,27 @@ fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
                     session = Some(rsa::RsaPublicKey::from_public_key_der(&public).unwrap());
                     serde_json::json!({"token":token}).to_string()
                 }
+                "/opc/v2/instance/id" => "instance-test".into(),
+                "/20180711/resourcePrincipalToken/instance-test" => {
+                    assert!(auth.contains(&format!("ST${token}")));
+                    assert_eq!(req.method().as_str(), "GET");
+                    r#"{"resourcePrincipalToken":"rpt","servicePrincipalSessionToken":"spst"}"#
+                        .into()
+                }
+                "/v1/resourcePrincipalSessionToken" => {
+                    assert!(auth.contains(&format!("ST${token}")));
+                    assert_eq!(req.method().as_str(), "POST");
+                    let body: serde_json::Value = serde_json::from_reader(req.as_reader()).unwrap();
+                    assert_eq!(body["resourcePrincipalToken"], "rpt");
+                    assert_eq!(body["servicePrincipalSessionToken"], "spst");
+                    let bytes = STANDARD
+                        .decode(body["sessionPublicKey"].as_str().unwrap())
+                        .unwrap();
+                    let key = rsa::RsaPublicKey::from_public_key_der(&bytes).unwrap();
+                    assert_ne!(session.as_ref(), Some(&key));
+                    session = Some(key);
+                    serde_json::json!({"token":token}).to_string()
+                }
                 "/20160918/regions" => {
                     assert!(auth.contains(&format!("ST${token}")));
                     let signature = STANDARD
@@ -121,10 +193,16 @@ fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
             };
             req.respond(Response::from_string(response).with_status_code(status))
                 .unwrap();
+            if matches!(
+                (failure, path),
+                (Some("url"), "/opc/v2/instance/id") | (Some("session"), "/v1/x509")
+            ) {
+                break 'rounds;
+            }
         }
     }
     let result = child.join().unwrap();
-    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.status.success(), failure.is_none(), "{result:?}");
 }
 
 #[test]
@@ -244,4 +322,19 @@ fn failed_metadata_or_federation_never_falls_back_to_config() {
             );
         });
     }
+}
+
+#[test]
+fn resource_v11_requires_an_endpoint_even_with_explicit_path() {
+    let result = authenticated("resource_principal")
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION", "1.1")
+        .env("OCI_RESOURCE_PRINCIPAL_RPT_ID", "test")
+        .env("OCI_RESOURCE_PRINCIPAL_RPT_PATH", "/custom/{id}")
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("resource_principal_token_endpoint must be provided"),
+        "{result:?}"
+    );
 }

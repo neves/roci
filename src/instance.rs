@@ -86,7 +86,12 @@ fn metadata_base(configured: Option<String>) -> String {
     configured.unwrap_or_else(|| "http://169.254.169.254/opc/v2".into())
 }
 
-fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey> {
+pub fn instance_id(agent: &ureq::Agent) -> Result<String> {
+    let base = metadata_base(std::env::var("OCI_METADATA_BASE_URL").ok());
+    metadata(agent, base.trim_end_matches('/'), "instance/id")
+}
+
+pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey> {
     rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, bits)
         .map_err(|_| "session key generation failed".into())
 }

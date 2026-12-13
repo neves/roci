@@ -146,7 +146,7 @@ pub fn execute<'a>(
     );
     let acquire = || {
         if opts.auth.as_deref() == Some("resource_principal") {
-            crate::resource::acquire()
+            crate::resource::acquire(&agent, opts.federation.clone())
         } else {
             crate::instance::acquire(&agent, opts.federation.clone())
         }
