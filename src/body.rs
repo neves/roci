@@ -27,11 +27,18 @@ fn format_value(value: &Value) -> String {
 }
 
 pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
+    if op.no_payload {
+        return Ok(Some(String::new()));
+    }
     if op.body.is_empty() {
         return Ok(None);
     }
     let mut fields = vec![];
     for &(wire, source, kind) in &op.body {
+        if kind == "literal" {
+            fields.push(format!("\"{wire}\": {}", Value::from(source)));
+            continue;
+        }
         let Some(items) = args.get(source) else {
             continue;
         };

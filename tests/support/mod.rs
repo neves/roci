@@ -73,6 +73,7 @@ fn verify(
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
+    let signed_body = matches!(req.method().as_str(), "POST" | "PUT" | "PATCH");
     let body = if followup { "" } else { &exchange.body };
     if req.method().as_str()
         != if head {
@@ -123,7 +124,7 @@ fn verify(
         ("algorithm", "rsa-sha256"),
         (
             "headers",
-            if body.is_empty() {
+            if !signed_body {
                 "date (request-target) host"
             } else {
                 "date (request-target) host content-length content-type x-content-sha256"
@@ -141,7 +142,7 @@ fn verify(
     let public = key().to_public_key().to_pkcs1_der().unwrap();
     let method = req.method().as_str().to_ascii_lowercase();
     let mut message = format!("date: {date}\n(request-target): {method} {path}\nhost: {host}");
-    if !body.is_empty() {
+    if signed_body {
         let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
         if header("x-content-sha256") != digest {
             return Err("incorrect content digest".into());

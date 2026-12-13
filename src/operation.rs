@@ -6,6 +6,8 @@ type Model = Vec<(&'static str, &'static str, &'static str)>;
 #[derive(Deserialize)]
 pub struct Operation {
     pub method: &'static str,
+    #[serde(default)]
+    pub no_payload: bool,
     pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,
     pub domain: &'static str,

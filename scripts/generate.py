@@ -147,7 +147,9 @@ def capture(argv, body, op):
         return dict(argv=argv, request=dict(path=path, reply=None, method="HEAD", etag="example-etag"),
                     stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if method in ("POST","PUT","PATCH"):
-        if not payloads[0].startswith("{"):
+        if not payloads[0]:
+            op["no_payload"] = True
+        elif not payloads[0].startswith("{"):
             return None
         return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0],
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
@@ -230,14 +232,18 @@ def write_fields(command, options):
         if not isinstance(dest, ast.Subscript) or ast.unparse(dest.value) != "_details":
             continue
         value = node.value
-        if isinstance(value, ast.Call) and getattr(value.func, "attr", None) == "parse_json_parameter":
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            source, kind = value.value, "literal"
+        elif isinstance(value, ast.Call) and getattr(value.func, "attr", None) == "parse_json_parameter":
             source, kind = value.args[1].id, "json"
         elif isinstance(value, ast.Name) and value.id in params:
             source = value.id
             kind = {"boolean": "bool", "integer": "int", "float": "float"}.get(params[source]["type"], "str")
         else:
             return None
-        fields.append((ast.literal_eval(dest.slice),source,kind))
+        wire = ast.literal_eval(dest.slice)
+        fields = [field for field in fields if field[0] != wire]
+        fields.append((wire,source,kind))
     return fields
 
 
@@ -258,7 +264,7 @@ def generate(row):
         if any(p["type"] == "filename" for p in options):
             return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
-    if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean"} for p in required):
+    if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean", "complex type"} for p in required):
         return "typed inputs"
     client = CLIENT_MAP[row["spec"]][row["client"]]
     response = row["response"]
@@ -288,6 +294,15 @@ def generate(row):
         return "path alias"
     if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         return "parameter mapping"
+    # Some SDK methods replace the supplied operation_name before expanding the path.
+    constants = {n.targets[0].id: n.value.value for n in operations.nodes(getattr(client, row["operation"]))
+                 if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                 and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)} if any(
+                     source == "operation_name" for _,source in op["path_params"]) else {}
+    for placeholder, source in op["path_params"].copy():
+        if source in constants:
+            op["path"] = op["path"].replace("{" + placeholder + "}", constants[source])
+            op["path_params"].remove((placeholder, source))
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
     if row["verb"] == "DELETE" and wait:
         gap = delete_waiter(command, row, client, op, wait)
@@ -378,9 +393,9 @@ def generate(row):
     if case is None:
         return "reference callback"
     if write:
-        payload = json.loads(case["request"]["body"])
-        if not op["body"] or not payload:
-            return "empty body"
+        payload = json.loads(case["request"]["body"] or "{}")
+        if not op["body"] and not op.get("no_payload"):
+            op["empty_object"] = True
         if not set(payload) <= {wire for wire, _, _ in op["body"]}:
             return "implicit body field"
     case["id"] = "generated-" + "-".join(words)
