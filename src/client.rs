@@ -78,6 +78,16 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 .into(),
         );
     }
+    let all = args.get("all_pages").is_some_and(|v| v[0] == "true");
+    let number = |key: &str| args.get(key).map(|v| v[0].parse::<i64>().unwrap());
+    let total = number("limit");
+    if all && total.is_some() {
+        return Err(
+            "UsageError: If you provide the --all option you cannot provide the --limit option"
+                .into(),
+        );
+    }
+    let size = number("page_size").filter(|n| *n != 0);
     let timeouts = durations(opts.connect, opts.read)?;
     let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
@@ -99,10 +109,17 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         }
     };
     let mut params = args.clone();
-    let all = params.get("all_pages").is_some_and(|v| v[0] == "true");
+
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
     loop {
+        if let Some(limit) = total
+            .map(|n| n - rows.len() as i64)
+            .map(|n| n.min(size.unwrap_or(i64::MAX)))
+            .or(if all { size } else { None })
+        {
+            params.insert("limit".into(), vec![limit.to_string()]);
+        }
         let target = op.target(&params);
         let url = crate::endpoint::endpoint(&origin, &target)?;
         let host = &url[Position::BeforeHost..Position::AfterPort];
@@ -181,7 +198,10 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             return crate::output::write(&mut std::io::stdout().lock(), data, None);
         }
         rows.extend(data.as_array().unwrap().iter().cloned());
-        if all {
+        if let Some(limit) = total {
+            rows.truncate(limit.max(0) as usize);
+        }
+        if all || total.is_some_and(|limit| limit > rows.len() as i64) {
             if let Some(token) = next {
                 if !seen.insert(token.clone()) {
                     return Err("repeated pagination token".into());
