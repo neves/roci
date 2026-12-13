@@ -44,14 +44,13 @@ fn known_unimplemented_commands_fail_without_config() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
         .env_remove("HOME")
         .env_remove("OCI_CLI_RC_FILE")
-        .env_remove("HOME")
-        .args(["compute", "instance", "list", "--compartment-id=test"])
+        .args(["compute", "instance", "list-vnics"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(
         output.stderr,
-        b"roci: compute instance list is not implemented yet\n"
+        b"roci: compute instance list-vnics is not implemented yet\n"
     );
 }
 

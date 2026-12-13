@@ -14,6 +14,8 @@ pub struct Operation {
     pub model: Model,
     #[serde(default)]
     pub unavailable_waiter: bool,
+    #[serde(default)]
+    pub paginate: bool,
     pub discriminator: Option<&'static str>,
     #[serde(default)]
     pub variants: HashMap<&'static str, Model>,

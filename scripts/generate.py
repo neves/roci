@@ -47,6 +47,11 @@ def setup(home):
 
 def capture(argv, body):
     seen = []
+    pages = "--all" in argv
+    second = json.loads(json.dumps(body)) if pages else None
+    if pages:
+        item = second[0]
+        item["id"] = "second"
 
     def intercept(session, request, **kwargs):
         url = urlsplit(request.url)
@@ -59,18 +64,24 @@ def capture(argv, body):
             response.headers["content-length"] = str(len(body))
             response.raw = HTTPResponse(body=io.BytesIO(body), preload_content=False)
             return response
-        response._content = json.dumps(body).encode()
+        if pages and len(seen) == 1:
+            response.headers["opc-next-page"] = "next"
+        response._content = json.dumps(second if pages and len(seen) > 1 else body).encode()
         response._content_consumed = True
         response.url, response.request = request.url, request
         return response
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
-    if result.exit_code or len(seen) != 1:
+    if result.exit_code or len(seen) != (2 if pages else 1):
         return None
     if result.stderr and result.stderr != "Unable to wait for the work request to enter the specified state\n":
         return None
     method, path = seen[0]
+    if pages:
+        assert all(verb == "GET" for verb, _ in seen)
+        request = dict(path=path, reply=body, next="next", pages=[dict(path=seen[1][1], reply=second)])
+        return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
@@ -146,9 +157,10 @@ def generate(row):
         body = {"exampleKey": "example"} if response == "dict(str, object)" else "example"
         expected = body
     else:
+        types = MODULE_TO_TYPE_MAPPINGS[row["spec"]]
         op["model"] = fields(model)
-        op.update(variants(model, MODULE_TO_TYPE_MAPPINGS[row["spec"]]))
         op["response"] = "Model"
+        op.update(variants(model, types))
         choice = next(iter(op.get("variants", {})), None)
         selected = op["variants"][choice] if choice else op["model"]
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
@@ -158,6 +170,8 @@ def generate(row):
         if array:
             op["response"] = "Array"
             body, expected = [body], [expected]
+        if op["response"] in ("Array", "Collection") and any(p["name"] == "all_pages" for p in options):
+            op["paginate"] = True
     argv = words.copy()
     for n, p in enumerate(required):
         value = {"filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -173,6 +187,10 @@ def generate(row):
                 argv.extend([param["flags"][0], value])
     if wait:
         argv.extend(["--wait-for-state", wait["choices"][0]])
+    if path in {"compute instance list", "network vcn list"}:
+        argv.append("--all")
+        rows = expected
+        rows.append(dict(rows[0], id="second"))
     case = capture(argv, body)
     if case is None:
         return "reference callback"
@@ -205,7 +223,9 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED or row["verb"] != "GET" or not row["operation"].startswith("get_"):
+            if row["command"] in operations.ENABLED or row["verb"] != "GET":
+                continue
+            if not row["operation"].startswith("get_") and not row["response"].startswith("list["):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:

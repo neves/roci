@@ -295,18 +295,19 @@ fn manifest_status() {
         gaps.values().sum::<usize>() + covered.len(),
         inventory.lines().count()
     );
-    assert_eq!(
-        covered,
-        operations
-            .keys()
-            .map(String::as_str)
-            .chain(
-                include_str!("../data/generated.tsv")
-                    .lines()
-                    .map(|line| line.split_once('\t').unwrap().0)
-            )
-            .collect(),
-        "enabled operations must have passing replay cases"
+    let enabled: BTreeSet<_> = operations
+        .keys()
+        .map(String::as_str)
+        .chain(
+            include_str!("../data/generated.tsv")
+                .lines()
+                .map(|line| line.split_once('\t').unwrap().0),
+        )
+        .collect();
+    let mismatch: Vec<_> = enabled.symmetric_difference(&covered).collect();
+    assert!(
+        mismatch.is_empty(),
+        "registry and passing cases differ for {mismatch:?}"
     );
     for key in &report.untested {
         println!("UNTESTED {key}");

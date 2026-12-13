@@ -361,7 +361,7 @@ pub fn execute<'a>(
                 continue;
             }
         }
-        if !matches!(op.response, crate::operation::Response::Buckets) {
+        if !op.paginate && !matches!(op.response, crate::operation::Response::Buckets) {
             return crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
         }
         rows.extend(data.as_array().unwrap().iter().cloned());
