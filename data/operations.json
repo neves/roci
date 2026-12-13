@@ -1,0 +1,16 @@
+{
+  "iam region list": {
+    "service": "identity",
+    "domain": "identity",
+    "name": "list_regions",
+    "path": "/20160918/regions",
+    "response": "list[Region]"
+  },
+  "os ns get": {
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "get_namespace",
+    "path": "/n",
+    "response": "str"
+  }
+}

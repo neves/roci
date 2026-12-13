@@ -8,6 +8,7 @@ import zlib
 import click
 import help_data
 import parameters
+import operations
 from oci_cli.cli import cli
 from oci_cli.custom_types.cli_datetime import CliDatetime
 from oci_cli.dynamic_loader import load_service, service_mapping
@@ -38,6 +39,7 @@ def inventory(service):
 def main():
     if sys.version_info[:2] != (3, 12) or version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
         raise SystemExit("Expected Python 3.12, oci-cli 3.98.0 and oci 2.194.0")
+    operations.store()
     (ROOT / "data/datetime.txt").write_text(CliDatetime.VALID_DATETIME_EXCEPTION_MESSAGE.rstrip(), encoding="utf-8", newline="\n")
     options = sorted(f"{name} {'flag' if param.is_flag else 'value'}\n"
                      for param in cli.params for name in param.opts + param.secondary_opts)

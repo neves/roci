@@ -1,17 +1,9 @@
-use crate::{client::Operation, Result};
+use crate::Result;
 use serde_json::{json, Value};
-
-pub const LIST: Operation = Operation {
-    service: "identity",
-    domain: "identity",
-    name: "list_regions",
-    path: "/20160918/regions",
-    decode,
-};
 
 // The SDK falls back to the response text on malformed JSON. Its list
 // deserializer then visits each character as a separate region object.
-fn decode(text: String) -> Result<Value> {
+pub fn decode(text: String) -> Result<Value> {
     let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
     let rows = match body {
         Value::Null => vec![],

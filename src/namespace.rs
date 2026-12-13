@@ -1,14 +1,7 @@
-use crate::{client::Operation, Result};
+use crate::Result;
 use serde_json::Value;
 
-pub const GET: Operation = Operation {
-    service: "object_storage",
-    domain: "objectstorage",
-    name: "get_namespace",
-    path: "/n",
-    decode,
-};
-fn decode(text: String) -> Result<Value> {
+pub fn decode(text: String) -> Result<Value> {
     if text.is_empty() {
         return Ok(Value::Null);
     }

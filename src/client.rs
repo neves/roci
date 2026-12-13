@@ -1,15 +1,8 @@
-use serde_json::Value;
 use std::time::{Duration, SystemTime};
 use url::Position;
 
+use crate::operation::Operation;
 use crate::{config::expand, Result};
-pub struct Operation {
-    pub service: &'static str,
-    pub domain: &'static str,
-    pub name: &'static str,
-    pub path: &'static str,
-    pub decode: fn(String) -> Result<Value>,
-}
 
 #[derive(Default)]
 pub struct Options {
@@ -171,7 +164,7 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
     if response.status() != 200 {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
-    let data = read_body(response.into_reader()).and_then(op.decode)?;
+    let data = read_body(response.into_reader()).and_then(|text| op.response.decode(text))?;
     crate::output::write(&mut std::io::stdout().lock(), data)
 }
 

@@ -5,6 +5,7 @@ mod endpoint;
 mod help;
 mod index;
 mod namespace;
+mod operation;
 mod output;
 mod parameters;
 mod parser;
@@ -68,13 +69,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
+    let operations = operation::registry();
     let op = match leaf {
-        Some("iam region list") => &regions::LIST,
-        Some("os ns get") => &namespace::GET,
-        Some(known) => {
-            eprintln!("roci: {known} is not implemented yet");
-            return ExitCode::from(3);
-        }
+        Some(known) => match operations.get(known) {
+            Some(op) => op,
+            None => {
+                eprintln!("roci: {known} is not implemented yet");
+                return ExitCode::from(3);
+            }
+        },
         _ => {
             let unknown = parts
                 .first()
@@ -104,5 +107,13 @@ fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[test]
+fn every_enabled_operation_has_an_index_entry() {
+    let registry = operation::registry();
+    for name in registry.keys() {
+        assert_eq!(index::lookup(name), Some(*name));
     }
 }
