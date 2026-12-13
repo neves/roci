@@ -90,7 +90,11 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "bool" => Value::Bool(raw == "true"),
                     "file" | "wallet" | "tf_state" => Value::String(read_field(kind, raw)?),
                     "json"
-                        if matches!(op.name, "copy_object" | "update_log_analytics_log_group")
+                        if op.stdout_errors
+                            || matches!(
+                                op.name,
+                                "copy_object" | "update_log_analytics_log_group"
+                            )
                             || (op.service == "data_flow"
                                 && matches!(
                                     op.name,

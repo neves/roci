@@ -77,6 +77,13 @@ def capture(argv, body, op):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if op.get("render_response_headers") and request.method == "POST":
+            response.status_code = 202
+            response.headers["opc-work-request-id"] = "work-example"
+            response._content = b""
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if write_wait and work and request.method != "GET":
             response.headers["opc-work-request-id"] = "work-example"
         if (work or write_wait) and request.method == "GET":
@@ -176,7 +183,8 @@ def capture(argv, body, op):
             op["no_payload"] = True
         elif not op.get("payload") and not op.get("upload") and not payloads[0].startswith("{"):
             return None
-        return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0],
+        metadata = dict(status=202, work="work-example") if op.get("render_response_headers") else {}
+        return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0], **metadata,
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
@@ -380,6 +388,15 @@ def generate(row):
     object_restore = path == "os object restore"
     object_copy = path == "os object copy"
     object_reencrypt = path == "os object reencrypt"
+    os_package_update = path.startswith("os-management-hub ") and path.removeprefix("os-management-hub ") in {
+        "dynamic-set update-packages",
+        "install-all-windows-updates-in-compartment",
+        "managed-instance install-windows-updates",
+        "managed-instance update-packages",
+        "managed-instance-group install-windows-updates",
+        "managed-instance-group update-all-packages",
+        "update-all-packages-in-compartment",
+    }
     words = path.split()
     command = cli
     for word in words:
@@ -607,6 +624,8 @@ def generate(row):
     if not model and not download and response not in ("dict(str, object)", "str", "Empty"):
         return "unmapped model"
     op = operations.operation(client, row["operation"])
+    if os_package_update:
+        op.update(render_response_headers=True, stdout_errors=True)
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
     if write and confirmation:
@@ -753,6 +772,8 @@ def generate(row):
                 source, kind = inverted[source], "inverted"
             elif kind in ("int", "float", "bool") and public.get(source) == "text":
                 kind = "str"
+            elif os_package_update and kind == "strings" and public.get(source) == "complex type":
+                kind = "json"
             if target in unconditional and (source in optional or source not in public and source not in fixed) and kind not in ("literal", "object", "inverted"):
                 nullable.append(wire)
             bindings.append((wire, source, kind))
@@ -961,6 +982,9 @@ def generate(row):
         argv.extend(["--query", "{etag:etag}"])
     if object_copy:
         argv.extend(["--destination-namespace", "target", "--destination-region", "us-phoenix-1"])
+    if os_package_update:
+        flag = next(p["flags"][0] for p in options if p["name"] in {"update_types", "windows_update_types"})
+        argv.extend([flag, '["SECURITY","BUGFIX"]'])
     if certificate:
         with tempfile.TemporaryDirectory() as folder:
             index = argv.index("--output-file-path") + 1
@@ -990,6 +1014,8 @@ def generate(row):
         if not set(payload) <= {wire.split(".")[0] for wire, _, _ in op["body"]}:
             return "implicit body field"
     case["id"] = "generated-" + "-".join(words)
+    if os_package_update and json.loads(case["stdout"] or "{}") == {"opc-work-request-id": "work-example"}:
+        return op, case
     if path == "os object restore-status" and case["stderr"] == "Available, this object is available for download.\n":
         return op, case
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:

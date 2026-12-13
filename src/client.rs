@@ -307,7 +307,7 @@ pub fn execute<'a>(
     let poll_error = op.work_error.or(op.resource_error);
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
-    let mut original_copy_metadata = None;
+    let mut original_metadata = None;
     let timeouts = durations(opts.connect, opts.read)?;
     // Metadata and credential exchange requests never go through a service proxy.
     let agent = crate::transport::builder(timeouts, opts.cert_bundle.clone())?.build();
@@ -672,6 +672,7 @@ pub fn execute<'a>(
                             || object_reencrypt
                             || object_copy
                             || log_group_by_id
+                            || op.stdout_errors
                         {
                             crate::output::StdoutError(err.to_string()).into()
                         } else {
@@ -687,7 +688,7 @@ pub fn execute<'a>(
                                 &mut std::io::stdout().lock(),
                                 wait.original.take(),
                                 None,
-                                original_copy_metadata
+                                original_metadata
                                     .take()
                                     .unwrap_or_else(|| serde_json::json!({})),
                                 &format,
@@ -703,7 +704,7 @@ pub fn execute<'a>(
             }
         };
         if !(response.status() == 200
-            || ((object_restore || object_reencrypt || object_copy)
+            || ((object_restore || object_reencrypt || object_copy || op.render_response_headers)
                 && (200..300).contains(&response.status()))
             || (response.status() == 204
                 && (method == "DELETE"
@@ -715,7 +716,7 @@ pub fn execute<'a>(
         if object_reencrypt && !lookup_namespace {
             return crate::output::write_envelope(
                 &mut std::io::stdout().lock(),
-                crate::object_storage::mutation_metadata(&response),
+                crate::output::display_headers(&response),
                 &format,
             );
         }
@@ -777,8 +778,8 @@ pub fn execute<'a>(
                 .map(|_| ())
                 .map_err(Into::into);
         }
-        let mut copy_metadata =
-            object_copy.then(|| crate::object_storage::mutation_metadata(&response));
+        let mut response_metadata = (object_copy || op.render_response_headers)
+            .then(|| crate::output::display_headers(&response));
         let work_id = response.header("opc-work-request-id").map(str::to_owned);
         let next = response
             .header("opc-next-page")
@@ -847,7 +848,7 @@ pub fn execute<'a>(
                         &mut std::io::stdout().lock(),
                         wait.original.take(),
                         None,
-                        original_copy_metadata
+                        original_metadata
                             .take()
                             .unwrap_or_else(|| serde_json::json!({})),
                         &format,
@@ -870,7 +871,7 @@ pub fn execute<'a>(
                             &mut std::io::stdout().lock(),
                             data,
                             None,
-                            copy_metadata
+                            response_metadata
                                 .take()
                                 .unwrap_or_else(|| serde_json::json!({})),
                             &format,
@@ -936,7 +937,7 @@ pub fn execute<'a>(
                     .and(Err(error.into()));
                 }
                 waiter = Some(pending);
-                original_copy_metadata = copy_metadata.take();
+                original_metadata = response_metadata.take();
                 body = None;
                 continue;
             }
@@ -946,7 +947,7 @@ pub fn execute<'a>(
                 &mut std::io::stdout().lock(),
                 data,
                 None,
-                copy_metadata.unwrap_or_else(|| serde_json::json!({})),
+                response_metadata.unwrap_or_else(|| serde_json::json!({})),
                 &format,
             );
             if let Some(cache) = invoke_cache.filter(|_| result.is_ok()) {

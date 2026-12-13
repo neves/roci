@@ -9,6 +9,10 @@ pub struct Operation {
     #[serde(default)]
     pub no_payload: bool,
     #[serde(default)]
+    pub render_response_headers: bool,
+    #[serde(default)]
+    pub stdout_errors: bool,
+    #[serde(default)]
     pub file_only: bool,
     pub upload: Option<&'static str>,
     pub payload: Option<(&'static str, bool)>,

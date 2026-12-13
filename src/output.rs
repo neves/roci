@@ -17,6 +17,26 @@ pub fn write(
     write_with_metadata(output, data, next, json!({}), format)
 }
 
+pub fn display_headers(response: &ureq::Response) -> Value {
+    let headers = [
+        "etag",
+        "opc-next-page",
+        "opc-work-request-id",
+        "opc-total-items",
+        "opc-next-cursor",
+    ];
+    Value::Object(
+        headers
+            .into_iter()
+            .filter_map(|name| {
+                response
+                    .header(name)
+                    .map(|value| (name.into(), Value::String(value.into())))
+            })
+            .collect(),
+    )
+}
+
 pub fn write_with_metadata(
     output: &mut dyn std::io::Write,
     data: Value,

@@ -3892,3 +3892,76 @@ fn data_flow_rejects_malformed_assignments_and_empty_json() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn os_management_updates_bind_json_arrays_and_render_work_request_ids() {
+    for (args, path, body, stderr) in [
+        (
+            vec![
+                "dynamic-set",
+                "update-packages",
+                "--dynamic-set-id",
+                "set",
+                "--update-types",
+                r#"["security","BUGFIX"]"#,
+            ],
+            "/20220901/dynamicSets/set/actions/updatePackages",
+            r#"{"updateTypes": ["security", "BUGFIX"]}"#,
+            "",
+        ),
+        (
+            vec![
+                "managed-instance-group",
+                "install-windows-updates",
+                "--group-id",
+                "grp",
+                "--windows-update-types",
+                r#"["SECURITY"]"#,
+            ],
+            "/20220901/managedInstanceGroups/grp/actions/installWindowsUpdates",
+            r#"{"windowsUpdateTypes": ["SECURITY"]}"#,
+            "",
+        ),
+        (
+            vec![
+                "dynamic-set",
+                "update-packages",
+                "--dynamic-set-id",
+                "set",
+                "--wait-for-state",
+                "SUCCEEDED",
+            ],
+            "/20220901/dynamicSets/set/actions/updatePackages",
+            "{}",
+            "Unable to wait for the work request to enter the specified state\n",
+        ),
+    ] {
+        let mut argv = vec!["os-management-hub"];
+        argv.extend(args);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"os-management-update-work-request",
+            "argv":argv,
+            "request": {"path":path, "method":"POST", "status":202, "work":"work-id",
+                        "body":body, "reply":null},
+            "stdout": "{\n  \"opc-work-request-id\": \"work-id\"\n}\n",
+            "stderr": stderr,
+            "exitCode": 0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn os_management_updates_reject_invalid_update_types_before_transport() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"os-management-invalid-update-types",
+        "argv":["os-management-hub","managed-instance-group","update-all-packages","--group-id","grp",
+                "--update-types","bad"],
+        "stdout": "Parameter 'update_types' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+        "stderr": "",
+        "exitCode": 1,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}

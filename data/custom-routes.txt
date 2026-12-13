@@ -845,7 +845,9 @@ os object reencrypt
 os object restore
 os object restore-status
 os replication create-replication-policy
+os-management-hub dynamic-set update-packages
 os-management-hub event list
+os-management-hub install-all-windows-updates-in-compartment
 os-management-hub lifecycle-environment change-compartment
 os-management-hub lifecycle-environment delete
 os-management-hub lifecycle-environment get
@@ -859,9 +861,11 @@ os-management-hub lifecycle-stage list-installed-packages
 os-management-hub lifecycle-stage promote-software-source
 os-management-hub lifecycle-stage reboot
 os-management-hub managed-instance get-analytic-content
+os-management-hub managed-instance install-windows-updates
 os-management-hub managed-instance list
 os-management-hub managed-instance list-modules
 os-management-hub managed-instance update
+os-management-hub managed-instance update-packages
 os-management-hub managed-instance-group attach-managed-instances
 os-management-hub managed-instance-group attach-software-sources
 os-management-hub managed-instance-group change-compartment
@@ -873,6 +877,7 @@ os-management-hub managed-instance-group enable-module-stream
 os-management-hub managed-instance-group get
 os-management-hub managed-instance-group install-module-profile
 os-management-hub managed-instance-group install-packages
+os-management-hub managed-instance-group install-windows-updates
 os-management-hub managed-instance-group list
 os-management-hub managed-instance-group list-available-modules
 os-management-hub managed-instance-group list-available-packages
@@ -886,6 +891,7 @@ os-management-hub managed-instance-group remove-module-profile
 os-management-hub managed-instance-group remove-packages
 os-management-hub managed-instance-group switch-module-stream
 os-management-hub managed-instance-group update
+os-management-hub managed-instance-group update-all-packages
 os-management-hub management-station create
 os-management-hub management-station list
 os-management-hub management-station update
@@ -905,6 +911,7 @@ os-management-hub software-source list-module-profiles
 os-management-hub software-source list-module-streams
 os-management-hub software-source search-modules
 os-management-hub software-source update-custom-swsrc
+os-management-hub update-all-packages-in-compartment
 os-management-hub work-request list
 psql db-system upgrade
 pss instance create

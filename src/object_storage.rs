@@ -41,26 +41,6 @@ pub fn head_metadata(response: &ureq::Response) -> Value {
     Value::Object(headers)
 }
 
-pub fn mutation_metadata(response: &ureq::Response) -> Value {
-    let headers = [
-        "etag",
-        "opc-next-page",
-        "opc-work-request-id",
-        "opc-total-items",
-        "opc-next-cursor",
-    ];
-    Value::Object(
-        headers
-            .into_iter()
-            .filter_map(|name| {
-                response
-                    .header(name)
-                    .map(|value| (name.into(), Value::String(value.into())))
-            })
-            .collect(),
-    )
-}
-
 pub fn restore_status(
     state: Option<&str>,
     time_of_archival: Option<&str>,
