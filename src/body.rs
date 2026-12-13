@@ -57,13 +57,13 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                 };
                 let raw = &items[0];
                 match kind {
-                    "member" => {
+                    "member" | "member_or_null" => {
                         // One wrapper input supplies several fields. Read file:// only once.
                         if details.is_none() {
                             details = Some(parse_named(source, raw)?);
                         }
                         let member = &details.as_ref().unwrap()[wire];
-                        if member.is_null() {
+                        if member.is_null() && kind == "member" {
                             continue;
                         }
                         member.clone()

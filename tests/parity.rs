@@ -1791,3 +1791,109 @@ fn migration_wallet_and_ssh_key() {
     case.stderr = "Usage: oci database-migration connection create-oracle-connection \n           [OPTIONS]\n\nError: Cannot specify both --sshkey-file and --ssh-key.\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn firewall_type_dispatch() {
+    for (entity, first, second) in [
+        ("application", "ICMP", "ICMP_V6"),
+        ("service", "TCP_SERVICE", "UDP_SERVICE"),
+        (
+            "decryption-profile",
+            "SSL_FORWARD_PROXY",
+            "SSL_INBOUND_INSPECTION",
+        ),
+    ] {
+        for action in ["create", "update"] {
+            let mut case = generated_case(&format!("network-firewall {entity} {action}"));
+            let details = case
+                .argv
+                .iter()
+                .position(|s| s.ends_with("-details"))
+                .unwrap()
+                + 1;
+            let index = case.argv.iter().position(|s| s == "--type").unwrap() + 1;
+            case.argv[index] = second.into();
+            case.argv[details] = case.argv[details].replace(first, second);
+            let req = case.request.as_mut().unwrap();
+            if entity != "application" || action != "create" {
+                req.body = req
+                    .body
+                    .replace(first, second)
+                    .replace(r#""isExpiredCertificateBlocked": false, "#, "");
+            }
+            check(&case).unwrap();
+            case.argv[index] = first.into();
+            case.request = None;
+            case.exit_code = 1;
+            case.stdout.clear();
+            case.stderr = format!("ValueError: type from {entity}-details doesn't match with type provided as parameter\n");
+            check(&case).unwrap();
+        }
+    }
+}
+
+#[test]
+fn firewall_service_replacement() {
+    let mut case = generated_case("network-firewall service update");
+    let d = case
+        .argv
+        .iter()
+        .position(|s| s == "--service-details")
+        .unwrap()
+        + 1;
+    case.argv[d] = r#"{"type":"TCP","portRanges":[{"minimumPort":1,"maximumPort":2}]}"#.into();
+    let prompt = "WARNING: Updates to port-ranges will replace any existing values. Are you sure you want to continue? [y/N]: ";
+    case.stdin = Some("y\n".into());
+    case.stdout.insert_str(0, prompt);
+    case.request.as_mut().unwrap().body =
+        r#"{"portRanges": [{"minimumPort": 1, "maximumPort": 2}], "type": "TCP_SERVICE"}"#.into();
+    check(&case).unwrap();
+    case.stdin = Some("n\n".into());
+    case.request = None;
+    case.stdout = prompt.into();
+    case.stderr = "Abort: \n".into();
+    case.exit_code = 1;
+    check(&case).unwrap();
+    case.argv[d] = r#"{"portRanges":[]}"#.into();
+    case.stdout.clear();
+    case.stderr = "KeyError: 'type'\n".into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn firewall_service_type_from_details() {
+    let mut case = generated_case("network-firewall service create");
+    let t = case.argv.iter().position(|s| s == "--type").unwrap();
+    case.argv.drain(t..t + 2);
+    let d = case
+        .argv
+        .iter()
+        .position(|s| s == "--service-details")
+        .unwrap()
+        + 1;
+    case.argv[d] = case.argv[d].replace("TCP_SERVICE", "UDP");
+    let req = case.request.as_mut().unwrap();
+    req.body = req.body.replace("TCP_SERVICE", "UDP_SERVICE");
+    check(&case).unwrap();
+    case.request = None;
+    case.stdout.clear();
+    case.exit_code = 1;
+    case.argv[d] = "{}".into();
+    case.stderr = "ValueError: Unknown service type: None\n".into();
+    check(&case).unwrap();
+    case.argv[d] = "bad".into();
+    case.stderr = "Parameter 'service_details' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
+    check(&case).unwrap();
+    for (value, kind) in [
+        ("[]", "list"),
+        ("null", "NoneType"),
+        ("true", "bool"),
+        ("1.5", "float"),
+        ("1", "int"),
+        (r#""s""#, "str"),
+    ] {
+        case.argv[d] = value.into();
+        case.stderr = format!("AttributeError: '{kind}' object has no attribute 'get'\n");
+        check(&case).unwrap();
+    }
+}

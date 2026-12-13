@@ -29,6 +29,7 @@ from oci_cli.dynamic_loader import load_service, load_service_dir
 
 import operations
 from custom import analyze, delegate
+from inventory import classify
 import parameters
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -370,10 +371,21 @@ def generate(row):
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
+    typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
     rename, fixed, inverted, members = {}, {}, {}, {}
     nonblank, nested, files = [], {}, {}
     if row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
+        if path.startswith("network-firewall service ") and not targets:
+            fn = inspect.unwrap(command.callback)
+            for call in operations.nodes(fn):
+                if isinstance(call, ast.Call) and ast.unparse(call.func) == "_invoke_service_type_specific_command":
+                    for ref in call.args[2:4]:
+                        info = classify(delegate(fn, ref))
+                        targets.append([ast.unparse(ref), *info[2:7]])
+        if typed_firewall:
+            assert len(targets) == 2 and targets[0][1:] == targets[1][1:]
+            targets = targets[:1]
         if len(targets) != 1 or set(actions) - {"invoke", "pop", "parse_json_parameter", "read"}:
             return "callback"
         ref, *metadata = targets[0]
@@ -508,10 +520,12 @@ def generate(row):
         bindings, nullable = [], []
         for wire, source, kind in op["body"]:
             target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
+            if typed_firewall and wire == "type" and path != "network-firewall application create":
+                source, kind = "type", "str"
             if source in members:
                 source, member = members[source]
                 assert wire == member
-                kind = "member"
+                kind = "member_or_null" if wire == "portRanges" else "member"
             if path == "database-migration connection create-oracle-connection" and source == "wallet":
                 kind = "wallet"
             if source in files:
@@ -654,6 +668,8 @@ def generate(row):
             required.append(param)
     if path == "goldengate deployment create":
         required.extend(p for p in options if p["name"] in ("deployment_name", "admin_username", "password_secret_id") and p not in required)
+    if typed_firewall:
+        required.extend(p for p in options if p["name"] == "type" and p not in required)
     inputs = {}
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -669,10 +685,20 @@ def generate(row):
             value = '["192.0.2.1"]'
         if members and p["name"] == "source":
             value = "OCI_VAULT"
-        if p["name"] in {src for src, _ in members.values()}:
+        if not typed_firewall and p["name"] in {src for src, _ in members.values()}:
             value = json.dumps(dict(name="example", condition={}, action="INSPECT", description="sample",
                                     profile={}, position={}, protocol="VXLAN", source="OCI_VAULT",
                                     type="SSL_INBOUND_INSPECTION", vaultSecretId="example", versionNumber=2))
+        if typed_firewall:
+            discriminator = {"application":"ICMP", "service":"TCP_SERVICE", "decryption-profile":"SSL_FORWARD_PROXY"}[words[1]]
+            if p["name"] == "type":
+                value = discriminator
+            if p["name"].endswith("_details"):
+                value = json.dumps(dict(name="example", type=discriminator, icmpType=8, icmpCode=0,
+                                        portRanges=[{"minimumPort":42,"maximumPort":43}],
+                                        isExpiredCertificateBlocked=False,isUnsupportedVersionBlocked=True))
+                if path == "network-firewall service update":
+                    value = json.dumps({"type": discriminator})
         if p["name"] in files.values():
             value = "fixture-" + p["name"]
             inputs[value] = f"example {p['name']}\nsecond line\n"

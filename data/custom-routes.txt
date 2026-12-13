@@ -706,8 +706,12 @@ network private-ip update
 network virtual-circuit create
 network-firewall address-list bulk-upload
 network-firewall application bulk-upload
+network-firewall application create
+network-firewall application update
 network-firewall application-group bulk-upload
 network-firewall decryption-profile bulk-upload
+network-firewall decryption-profile create
+network-firewall decryption-profile update
 network-firewall decryption-rule bulk-upload
 network-firewall mapped-secret bulk-upload
 network-firewall mapped-secret create
@@ -717,6 +721,8 @@ network-firewall nat-rule create
 network-firewall nat-rule update
 network-firewall security-rule bulk-upload
 network-firewall service bulk-upload
+network-firewall service create
+network-firewall service update
 network-firewall service-list bulk-upload
 network-firewall tunnel-inspection-rule bulk-upload
 network-firewall tunnel-inspection-rule create

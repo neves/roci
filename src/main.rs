@@ -5,6 +5,7 @@ mod config;
 mod datetime;
 mod download;
 mod endpoint;
+mod firewall;
 mod help;
 mod index;
 mod input;
@@ -144,6 +145,9 @@ fn main() -> ExitCode {
             eprintln!("{message}");
             return ExitCode::FAILURE;
         }
+    }
+    if let Err(error) = firewall::prepare(&path, &mut values) {
+        return error.report();
     }
     if path == "database-migration connection create-oracle-connection"
         && values.contains_key("sshkey_file")
