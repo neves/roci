@@ -2,8 +2,9 @@
 
 See the [development plan](PLAN.md) for the next step.
 
-Standalone Rust CLI for Oracle Cloud Infrastructure with `--version` (also `-v`), `os ns get` and
-`iam region list`. The latter reads an OCI profile and an RSA
+Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
+help and option metadata for 9,397 commands. It supports `--version` (also
+`-v`), `os ns get`, `os bucket get`, and `iam region list`. The latter reads an OCI profile and an RSA
 PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
 and prints the region keys and names as JSON. An empty list produces no output.
 
@@ -52,13 +53,17 @@ bun bench.ts --bun-control
 
 ## Local benchmark
 
-Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 2,176,088 bytes.
+Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 7,144,728 bytes at R21c.
 
 | Command | First (ms) | Median (ms) | p95 (ms) |
 | --- | ---: | ---: | ---: |
-| iam region list, first request received | 3.647 | 2.341 | 8.282 |
-| iam region list, process exit | 5.321 | 3.348 | 11.547 |
-| --version, process exit | 1.042 | 0.829 | 1.243 |
+| iam region list, first request received | 2.983 | 2.839 | 3.659 |
+| iam region list, process exit | 3.893 | 3.672 | 4.453 |
+| --version, process exit | 1.021 | 0.917 | 1.885 |
+
+Before embedding the command index, help and option metadata, the R14
+build measured 2,449,096 bytes. Its median time to the first signed request
+was 1.577 ms and its median version check took 0.835 ms.
 
 Timing starts just before spawn. The request timestamp is taken when the local
 server receives the GET. Exit timing includes output capture through
@@ -120,12 +125,12 @@ The extractor loads each service in a separate process because the reference
 CLI modifies its command tree as services load. Importing them all at once
 registers three extra OCC operations and changes two work-request paths.
 
-To regenerate the command index and realm table, create an isolated development
+To regenerate command paths, help, parameters, routes and the realm table, create an isolated development
 environment with Python 3.12 and the pinned reference CLI.
 
 ```sh
 uv venv --python 3.12 target/reference
-uv pip install --python target/reference/bin/python oci-cli==3.98.0
+uv pip install --python target/reference/bin/python oci-cli==3.98.0 oci==2.194.0
 target/reference/bin/python scripts/extract.py
 target/reference/bin/python scripts/extract-regions.py
 ```
