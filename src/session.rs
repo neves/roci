@@ -1,6 +1,7 @@
 //! Interactive session authentication using the pinned CLI's region catalog.
 
 pub mod login;
+pub mod store;
 
 pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey, String> {
     rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, bits)

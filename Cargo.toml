@@ -42,3 +42,10 @@ rcgen = "0.13"
 # Keep ephemeral test-key generation fast on debug builds.
 [profile.test.package.num-bigint-dig]
 opt-level = 3
+
+# Session persistence exercises the production password derivation parameters.
+[profile.test.package.scrypt]
+opt-level = 3
+
+[profile.test.package.salsa20]
+opt-level = 3
