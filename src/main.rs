@@ -98,7 +98,12 @@ fn main() -> ExitCode {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
                 if parameters::image_transfer(path)
-                    || matches!(path, "os object list" | "os object list-object-versions") =>
+                    || matches!(
+                        path,
+                        "log-analytics log-group get"
+                            | "os object list"
+                            | "os object list-object-versions"
+                    ) =>
             {
                 println!("{message}");
                 return ExitCode::FAILURE;
@@ -210,6 +215,17 @@ fn main() -> ExitCode {
         if let Some(message) = message {
             println!("UsageError: {message}");
             return ExitCode::FAILURE;
+        }
+    }
+    if path == "log-analytics log-group get" {
+        for (option, flag) in [
+            ("namespace_name", "namespace-name"),
+            ("log_group_id", "log-analytics-log-group-id"),
+        ] {
+            if values.get(option).is_some_and(|v| v[0].trim().is_empty()) {
+                println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
+                return ExitCode::FAILURE;
+            }
         }
     }
     if path == "database-migration connection create-oracle-connection"

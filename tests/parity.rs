@@ -3515,3 +3515,128 @@ fn database_backup_list_requires_exactly_one_scope() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn log_analytics_group_get_uses_the_public_id_and_namespace() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "log-analytics-group-get-escaped-path",
+        "argv": ["log-analytics","log-group","get","--namespace-name","x y","--log-group-id","grp",
+                 "--query","data.id","--raw-output"],
+        "request": {"path": "/20200601/namespaces/x%20y/logAnalyticsLogGroups/grp",
+                    "reply": {"id":"grp","displayName":"example"}},
+        "stdout": "grp\n",
+        "stderr": "",
+        "exitCode": 0,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn log_analytics_group_get_reports_missing_or_blank_options() {
+    for (flags, stdout) in [
+        (
+            vec!["--log-group-id", "grp"],
+            "Usage: oci log-analytics log-group get [OPTIONS]\n\nError: Missing option(s) --namespace-name.\n",
+        ),
+        (
+            vec!["--namespace-name", "", "--log-group-id", "grp"],
+            "UsageError: Parameter --namespace-name cannot be whitespace or empty string\n",
+        ),
+        (
+            vec!["--namespace-name", "store", "--log-group-id", " "],
+            "UsageError: Parameter --log-analytics-log-group-id cannot be whitespace or empty string\n",
+        ),
+    ] {
+        let mut argv = vec!["log-analytics","log-group","get"];
+        argv.extend(flags);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "log-analytics-group-get-invalid-option",
+            "argv": argv,
+            "stdout": stdout,
+            "stderr": "",
+            "exitCode": 1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn log_analytics_group_get_requires_an_id_before_transport() {
+    use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
+    use std::fs;
+
+    let home = tempfile::tempdir().unwrap();
+    let key = home.path().join("key.pem");
+    let config = home.path().join("config");
+    fs::write(
+        &key,
+        support::key()
+            .to_pkcs1_pem(LineEnding::LF)
+            .unwrap()
+            .as_bytes(),
+    )
+    .unwrap();
+    fs::write(
+        &config,
+        format!("[DEFAULT]\nuser=test-user\ntenancy=test-tenancy\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file={}\n", key.display()),
+    )
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", "True")
+        .args([
+            "log-analytics",
+            "log-group",
+            "get",
+            "--namespace-name",
+            "store",
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--no-retry",
+            "--config-file",
+        ])
+        .arg(config);
+    let output = command.output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.stdout, b"ValueError: Parameter logAnalyticsLogGroupId cannot be None, whitespace or empty string\n");
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn log_analytics_group_get_reports_service_errors_on_stdout() {
+    let exchange: support::Exchange = serde_json::from_value(serde_json::json!({
+        "path": "/20200601/namespaces/store/logAnalyticsLogGroups/grp",
+        "status": 404,
+        "reply": {"code": "NotFound", "message": "missing group"},
+    }))
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .args([
+            "log-analytics",
+            "log-group",
+            "get",
+            "--namespace-name",
+            "store",
+            "--log-group-id",
+            "grp",
+            "--no-retry",
+        ]);
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let data: serde_json::Value =
+        serde_json::from_str(stdout.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+    assert_eq!(data["operation_name"], "get_log_analytics_log_group");
+    assert_eq!(data["code"], "NotFound");
+    assert_eq!(data["message"], "missing group");
+}

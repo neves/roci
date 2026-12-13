@@ -190,6 +190,7 @@ pub fn execute<'a>(
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
     let object_copy = op.service == "object_storage" && op.name == "copy_object";
+    let log_group_get = op.name == "get_log_analytics_log_group";
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -443,6 +444,13 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
+    if log_group_get && !args.contains_key("log_group_id") {
+        return Err(crate::output::StdoutError(
+            "ValueError: Parameter logAnalyticsLogGroupId cannot be None, whitespace or empty string"
+                .into(),
+        )
+        .into());
+    }
     let default_copy_region = object_copy
         .then(|| opts.region.clone().or_else(|| cache_defaults.0.clone()))
         .flatten();
@@ -653,13 +661,16 @@ pub fn execute<'a>(
                         {
                             return Err(crate::namespace::lookup_error(command, parameter).into());
                         }
-                        let err =
-                            if object_metadata || object_restore || object_reencrypt || object_copy
-                            {
-                                crate::output::StdoutError(err.to_string()).into()
-                            } else {
-                                err
-                            };
+                        let err = if object_metadata
+                            || object_restore
+                            || object_reencrypt
+                            || object_copy
+                            || log_group_get
+                        {
+                            crate::output::StdoutError(err.to_string()).into()
+                        } else {
+                            err
+                        };
                         if deleting {
                             return Err(err);
                         }

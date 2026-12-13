@@ -157,7 +157,10 @@ pub fn parse(
             if param.name == "namespace_name"
                 && !matches!(
                     path,
-                    "os object list-object-versions" | "os object reencrypt" | "os object copy"
+                    "log-analytics log-group get"
+                        | "os object list-object-versions"
+                        | "os object reencrypt"
+                        | "os object copy"
                 )
                 && value
                     .bytes()
@@ -326,8 +329,13 @@ mod tests {
                 assert!(paths.remove(path.as_str()));
                 if let Some(op) = crate::operation::generated(&path) {
                     for (_, key) in op.path_params {
+                        // The reference validates this ID after loading the client profile.
+                        let deferred =
+                            path == "log-analytics log-group get" && key == "log_group_id";
                         assert!(
-                            options.iter().any(|p| p.name == key && p.required),
+                            options
+                                .iter()
+                                .any(|p| p.name == key && (p.required || deferred)),
                             "{path}: {key}"
                         );
                     }
