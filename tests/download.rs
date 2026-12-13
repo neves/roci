@@ -28,15 +28,50 @@ fn stdout_is_binary_and_range_is_sent_only_on_get() {
 }
 
 #[test]
-fn unsupported_destinations_do_not_write_to_stdout() {
-    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
-        .env_clear()
+fn customer_key_is_sent_on_head_and_get_without_logging_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("key");
+    const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    std::fs::write(&path, format!("  {KEY}\n")).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.env_clear()
         .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
-        .args("os object get -ns store -bn demo --name a/b --file example.bin --encryption-key-file mock".split_whitespace())
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(3));
-    assert!(output.stdout.is_empty());
+        .args(
+            "os object get -ns store -bn demo --name a/b --file - --debug --encryption-key-file"
+                .split_whitespace(),
+        )
+        .arg(&path);
+    let headers = json!({
+        "opc-sse-customer-key":KEY,
+        "opc-sse-customer-key-sha256":"Yw3NKWbEM2aRElRIu7JbT/QSpJxzLbLIq8G4WBvXEN0=",
+        "opc-sse-customer-algorithm":"AES256"
+    });
+    let exchange = serde_json::from_value(
+        json!({"path":"/n/store/b/demo/o/a%2Fb","headers":headers,"binary":BYTES,"reply":null}),
+    )
+    .unwrap();
+    let output = support::run(&mut cmd, &exchange).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, BYTES);
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(KEY));
+}
+
+#[test]
+fn customer_key_failures_leave_the_destination_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    for value in [None, Some("invalid!private")] {
+        if let Some(data) = value {
+            std::fs::write(dir.path().join("key"), data).unwrap();
+        }
+        let out=Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear().envs(std::env::vars().filter(|(k,_)|k=="LLVM_PROFILE_FILE"))
+            .current_dir(dir.path()).env("HOME",dir.path())
+            .args("os object get -ns store -bn demo --name a/b --file example.bin --encryption-key-file key".split_whitespace()).output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("private"));
+        assert!(!dir.path().join("example.bin").exists());
+    }
 }
 
 #[test]

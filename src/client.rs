@@ -191,6 +191,13 @@ pub fn execute<'a>(
         );
     }
     let size = number("page_size").filter(|n| *n != 0);
+    let customer_key = if matches!(op.response, crate::operation::Response::Stream) {
+        args.get("encryption_key_file")
+            .map(|values| crate::download::CustomerKey::load(&values[0]))
+            .transpose()?
+    } else {
+        None
+    };
     let mut body = crate::body::serialize(op, args)?;
 
     let deleting = op.delete_poll.is_some();
@@ -390,6 +397,9 @@ pub fn execute<'a>(
                 .set("content-type", content_type);
             if let Some(token) = delegated {
                 request = request.set("opc-obo-token", token);
+            }
+            if let Some(key) = &customer_key {
+                request = key.apply(request);
             }
             for &(header, source) in &op.headers {
                 if head && header == "range" {

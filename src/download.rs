@@ -17,6 +17,33 @@ pub fn save(reader: &mut dyn Read, destination: &Path, expected: Option<u64>) ->
     temp.persist(destination).map(|_| ()).map_err(|e| e.error)
 }
 
+pub struct CustomerKey {
+    encoded: zeroize::Zeroizing<String>,
+    checksum: String,
+}
+
+impl CustomerKey {
+    pub fn load(path: &str) -> crate::Result<Self> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use ring::digest::{digest, SHA256};
+        use zeroize::Zeroizing;
+        let encoded = Zeroizing::new(std::fs::read_to_string(path)?);
+        let bytes = Zeroizing::new(
+            STANDARD
+                .decode(encoded.trim())
+                .map_err(|_| "invalid base64 customer encryption key")?,
+        );
+        let checksum = STANDARD.encode(digest(&SHA256, &bytes));
+        Ok(Self { encoded, checksum })
+    }
+
+    pub fn apply(&self, request: ureq::Request) -> ureq::Request {
+        request
+            .set("opc-sse-customer-algorithm", "AES256")
+            .set("opc-sse-customer-key", self.encoded.trim())
+            .set("opc-sse-customer-key-sha256", &self.checksum)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

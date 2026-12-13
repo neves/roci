@@ -224,6 +224,9 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     "recipients",
                     "compartment-id",
                     "content-disposition",
+                    "opc-sse-customer-key",
+                    "opc-sse-customer-key-sha256",
+                    "opc-sse-customer-algorithm",
                 ] {
                     if head && name == "range" {
                         continue;

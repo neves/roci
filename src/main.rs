@@ -160,12 +160,6 @@ fn main() -> ExitCode {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);
     }
-    if matches!(op.response, operation::Response::Stream)
-        && values.contains_key("encryption_key_file")
-    {
-        eprintln!("roci: customer-key downloads are not implemented yet");
-        return ExitCode::from(3);
-    }
     if !values.contains_key("force") {
         for (fields, message) in &op.confirmation {
             if fields.iter().any(|field| values.contains_key(*field)) && !confirm(message) {
