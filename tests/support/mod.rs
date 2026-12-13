@@ -32,7 +32,7 @@ fn key() -> &'static RsaPrivateKey {
     KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap())
 }
 
-fn verify(req: &Request, path: &str, host: &str) -> Result<(), String> {
+fn verify(req: &Request, path: &str, host: &str, no_retry: bool) -> Result<(), String> {
     let header = |name: &'static str| {
         req.headers()
             .iter()
@@ -50,7 +50,7 @@ fn verify(req: &Request, path: &str, host: &str) -> Result<(), String> {
     for (name, value) in [
         ("accept", "application/json"),
         ("content-type", "application/json"),
-        ("opc-client-retries", "true"),
+        ("opc-client-retries", if no_retry { "" } else { "true" }),
     ] {
         if header(name) != value {
             return Err(format!("incorrect {name}"));
@@ -108,6 +108,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dir.join(file), fs::Permissions::from_mode(0o600)).unwrap();
     }
+    let no_retry = command.get_args().any(|arg| arg == "--no-retry");
     let server = Server::http("127.0.0.1:0").unwrap();
     let host = server.server_addr().to_string();
     command
@@ -118,7 +119,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         let handler = scope.spawn(|| {
             let mut observed = vec![];
             while let Ok(req) = server.recv() {
-                observed.push(verify(&req, &exchange.path, &host));
+                observed.push(verify(&req, &exchange.path, &host, no_retry));
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
                 let response = Response::from_string(if exchange.raw {
                     exchange.reply.as_str().unwrap().to_owned()
@@ -148,12 +149,23 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         }
         observed.pop().unwrap()?;
         let mut output = output.map_err(|e| e.to_string())?;
-        if output.stderr.starts_with(b"ServiceError:\n") {
+        if [
+            b"ServiceError:".as_slice(),
+            b"TransientServiceError:",
+            b"RequestException:",
+        ]
+        .iter()
+        .any(|prefix| output.stderr.starts_with(prefix))
+        {
             let text = String::from_utf8(output.stderr).unwrap();
             let data: serde_json::Value =
-                serde_json::from_str(text.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+                serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
             let timestamp = data["timestamp"].as_str().unwrap();
-            chrono::DateTime::parse_from_rfc3339(timestamp).unwrap();
+            if text.starts_with("RequestException:") {
+                chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%dT%H:%M:%S%.f").unwrap();
+            } else {
+                chrono::DateTime::parse_from_rfc3339(timestamp).unwrap();
+            }
             output.stderr = text
                 .replace(timestamp, "{timestamp}")
                 .replace(&format!("http://{host}"), "{url}")

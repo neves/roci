@@ -10,6 +10,29 @@ pub fn format_error(
     request_id: &str,
 ) -> Box<dyn std::error::Error> {
     let ureq::Error::Status(status, response) = error else {
+        use std::error::Error;
+        let kind = error
+            .source()
+            .and_then(|e| e.downcast_ref::<std::io::Error>())
+            .map(std::io::Error::kind);
+        if matches!(
+            kind,
+            Some(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock)
+        ) {
+            return render(
+                "RequestException",
+                json!({
+                    "client_version": "Oracle-PythonCLI/3.98.0",
+                    "logging_tips": "Please run the OCI CLI command using --debug flag to find more debug information.",
+                    "message": "The request timed out. The request may have reached the service and the operation may have completed. Verify the resource state before retrying.",
+                    "request_endpoint": null,
+                    "target_service": "CLI",
+                    "timestamp": DateTime::<Utc>::from(SystemTime::now()).format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
+                    "troubleshooting_tips": "Verify the resource state before retrying. See [https://docs.oracle.com/iaas/Content/API/SDKDocs/clitroubleshooting.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message."
+                }
+                ),
+            );
+        }
         return Box::new(error);
     };
     let id = response
@@ -33,7 +56,16 @@ pub fn format_error(
         "timestamp":now.to_rfc3339_opts(SecondsFormat::Micros,false),
         "troubleshooting_tips":"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message."
     });
-    let mut buffer = b"ServiceError:\n".to_vec();
+    let kind = if matches!(status, 429 | 500..=599) {
+        "TransientServiceError"
+    } else {
+        "ServiceError"
+    };
+    render(kind, data)
+}
+
+fn render(kind: &str, data: Value) -> Box<dyn std::error::Error> {
+    let mut buffer = format!("{kind}:\n").into_bytes();
     let indent = serde_json::ser::PrettyFormatter::with_indent(b"    ");
     data.serialize(&mut serde_json::Serializer::with_formatter(
         &mut buffer,

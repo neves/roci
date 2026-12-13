@@ -18,5 +18,10 @@
     "key": "--connection-timeout",
     "kind": "engine",
     "cases": "timeouts.json"
+  },
+  {
+    "key": "--no-retry",
+    "kind": "engine",
+    "cases": "retry.json"
   }
 ]

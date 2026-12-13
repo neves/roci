@@ -19,16 +19,26 @@ pub struct Options {
     region: Option<String>,
     connect: i64,
     read: i64,
+    pub no_retry: bool,
+    pub max_retries: i64,
 }
 
 impl Options {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
         while let Some(flag) = args.next() {
-            if matches!(flag.as_str(), "--connection-timeout" | "--read-timeout") {
+            if flag == "--no-retry" {
+                opts.no_retry = true;
+                continue;
+            }
+            if matches!(
+                flag.as_str(),
+                "--connection-timeout" | "--read-timeout" | "--max-retries"
+            ) {
                 let value = args.next().unwrap_or_default();
                 let seconds=value.parse::<i64>().map_err(|_|format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '{flag}': '{value}' is not a valid integer."))?;
                 match flag.as_str() {
+                    "--max-retries" => opts.max_retries = seconds,
                     "--connection-timeout" => opts.connect = seconds,
                     _ => opts.read = seconds,
                 }
@@ -51,6 +61,12 @@ impl Options {
 }
 
 pub fn execute(op: &Operation, opts: Options) -> Result<()> {
+    if opts.max_retries < 0 {
+        return Err(
+            "ValueError: The max number of attempts must be >= 1, with 1 indicating no retries"
+                .into(),
+        );
+    }
     let timeouts = durations(opts.connect, opts.read)?;
     let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
@@ -99,14 +115,17 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
         .simple()
         .to_string()
         .to_ascii_uppercase();
-    let response = agent
+    let mut request = agent
         .get(url.as_str())
         .set("date", &date)
         .set("opc-request-id", &request_id)
         .set("authorization", &auth)
         .set("accept", "application/json")
-        .set("content-type", "application/json")
-        .set("opc-client-retries", "true")
+        .set("content-type", "application/json");
+    if !opts.no_retry {
+        request = request.set("opc-client-retries", "true");
+    }
+    let response = request
         .call()
         .map_err(|err| crate::service_error::format_error(err, op.service, op.name, &request_id))?;
     if response.status() != 200 {

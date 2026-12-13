@@ -1,0 +1,95 @@
+[
+  {
+    "id": "retry-disabled",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--no-retry"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "code": "bad",
+        "message": "failure"
+      },
+      "status": 500,
+      "delayMs": 0
+    },
+    "stdout": "",
+    "stderr": "TransientServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"bad\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"failure\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_regions\",\n    \"request_endpoint\": \"GET {url}/20160918/regions\",\n    \"status\": 500,\n    \"target_service\": \"identity\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "retry-one",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--max-retries",
+      "1"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "code": "bad",
+        "message": "failure"
+      },
+      "status": 429,
+      "delayMs": 0
+    },
+    "stdout": "",
+    "stderr": "TransientServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"bad\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"failure\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_regions\",\n    \"request_endpoint\": \"GET {url}/20160918/regions\",\n    \"status\": 429,\n    \"target_service\": \"identity\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "retry-timeout",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--no-retry",
+      "--read-timeout",
+      "1"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "code": "bad",
+        "message": "failure"
+      },
+      "status": 200,
+      "delayMs": 1200
+    },
+    "stdout": "",
+    "stderr": "RequestException:\n{\n    \"client_version\": \"Oracle-PythonCLI/3.98.0\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"The request timed out. The request may have reached the service and the operation may have completed. Verify the resource state before retrying.\",\n    \"request_endpoint\": null,\n    \"target_service\": \"CLI\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"Verify the resource state before retrying. See [https://docs.oracle.com/iaas/Content/API/SDKDocs/clitroubleshooting.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "retry-negative",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--max-retries",
+      "-1"
+    ],
+    "stdout": "",
+    "stderr": "ValueError: The max number of attempts must be >= 1, with 1 indicating no retries\n",
+    "exitCode": 1
+  },
+  {
+    "id": "retry-conflict",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--no-retry",
+      "--max-retries",
+      "2"
+    ],
+    "stdout": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  }
+]
