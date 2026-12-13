@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R22.** Take the first open item, split broad items into smaller
+**Start with R23.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -107,7 +107,7 @@ affected generated cases together, group failures by cause and add a separate
 checkbox per remaining cause. Enable only proven operations. Keep a report of
 unsupported spec shapes so new commands cannot be silently skipped.
 
-- [ ] **R22** Follow page tokens with `os bucket list --all`. Check request
+- [x] **R22** Follow page tokens with `os bucket list --all`. Check request
   order, aggregation, termination and an empty last page.
 - [ ] **R23** Apply list limits and page size across page boundaries.
 - [ ] **R24** Match table output using `os-ns-get-output-table`.

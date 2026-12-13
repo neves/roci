@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "os bucket list": (oci.object_storage.ObjectStorageClient, "list_buckets"),
     "os bucket get": (oci.object_storage.ObjectStorageClient, "get_bucket"),
     "iam region list": (oci.identity.IdentityClient, "list_regions"),
     "os ns get": (oci.object_storage.ObjectStorageClient, "get_namespace"),
@@ -55,8 +56,9 @@ def operation(client, method):
             fields["response"] = ast.literal_eval(node.value)
     assert fields["method"] == "GET"
     model = []
-    if fields["response"] == "Bucket":
-        definition = oci.object_storage.models.Bucket()
+    model_name = fields["response"].removeprefix("list[").removesuffix("]")
+    if model_name in ("Bucket", "BucketSummary"):
+        definition = getattr(oci.object_storage.models, model_name)()
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
     return dict(headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],

@@ -98,80 +98,100 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             crate::endpoint::origin(op.domain, region)?
         }
     };
-    let target = op.target(args);
-    let url = crate::endpoint::endpoint(&origin, &target)?;
-    let host = &url[Position::BeforeHost..Position::AfterPort];
-    let key_id = format!(
-        "{}/{}/{}",
-        field("tenancy")?,
-        field("user")?,
-        field("fingerprint")?
-    );
-    let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
-    let agent = ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(timeouts.0)
-        .timeout_read(timeouts.1)
-        .build();
-    let start = std::time::Instant::now();
-    let limit = if opts.no_retry {
-        1
-    } else if opts.max_retries == 0 {
-        8
-    } else {
-        opts.max_retries
-    };
-    let mut attempt = 0;
-    let response = loop {
-        attempt += 1;
-        let date = httpdate::fmt_http_date(SystemTime::now());
-        let auth = crate::signer::sign_get(
-            expand(field("key_file")?)?,
-            pass.as_deref()
-                .or_else(|| values.get("pass_phrase").map(String::as_str)),
-            &key_id,
-            &date,
-            host,
-            &url[Position::BeforePath..],
-        )?;
-        let request_id = uuid::Uuid::new_v4()
-            .simple()
-            .to_string()
-            .to_ascii_uppercase();
-        let mut request = agent
-            .get(url.as_str())
-            .set("date", &date)
-            .set("opc-request-id", &request_id)
-            .set("authorization", &auth)
-            .set("accept", "application/json")
-            .set("content-type", "application/json");
-        for &(header, source) in &op.headers {
-            if let Some(items) = args.get(source) {
-                request = request.set(header, &items[0]);
-            }
-        }
-        if !opts.no_retry {
-            request = request.set("opc-client-retries", "true");
-        }
-        match request.call() {
-            Ok(response) => break response,
-            Err(error) => {
-                let (transient, err) =
-                    crate::service_error::format_error(error, op.service, op.name, &request_id);
-                if !transient || !can_retry(attempt, limit, start.elapsed()) {
-                    return Err(err);
+    let mut params = args.clone();
+    let all = params.get("all_pages").is_some_and(|v| v[0] == "true");
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        let target = op.target(&params);
+        let url = crate::endpoint::endpoint(&origin, &target)?;
+        let host = &url[Position::BeforeHost..Position::AfterPort];
+        let key_id = format!(
+            "{}/{}/{}",
+            field("tenancy")?,
+            field("user")?,
+            field("fingerprint")?
+        );
+        let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
+        let agent = ureq::AgentBuilder::new()
+            .redirects(0)
+            .timeout_connect(timeouts.0)
+            .timeout_read(timeouts.1)
+            .build();
+        let start = std::time::Instant::now();
+        let limit = if opts.no_retry {
+            1
+        } else if opts.max_retries == 0 {
+            8
+        } else {
+            opts.max_retries
+        };
+        let mut attempt = 0;
+        let response = loop {
+            attempt += 1;
+            let date = httpdate::fmt_http_date(SystemTime::now());
+            let auth = crate::signer::sign_get(
+                expand(field("key_file")?)?,
+                pass.as_deref()
+                    .or_else(|| values.get("pass_phrase").map(String::as_str)),
+                &key_id,
+                &date,
+                host,
+                &url[Position::BeforePath..],
+            )?;
+            let request_id = uuid::Uuid::new_v4()
+                .simple()
+                .to_string()
+                .to_ascii_uppercase();
+            let mut request = agent
+                .get(url.as_str())
+                .set("date", &date)
+                .set("opc-request-id", &request_id)
+                .set("authorization", &auth)
+                .set("accept", "application/json")
+                .set("content-type", "application/json");
+            for &(header, source) in &op.headers {
+                if let Some(items) = args.get(source) {
+                    request = request.set(header, &items[0]);
                 }
-                let random = uuid::Uuid::new_v4();
-                let jitter = f64::from(random.as_bytes()[0]) / 255.0;
-                std::thread::sleep(backoff(attempt, jitter));
+            }
+            if !opts.no_retry {
+                request = request.set("opc-client-retries", "true");
+            }
+            match request.call() {
+                Ok(response) => break response,
+                Err(error) => {
+                    let (transient, err) =
+                        crate::service_error::format_error(error, op.service, op.name, &request_id);
+                    if !transient || !can_retry(attempt, limit, start.elapsed()) {
+                        return Err(err);
+                    }
+                    let random = uuid::Uuid::new_v4();
+                    let jitter = f64::from(random.as_bytes()[0]) / 255.0;
+                    std::thread::sleep(backoff(attempt, jitter));
+                }
+            }
+        };
+        if response.status() != 200 {
+            return Err(format!("unexpected HTTP status {}", response.status()).into());
+        }
+        let next = response.header("opc-next-page").map(str::to_owned);
+        let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if !matches!(op.response, crate::operation::Response::Buckets) {
+            return crate::output::write(&mut std::io::stdout().lock(), data, None);
+        }
+        rows.extend(data.as_array().unwrap().iter().cloned());
+        if all {
+            if let Some(token) = next {
+                if !seen.insert(token.clone()) {
+                    return Err("repeated pagination token".into());
+                }
+                params.insert("page".into(), vec![token]);
+                continue;
             }
         }
-    };
-    if response.status() != 200 {
-        return Err(format!("unexpected HTTP status {}", response.status()).into());
+        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next);
     }
-    let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
-    crate::output::write(&mut std::io::stdout().lock(), data)
 }
 
 fn read_body(mut input: impl std::io::Read) -> Result<String> {

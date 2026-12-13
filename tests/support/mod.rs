@@ -15,7 +15,18 @@ use tiny_http::{Request, Response, Server};
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Page {
+    path: String,
+    reply: serde_json::Value,
+    next: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Exchange {
+    next: Option<String>,
+    #[serde(default)]
+    pages: Vec<Page>,
     path: String,
     #[serde(default)]
     headers: std::collections::HashMap<String, String>,
@@ -146,14 +157,22 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     }
                 }
                 let prior = exchange.prior.get(observed.len());
-                observed.push(verify(&req, &exchange.path, &host, no_retry));
+                let page = observed
+                    .len()
+                    .checked_sub(1 + exchange.prior.len())
+                    .and_then(|index| exchange.pages.get(index));
+                let (path, reply, next) = match page {
+                    Some(page) => (&page.path, &page.reply, &page.next),
+                    None => (&exchange.path, &exchange.reply, &exchange.next),
+                };
+                observed.push(verify(&req, path, &host, no_retry));
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
                 let response = Response::from_string(if prior.is_some() {
                     r#"{"code":"IncorrectState","message":"try again"}"#.to_owned()
                 } else if exchange.raw {
-                    exchange.reply.as_str().unwrap().to_owned()
+                    reply.as_str().unwrap().to_owned()
                 } else {
-                    exchange.reply.to_string()
+                    reply.to_string()
                 })
                 .with_status_code(prior.copied().or(exchange.status).unwrap_or(200))
                 .with_header(
@@ -166,6 +185,12 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         .parse::<tiny_http::Header>()
                         .unwrap(),
                 );
+                let mut response = response;
+                if let Some(token) = next {
+                    response.add_header(
+                        tiny_http::Header::from_bytes("opc-next-page", token.as_bytes()).unwrap(),
+                    );
+                }
                 let _ = req.respond(response);
             }
             observed
@@ -173,7 +198,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         let output = command.output();
         server.unblock();
         let observed = handler.join().unwrap();
-        let expected = 1 + exchange.prior.len();
+        let expected = 1 + exchange.prior.len() + exchange.pages.len();
         if observed.len() != expected {
             return Err(format!(
                 "expected {expected} requests, got {}",

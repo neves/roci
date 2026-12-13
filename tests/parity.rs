@@ -246,3 +246,16 @@ fn pkcs8_request_signature_is_verified() {
     case.stdout.clear();
     check(&case).unwrap();
 }
+
+#[test]
+fn repeated_page_tokens_terminate_without_duplicate_output() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"cycle",
+        "argv":["os","bucket","list","--namespace","store","--compartment-id","example","--all"],
+        "request":{"path":"/n/store/b?compartmentId=example","reply":[],"next":"same",
+        "pages":[{"path":"/n/store/b?compartmentId=example&page=same","reply":[],"next":"same"}]},
+        "stdout":"","stderr":"repeated pagination token\n","exitCode":1
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}

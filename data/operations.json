@@ -1,4 +1,83 @@
 {
+  "os bucket list": {
+    "headers": [],
+    "model": [
+      [
+        "namespace",
+        "namespace",
+        "str"
+      ],
+      [
+        "name",
+        "name",
+        "str"
+      ],
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "createdBy",
+        "created-by",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "etag",
+        "etag",
+        "str"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "bucketScope",
+        "bucket-scope",
+        "str"
+      ]
+    ],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace_name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "list_buckets",
+    "path": "/n/{namespaceName}/b",
+    "response": "list[BucketSummary]",
+    "query": [
+      [
+        "compartmentId",
+        "compartment_id"
+      ],
+      [
+        "limit",
+        "limit"
+      ],
+      [
+        "page",
+        "page"
+      ],
+      [
+        "fields",
+        "fields"
+      ]
+    ]
+  },
   "os bucket get": {
     "headers": [
       [

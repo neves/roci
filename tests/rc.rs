@@ -98,10 +98,10 @@ fn leaf_defaults_use_profile_and_most_specific_name() {
     let path = home.path().join("aliases");
     fs::write(&path,"[OCI_CLI_PARAM_ALIASES]\n--cid=--compartment-id\n-f=--fields\n[DEFAULT]\nos.namespace=mock\nlimit=bad\nos.bucket.limit=7\n[TEAM]\nos.bucket.list.cid=example\nos.bucket.list.fields=tags\n  tags\n[INVALID]\nns=mock\ncompartment-id=test\nos.bucket.list.limit=wrong\n").unwrap();
     for (args, code) in [
-        ("--profile TEAM", 3),
+        ("--profile TEAM", 1),
         ("--profile INVALID", 2),
-        ("--profile INVALID --limit 4", 3),
-        ("--cid example -f tags", 3),
+        ("--profile INVALID --limit 4", 1),
+        ("--cid example -f tags", 1),
         ("--profile UNKNOWN", 1),
     ] {
         let result = cli(home.path())
@@ -112,6 +112,11 @@ fn leaf_defaults_use_profile_and_most_specific_name() {
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(code), "{args} {result:?}");
+        if args.contains("UNKNOWN") {
+            assert!(String::from_utf8_lossy(&result.stderr).contains("Missing option"));
+        } else if code == 1 {
+            assert!(String::from_utf8_lossy(&result.stdout).contains("Could not find config file"));
+        }
         if code == 2 {
             assert!(String::from_utf8(result.stdout)
                 .unwrap()

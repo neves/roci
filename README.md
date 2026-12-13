@@ -4,7 +4,7 @@ See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
 help and option metadata for 9,397 commands. It supports `--version` (also
-`-v`), `os ns get`, `os bucket get`, and `iam region list`. The latter reads an OCI profile and an RSA
+`-v`), `os ns get`, `os bucket get`, `os bucket list --all`, and `iam region list`. The latter reads an OCI profile and an RSA
 PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
 and prints the region keys and names as JSON. An empty list produces no output.
 

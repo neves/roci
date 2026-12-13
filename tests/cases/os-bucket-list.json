@@ -1,0 +1,158 @@
+[
+  {
+    "id": "os-bucket-list-gets2",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "store",
+      "--compartment-id",
+      "example",
+      "--fields",
+      "tags",
+      "--limit",
+      "2"
+    ],
+    "stdout": "{\n  \"data\": [\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"one\",\n      \"namespace\": null,\n      \"time-created\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b?compartmentId=example&limit=2&fields=tags",
+      "reply": [
+        {
+          "name": "one"
+        }
+      ]
+    }
+  },
+  {
+    "id": "bucket-page-0",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "store",
+      "--compartment-id",
+      "example",
+      "--all"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": [\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"bucket-0\",\n      \"namespace\": null,\n      \"time-created\": null\n    },\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"bucket-1\",\n      \"namespace\": null,\n      \"time-created\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b?compartmentId=example",
+      "reply": [
+        {
+          "name": "bucket-0"
+        }
+      ],
+      "next": "cursor 1",
+      "pages": [
+        {
+          "path": "/n/store/b?compartmentId=example&page=cursor+1",
+          "reply": [
+            {
+              "name": "bucket-1"
+            }
+          ],
+          "next": "cursor 2"
+        },
+        {
+          "path": "/n/store/b?compartmentId=example&page=cursor+2",
+          "reply": [],
+          "next": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "bucket-page-1",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "store",
+      "--compartment-id",
+      "example"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": [\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"bucket-0\",\n      \"namespace\": null,\n      \"time-created\": null\n    }\n  ],\n  \"opc-next-page\": \"cursor 1\"\n}\n",
+    "stderr": "WARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n",
+    "request": {
+      "path": "/n/store/b?compartmentId=example",
+      "reply": [
+        {
+          "name": "bucket-0"
+        }
+      ],
+      "next": "cursor 1",
+      "pages": []
+    }
+  },
+  {
+    "id": "bucket-page-9",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "store",
+      "--compartment-id",
+      "example",
+      "--page",
+      "start",
+      "--all"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": [\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"bucket-0\",\n      \"namespace\": null,\n      \"time-created\": null\n    },\n    {\n      \"bucket-scope\": null,\n      \"compartment-id\": null,\n      \"created-by\": null,\n      \"defined-tags\": null,\n      \"etag\": null,\n      \"freeform-tags\": null,\n      \"name\": \"bucket-1\",\n      \"namespace\": null,\n      \"time-created\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b?compartmentId=example&page=start",
+      "reply": [
+        {
+          "name": "bucket-0"
+        }
+      ],
+      "next": "cursor 1",
+      "pages": [
+        {
+          "path": "/n/store/b?compartmentId=example&page=cursor+1",
+          "reply": [
+            {
+              "name": "bucket-1"
+            }
+          ],
+          "next": "cursor 2"
+        },
+        {
+          "path": "/n/store/b?compartmentId=example&page=cursor+2",
+          "reply": [],
+          "next": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "bucket-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "store",
+      "--compartment-id",
+      "example",
+      "--all"
+    ],
+    "request": {
+      "path": "/n/store/b?compartmentId=example",
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

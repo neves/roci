@@ -17,6 +17,8 @@ pub struct Operation {
 #[derive(Deserialize)]
 pub enum Response {
     Bucket,
+    #[serde(rename = "list[BucketSummary]")]
+    Buckets,
     #[serde(rename = "list[Region]")]
     Regions,
     #[serde(rename = "str")]
@@ -26,6 +28,10 @@ pub enum Response {
 impl Operation {
     pub fn decode(&self, text: String) -> crate::Result<serde_json::Value> {
         match self.response {
+            Response::Buckets => {
+                let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
+                rows.iter().map(|row| self.model_value(row)).collect()
+            }
             Response::Bucket => self.model_value(&serde_json::from_str(&text).unwrap_or_default()),
             Response::Regions => crate::regions::decode(text),
             Response::String => crate::namespace::decode(text),

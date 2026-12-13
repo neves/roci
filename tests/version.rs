@@ -81,12 +81,13 @@ fn accepted_leaf_arguments_reach_dispatch() {
         .env_remove("HOME")
         .env_remove("OCI_CLI_RC_FILE")
         .args(
-            "os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all"
+            "os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all --debug"
                 .split_whitespace(),
         )
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stderr, b"unsupported option --debug\n");
 }
 
 #[test]
@@ -107,7 +108,7 @@ fn valid_scalar_options_pass_conversion() {
         "dns zone list --compartment-id example --time-created-greater-than-or-equal-to 2017-09-15T12:35-0800",
         "ce cluster get --cluster-id example --should-include-oidc-config-file Off",
         "ocvs byol list --compartment-id example --available-units-greater-than-or-equal-to 1.5",
-        "os bucket list -ns mock --compartment-id example --limit 03",
+        "compute instance list --compartment-id example --limit 03",
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_roci"))
             .env_remove("HOME").env_remove("OCI_CLI_RC_FILE")
