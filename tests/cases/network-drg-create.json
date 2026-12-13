@@ -23,5 +23,170 @@
       },
       "pages": []
     }
+  },
+  {
+    "id": "network-drg-create-wait1",
+    "argv": [
+      "network",
+      "drg",
+      "create",
+      "--compartment-id",
+      "example",
+      "--wait-interval-seconds",
+      "0",
+      "--wait-for-state",
+      "AVAILABLE"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"AVAILABLE\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "Action completed. Waiting until the resource has entered state: ('AVAILABLE',)\n",
+    "request": {
+      "path": "/20160918/drgs",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"example\"}",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": [
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "PROVISIONING"
+          }
+        },
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "AVAILABLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "network-drg-create-wait2",
+    "argv": [
+      "network",
+      "drg",
+      "create",
+      "--compartment-id",
+      "example",
+      "--wait-interval-seconds",
+      "0",
+      "--wait-for-state",
+      "AVAILABLE",
+      "--max-wait-seconds",
+      "0"
+    ],
+    "exitCode": 2,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"PROVISIONING\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "Action completed. Waiting until the resource has entered state: ('AVAILABLE',)\nFailed to wait until the resource entered the specified state. Outputting last known resource state\n",
+    "request": {
+      "path": "/20160918/drgs",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"example\"}",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": [
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "PROVISIONING"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "network-drg-create-wait3",
+    "argv": [
+      "network",
+      "drg",
+      "create",
+      "--compartment-id",
+      "example",
+      "--wait-interval-seconds",
+      "0",
+      "--wait-for-state",
+      "TERMINATED"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"TERMINATED\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "Action completed. Waiting until the resource has entered state: ('TERMINATED',)\n",
+    "request": {
+      "path": "/20160918/drgs",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"example\"}",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": [
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "PROVISIONING"
+          }
+        },
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "TERMINATED"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "network-drg-create-wait4",
+    "argv": [
+      "network",
+      "drg",
+      "create",
+      "--compartment-id",
+      "example",
+      "--wait-interval-seconds",
+      "0",
+      "--wait-for-state",
+      "AVAILABLE",
+      "--wait-for-state",
+      "TERMINATED"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"TERMINATED\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "Action completed. Waiting until the resource has entered state: ('AVAILABLE', 'TERMINATED')\n",
+    "request": {
+      "path": "/20160918/drgs",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"example\"}",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": [
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "PROVISIONING"
+          }
+        },
+        {
+          "path": "/20160918/drgs/example",
+          "reply": {
+            "id": "example",
+            "lifecycleState": "TERMINATED"
+          }
+        }
+      ]
+    }
   }
 ]

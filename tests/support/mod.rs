@@ -59,6 +59,7 @@ fn verify(
     no_retry: bool,
     exchange: &Exchange,
     head: bool,
+    followup: bool,
 ) -> Result<(), String> {
     let header = |name: &'static str| {
         req.headers()
@@ -67,15 +68,18 @@ fn verify(
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
+    let body = if followup { "" } else { &exchange.body };
     if req.method().as_str()
         != if head {
             "HEAD"
+        } else if followup {
+            "GET"
         } else {
             exchange.method.as_deref().unwrap_or("GET")
         }
         || req.url() != path
         || header("host") != host
-        || req.body_length().unwrap_or(0) != exchange.body.len()
+        || req.body_length().unwrap_or(0) != body.len()
     {
         return Err("unexpected request target, host or body".into());
     }
@@ -109,7 +113,7 @@ fn verify(
         ("algorithm", "rsa-sha256"),
         (
             "headers",
-            if exchange.body.is_empty() {
+            if body.is_empty() {
                 "date (request-target) host"
             } else {
                 "date (request-target) host content-length content-type x-content-sha256"
@@ -127,17 +131,14 @@ fn verify(
     let public = key().to_public_key().to_pkcs1_der().unwrap();
     let method = req.method().as_str().to_ascii_lowercase();
     let mut message = format!("date: {date}\n(request-target): {method} {path}\nhost: {host}");
-    if !exchange.body.is_empty() {
-        let digest = STANDARD.encode(ring::digest::digest(
-            &ring::digest::SHA256,
-            exchange.body.as_bytes(),
-        ));
+    if !body.is_empty() {
+        let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
         if header("x-content-sha256") != digest {
             return Err("incorrect content digest".into());
         }
         message.push_str(&format!(
             "\ncontent-length: {}\ncontent-type: application/json\nx-content-sha256: {digest}",
-            exchange.body.len()
+            body.len()
         ));
     }
     UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
@@ -212,8 +213,9 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 };
                 let mut sent = Vec::new();
                 req.as_reader().read_to_end(&mut sent).unwrap();
-                observed.push(if sent == exchange.body.as_bytes() {
-                    verify(&req, path, &host, no_retry, exchange, head)
+                let expected_body = if page.is_some() { "" } else { &exchange.body };
+                observed.push(if sent == expected_body.as_bytes() {
+                    verify(&req, path, &host, no_retry, exchange, head, page.is_some())
                 } else {
                     Err(format!(
                         "unexpected request body: {}",

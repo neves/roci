@@ -95,7 +95,12 @@ impl Options {
     }
 }
 
-pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) -> Result<()> {
+pub fn execute<'a>(
+    mut op: &'a Operation,
+    reads: &'a std::collections::HashMap<&str, Operation>,
+    opts: Options,
+    args: &crate::parameters::Values,
+) -> Result<()> {
     if opts.max_retries < 0 {
         return Err(
             "ValueError: The max number of attempts must be >= 1, with 1 indicating no retries"
@@ -117,7 +122,9 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         );
     }
     let size = number("page_size").filter(|n| *n != 0);
-    let body = crate::body::serialize(op, args)?;
+    let mut body = crate::body::serialize(op, args)?;
+
+    let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
     let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
@@ -273,6 +280,36 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         }
         let next = response.header("opc-next-page").map(str::to_owned);
         let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if let Some(states) = args.get("wait_for_state") {
+            if let Some(wait) = &mut waiter {
+                if !states.iter().any(|s| data["lifecycle-state"] == *s) {
+                    if wait.pause() {
+                        continue;
+                    }
+                    return crate::output::write(
+                        &mut std::io::stdout().lock(),
+                        wait.original.take(),
+                        None,
+                        &format,
+                    )
+                    .and(Err(crate::waiter::Timeout.into()));
+                }
+            } else {
+                let Some(id) = data["id"].as_str() else {
+                    return Err("missing resource ID for waiter".into());
+                };
+                params.insert("drg_id".into(), vec![id.to_owned()]);
+                waiter = Some(crate::waiter::Waiter::begin(
+                    states,
+                    data,
+                    number("max_wait_seconds"),
+                    number("wait_interval_seconds"),
+                ));
+                op = &reads["network drg get"];
+                body = None;
+                continue;
+            }
+        }
         if !matches!(op.response, crate::operation::Response::Buckets) {
             return crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
         }

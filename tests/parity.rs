@@ -281,3 +281,14 @@ fn query_runtime_errors_do_not_print_unfiltered_data() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8(output.stderr).unwrap().contains("sort"));
 }
+
+#[test]
+fn waiter_without_id_cannot_repeat_a_create() {
+    let case: Case=serde_json::from_value(serde_json::json!({
+        "id":"missing-id",
+        "argv":["network","drg","create","--compartment-id","example","--wait-for-state","AVAILABLE"],
+        "request":{"method":"POST","body":"{\"compartmentId\": \"example\"}","path":"/20160918/drgs","reply":{}},
+        "stdout":"","stderr":"missing resource ID for waiter\n","exitCode":1
+    })).unwrap();
+    check(&case).unwrap();
+}

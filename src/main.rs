@@ -18,6 +18,7 @@ mod service_error;
 mod signer;
 mod table;
 mod template;
+mod waiter;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 
@@ -136,11 +137,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    match client::execute(op, options, &values) {
+    match client::execute(op, &operations, options, &values) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
-            ExitCode::FAILURE
+            if error.is::<waiter::Timeout>() {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
