@@ -141,7 +141,7 @@ if (check) {
     { status: 302, body: "redirect" },
     { status: 403, body: "denied" },
     { status: 403, body: { message: "denied" } },
-    { body: "invalid JSON" },
+
   ]) {
     using invalid = startFakeEndpoint(reply);
     const result = await run(invalid.url);

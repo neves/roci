@@ -1,3 +1,4 @@
+use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 use url::Position;
 
@@ -94,27 +95,68 @@ pub fn list(opts: Options) -> Result<()> {
     if response.status() != 200 {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
-    let regions: Vec<Region> = serde_json::from_reader(response.into_reader())?;
+    let regions = read_body(response.into_reader()).and_then(decode)?;
     write_regions(&mut std::io::stdout().lock(), regions)
 }
 
-fn write_regions(output: &mut dyn std::io::Write, regions: Vec<Region>) -> Result<()> {
+// The SDK falls back to the response text on malformed JSON. Its list
+// deserializer then visits each character as a separate region object.
+fn read_body(mut input: impl std::io::Read) -> Result<Value> {
+    let mut text = String::new();
+    input.read_to_string(&mut text)?;
+    Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
+fn decode(body: Value) -> Result<Vec<Value>> {
+    let rows = match body {
+        Value::Null => vec![],
+        Value::Array(rows) => rows,
+        Value::String(text) => vec![Value::Object(Default::default()); text.chars().count()],
+        Value::Object(object) => object
+            .into_iter()
+            .map(|(key, _)| Value::String(key))
+            .collect(),
+        other => {
+            return Err(format!(
+                "TypeError: '{}' object is not iterable",
+                scalar_type(&other)
+            )
+            .into())
+        }
+    };
+    rows.into_iter()
+        .map(|row| match row {
+            Value::Null => Ok(Value::Null),
+            Value::Object(_) => Ok(json!({"key":row["key"],"name":row["name"]})),
+            Value::String(s) if s.contains("key") || s.contains("name") => {
+                Err("TypeError: string indices must be integers, not 'str'".into())
+            }
+            Value::String(_) | Value::Array(_) => Ok(json!({"key":null,"name":null})),
+            other => Err(format!(
+                "TypeError: argument of type '{}' is not iterable",
+                scalar_type(&other)
+            )
+            .into()),
+        })
+        .collect()
+}
+
+fn scalar_type(value: &Value) -> &'static str {
+    if value.is_boolean() {
+        "bool"
+    } else if value.is_f64() {
+        "float"
+    } else {
+        "int"
+    }
+}
+
+fn write_regions(output: &mut dyn std::io::Write, regions: Vec<Value>) -> Result<()> {
     if !regions.is_empty() {
-        serde_json::to_writer_pretty(&mut *output, &RegionList { data: regions })?;
+        serde_json::to_writer_pretty(&mut *output, &json!({"data":regions}))?;
         writeln!(output)?;
     }
     Ok(())
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-struct Region {
-    key: Option<String>,
-    name: Option<String>,
-}
-
-#[derive(serde::Serialize)]
-struct RegionList {
-    data: Vec<Region>,
 }
 
 #[cfg(test)]
@@ -122,16 +164,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn read_body_distinguishes_io_errors_and_invalid_json() {
+        assert!(read_body(&b"\xff"[..]).is_err());
+        assert_eq!(read_body(&b"{"[..]).unwrap(), json!("{"));
+    }
+
+    #[test]
     fn failed_output_is_reported() {
         let mut empty = Vec::new();
         write_regions(&mut empty, vec![]).unwrap();
         assert!(empty.is_empty());
-        let sample = || {
-            vec![Region {
-                key: None,
-                name: None,
-            }]
-        };
+        let sample = || vec![json!({"key":null,"name":null})];
         let mut expected = Vec::new();
         write_regions(&mut expected, sample()).unwrap();
         assert_eq!(expected.last(), Some(&b'\n'));

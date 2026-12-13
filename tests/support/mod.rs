@@ -20,6 +20,8 @@ pub struct Exchange {
     reply: serde_json::Value,
     status: Option<u16>,
     #[serde(default)]
+    raw: bool,
+    #[serde(default)]
     pkcs8: bool,
 }
 
@@ -115,18 +117,22 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut observed = vec![];
             while let Ok(req) = server.recv() {
                 observed.push(verify(&req, &exchange.path, &host));
-                let response = Response::from_string(exchange.reply.to_string())
-                    .with_status_code(exchange.status.unwrap_or(200))
-                    .with_header(
-                        "opc-request-id: test-request"
-                            .parse::<tiny_http::Header>()
-                            .unwrap(),
-                    )
-                    .with_header(
-                        "Content-Type: application/json"
-                            .parse::<tiny_http::Header>()
-                            .unwrap(),
-                    );
+                let response = Response::from_string(if exchange.raw {
+                    exchange.reply.as_str().unwrap().to_owned()
+                } else {
+                    exchange.reply.to_string()
+                })
+                .with_status_code(exchange.status.unwrap_or(200))
+                .with_header(
+                    "opc-request-id: test-request"
+                        .parse::<tiny_http::Header>()
+                        .unwrap(),
+                )
+                .with_header(
+                    "Content-Type: application/json"
+                        .parse::<tiny_http::Header>()
+                        .unwrap(),
+                );
                 let _ = req.respond(response);
             }
             observed

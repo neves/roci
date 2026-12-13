@@ -88,5 +88,251 @@
     "stdout": "",
     "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"NotAuthorized\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_regions\",\n    \"request_endpoint\": \"GET {url}/20160918/regions\",\n    \"status\": 403,\n    \"target_service\": \"identity\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
     "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-field-types",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "key": 12,
+          "name": true
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": 12,\n      \"name\": true\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-object",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "name": "A",
+        "key": "key"
+      }
+    },
+    "stdout": "",
+    "stderr": "TypeError: string indices must be integers, not 'str'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-string",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": "ab"
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-null",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": null
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-integer",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": 0
+    },
+    "stdout": "",
+    "stderr": "TypeError: 'int' object is not iterable\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-blank",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": "",
+      "raw": true
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-null-item",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        null
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    null\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-boolean",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": true
+    },
+    "stdout": "",
+    "stderr": "TypeError: 'bool' object is not iterable\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-float",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": 1.2
+    },
+    "stdout": "",
+    "stderr": "TypeError: 'float' object is not iterable\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-integer-item",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        1
+      ]
+    },
+    "stdout": "",
+    "stderr": "TypeError: argument of type 'int' is not iterable\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-empty-object",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {}
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-empty-item",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {}
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-invalid-json",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": "{bad",
+      "raw": true
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-name-object",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "name": "Foo"
+      }
+    },
+    "stdout": "",
+    "stderr": "TypeError: string indices must be integers, not 'str'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "iam-region-list-nested",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        "other",
+        []
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]
