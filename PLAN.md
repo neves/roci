@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R09c.** Take the first open item, split broad items into smaller
+**Start with R10.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -65,7 +65,7 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
 - [x] **R08b** Match POSIX permission warnings and suppression.
 - [x] **R09a** Extract signing. Verify PKCS#1 and PKCS#8 signatures.
 - [x] **R09b** Support encrypted PKCS#8 and passphrase errors.
-- [ ] **R09c** Support encrypted legacy PKCS#1 keys.
+- [x] **R09c** Support encrypted legacy PKCS#1 keys.
 - [ ] **R10** Extract endpoint selection. Verify the signed host and path
   for explicit endpoints and resolve default regions and realms offline.
 - [ ] **R11** Match service error output for a recorded 403. Add malformed

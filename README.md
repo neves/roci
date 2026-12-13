@@ -107,7 +107,7 @@ Tests run with only loopback networking, a temporary HOME and a clean
 environment. The runner checks file access traces for the original OCI
 configuration path and fails if any process tried to open it.
 
-Encrypted PKCS#8 keys use `OCI_CLI_PASSPHRASE`, then the profile's
+Encrypted PKCS#8 and legacy AES-256-CBC PKCS#1 keys use `OCI_CLI_PASSPHRASE`, then the profile's
 `pass_phrase`, then a hidden terminal prompt. The CLI uses RustCrypto for
 decryption and ring for signing. The RSA generator and HTTP server in Cargo's
 development dependencies are used only for local tests.

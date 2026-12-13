@@ -27,12 +27,53 @@ fn decrypt_pkcs8(pem: &str, password: &str) -> Result<RsaKeyPair> {
     RsaKeyPair::from_pkcs8(plain.as_bytes()).map_err(|_| BAD_PASSWORD.into())
 }
 
+// Traditional OpenSSL PEM uses EVP_BytesToKey with MD5 and the first
+// eight IV bytes as salt. This is only for reading existing RSA keys.
+fn decrypt_legacy(pem: &str, password: &str) -> Result<RsaKeyPair> {
+    use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyIvInit};
+    use md5::{Digest, Md5};
+    use zeroize::Zeroizing;
+    let mut lines = pem.lines().skip(2);
+    let hex = lines
+        .next()
+        .and_then(|line| line.strip_prefix("DEK-Info: AES-256-CBC,"))
+        .filter(|iv| iv.len() == 32)
+        .ok_or(BAD_PASSWORD)?;
+    let iv = u128::from_str_radix(hex, 16)
+        .map_err(|_| BAD_PASSWORD)?
+        .to_be_bytes();
+    let data = lines
+        .take_while(|line| !line.starts_with("-----END"))
+        .collect::<String>();
+    let mut ciphertext = Zeroizing::new(STANDARD.decode(data).map_err(|_| BAD_PASSWORD)?);
+    let mut key = Zeroizing::new([0u8; 32]);
+    let digest = |previous: &[u8]| {
+        Md5::new()
+            .chain_update(previous)
+            .chain_update(password.as_bytes())
+            .chain_update(&iv[..8])
+            .finalize()
+    };
+    let first = digest(&[]);
+    key[..16].copy_from_slice(&first);
+    key[16..].copy_from_slice(&digest(&first));
+    let cipher = cbc::Decryptor::<aes::Aes256>::new((&*key).into(), (&iv).into());
+    cipher
+        .decrypt_padded_mut::<Pkcs7>(&mut ciphertext)
+        .ok()
+        .and_then(|der| RsaKeyPair::from_der(der).ok())
+        .ok_or_else(|| BAD_PASSWORD.into())
+}
+
 fn load(path: PathBuf, pass: Option<&str>) -> Result<RsaKeyPair> {
     crate::config::warn_permissions(&path);
-    let text = std::fs::read_to_string(path)?;
+    let text = zeroize::Zeroizing::new(std::fs::read_to_string(path)?);
     let text = text.trim().trim_end_matches("OCI_API_KEY").trim();
     if text.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----") {
         return password(pass, rpassword::prompt_password).and_then(|p| decrypt_pkcs8(text, &p));
+    }
+    if text.lines().nth(1) == Some("Proc-Type: 4,ENCRYPTED") {
+        return password(pass, rpassword::prompt_password).and_then(|p| decrypt_legacy(text, &p));
     }
     let pem = PrivateKeyDer::from_pem_slice(text.as_bytes())?;
     let key = match pem {

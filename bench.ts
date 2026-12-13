@@ -163,7 +163,7 @@ if (check) {
     throw new Error("PKCS#8 signing failed");
 
   const base = await Bun.file(config).text();
-  for (const type of ["pkcs8"] as const) {
+  for (const type of ["pkcs8", "pkcs1"] as const) {
     await Bun.write(sandbox.keyFile, sandbox.encryptedKey(type));
     for (const [password, override, ok] of [
       ["ephemeral", "", true],
@@ -193,7 +193,11 @@ if (check) {
   const nonRsa = generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
   }).privateKey;
+  const legacy = sandbox.encryptedKey("pkcs1");
   for (const invalid of [
+    legacy.replace("AES-256-CBC", "UNKNOWN"),
+    legacy.replace(/AES-256-CBC,./, "AES-256-CBC,Z"),
+    legacy.replace("\n\n", "\n\n!"),
     "-----BEGIN ENCRYPTED PRIVATE KEY-----",
     "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMAA=\n-----END ENCRYPTED PRIVATE KEY-----",
     nonRsa.export({
