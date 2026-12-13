@@ -267,6 +267,7 @@ database-management tablespace drop-with-pwd
 database-management tablespace drop-with-secret
 database-management tablespace remove-datafile-with-pwd
 database-management tablespace remove-datafile-with-secret
+database-migration connection create-oracle-connection
 datacc infrastructure create
 datacc infrastructure update
 db autonomous-database change-disaster-recovery-configuration

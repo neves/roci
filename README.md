@@ -4,8 +4,8 @@ See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
 help and option metadata for 9,397 commands. The offline tests cover an
-example for all 8,209 generated commands and 931 custom commands. The
-remaining 257 custom commands are tracked separately. Optional parameters, nested
+example for all 8,209 generated commands and 932 custom commands. The
+remaining 256 custom commands are tracked separately. Optional parameters, nested
 response types and error paths can still differ from the reference CLI.
 
 Examples include `os ns get`, `os bucket list --all`, `os object get` and

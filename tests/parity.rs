@@ -1757,3 +1757,37 @@ fn deployment_credentials_and_maintenance() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn migration_wallet_and_ssh_key() {
+    let mut case = generated_case("database-migration connection create-oracle-connection");
+    case.files.clear();
+    let end = case.argv.iter().position(|a| a == "--sshkey-file").unwrap();
+    case.argv.truncate(end);
+    case.argv.extend([
+        "--wallet".into(),
+        "wallet.bin".into(),
+        "--ssh-key".into(),
+        "inline".into(),
+    ]);
+    case.files
+        .insert("wallet.bin".into(), "example wallet\n".into());
+    case.request.as_mut().unwrap().body = r#"{"displayName": "example0", "compartmentId": "example1", "vaultId": "example2", "keyId": "example3", "username": "example4", "password": "example5", "technologyType": "ORACLE_DATABASE", "wallet": "ZXhhbXBsZSB3YWxsZXQK", "sshKey": "inline", "connectionType": "ORACLE"}"#.into();
+    check(&case).unwrap();
+    case.argv.truncate(end + 1);
+    case.argv.push("d2FsbGV0".into());
+    case.files.clear();
+    case.request.as_mut().unwrap().body = r#"{"displayName": "example0", "compartmentId": "example1", "vaultId": "example2", "keyId": "example3", "username": "example4", "password": "example5", "technologyType": "ORACLE_DATABASE", "wallet": "d2FsbGV0", "connectionType": "ORACLE"}"#.into();
+    check(&case).unwrap();
+    case.argv.extend([
+        "--sshkey-file".into(),
+        "-".into(),
+        "--ssh-key".into(),
+        "inline".into(),
+    ]);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr = "Usage: oci database-migration connection create-oracle-connection \n           [OPTIONS]\n\nError: Cannot specify both --sshkey-file and --ssh-key.\n".into();
+    check(&case).unwrap();
+}

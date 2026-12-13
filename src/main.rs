@@ -145,6 +145,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    if path == "database-migration connection create-oracle-connection"
+        && values.contains_key("sshkey_file")
+        && values.get("ssh_key").is_some_and(|v| !v[0].is_empty())
+    {
+        eprintln!("Usage: oci {display} \n           [OPTIONS]\n\nError: Cannot specify both --sshkey-file and --ssh-key.");
+        return ExitCode::FAILURE;
+    }
     if path == "iam user api-key upload" {
         let literal = values.get("key").is_some_and(|v| !v[0].is_empty());
         let file = values.get("key_file");

@@ -437,6 +437,8 @@ def generate(row):
                 name = param["name"]
                 if param["type"] == "filename" and name.endswith("_file"):
                     source = name.removesuffix("_file")
+                    if name == "sshkey_file":
+                        source = "ssh_key"
                     if name == "ssh_public_key_file":
                         source = "key_details" if path.startswith("bastion ") else "public_key"
                     files[source] = name
@@ -510,7 +512,14 @@ def generate(row):
                 source, member = members[source]
                 assert wire == member
                 kind = "member"
+            if path == "database-migration connection create-oracle-connection" and source == "wallet":
+                kind = "wallet"
             if source in files:
+                if (path, source) in {("iam user api-key upload", "key"),
+                                      ("database-migration connection create-oracle-connection", "ssh_key")}:
+                    bindings.append((wire, source, "str"))
+                    bindings.append((wire, files[source], "file"))
+                    continue
                 if source == "key_details":
                     wire += ".publicKeyContent"
                 source, kind = files[source], "file"
@@ -654,6 +663,8 @@ def generate(row):
             value = "{}"
         if p["type"] == "choice":
             value = p["choices"][0]
+        if path == "database-migration connection create-oracle-connection" and p["name"] == "technology_type":
+            value = "ORACLE_DATABASE"
         if p["name"] == "connection_ips":
             value = '["192.0.2.1"]'
         if members and p["name"] == "source":
