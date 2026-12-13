@@ -426,10 +426,10 @@ def generate(row):
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
     function_create = path.startswith("fn function create ")
-    function_route = function_create or path.startswith("fn function update ")
+    function_route = function_create or path.startswith("fn function update ") or path == "fn function delete"
     if function_route:
         module = inspect.unwrap(command.callback).__globals__["functionsmanagement_cli"]
-        command = module.create_function if function_create else module.update_function
+        command = getattr(module, words[2] + "_function")
         info = classify(command)
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))

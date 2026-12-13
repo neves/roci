@@ -2684,3 +2684,199 @@ fn function_update_confirms_source_replacement() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn function_mutations_invalidate_only_the_matching_cached_endpoint() {
+    use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
+    use std::{fs, time::Duration};
+
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    fs::write(
+        oci.join("key"),
+        support::key()
+            .to_pkcs1_pem(LineEnding::LF)
+            .unwrap()
+            .as_bytes(),
+    )
+    .unwrap();
+    let config = oci.join("config");
+    fs::write(
+        &config,
+        "[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file=~/.oci/key\n[ALT]\nregion=us-phoenix-1\n",
+    )
+    .unwrap();
+    let cache = oci.join("functions-invoke-endpoint-cache.json");
+    enum CacheState {
+        Entries { version: u8, matching_key: bool },
+        Malformed,
+        MissingEntries,
+    }
+    use CacheState::{Entries, Malformed, MissingEntries};
+    for (method, status, state) in [
+        (
+            "PUT",
+            204,
+            Entries {
+                version: 1,
+                matching_key: true,
+            },
+        ),
+        (
+            "DELETE",
+            204,
+            Entries {
+                version: 1,
+                matching_key: true,
+            },
+        ),
+        (
+            "PUT",
+            403,
+            Entries {
+                version: 1,
+                matching_key: true,
+            },
+        ),
+        (
+            "PUT",
+            204,
+            Entries {
+                version: 2,
+                matching_key: true,
+            },
+        ),
+        (
+            "PUT",
+            204,
+            Entries {
+                version: 1,
+                matching_key: false,
+            },
+        ),
+        ("PUT", 204, Malformed),
+        ("PUT", 204, MissingEntries),
+    ] {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", server.server_addr());
+        let (profile, region, dual) = if method == "DELETE" {
+            ("ALT", "IAD", "True")
+        } else {
+            ("DEFAULT", "us-ashburn-1", "")
+        };
+        let key = |id: &str| {
+            let config = serde_json::to_string(config.to_str().unwrap()).unwrap();
+            let input = format!(
+                r#"{{"auth": "api_key", "config_file": {config}, "enable_dual_stack": "{dual}", "endpoint": "{endpoint}", "function_id": "{id}", "profile": "{profile}", "region": "{region}"}}"#
+            );
+            ring::digest::digest(&ring::digest::SHA256, input.as_bytes())
+                .as_ref()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        };
+        let current = key("example0");
+        let other = key("other");
+        let original = match state {
+            Entries {
+                version,
+                matching_key,
+            } => {
+                let mut entries =
+                    serde_json::json!({other.as_str(): {"endpoint": "https://other.invalid"}});
+                if matching_key {
+                    entries[&current] = serde_json::json!({"endpoint": "https://example.invalid"});
+                }
+                serde_json::json!({"version": version, "entries": entries}).to_string()
+            }
+            Malformed => "malformed cache".into(),
+            MissingEntries => r#"{"version":1}"#.into(),
+        };
+        fs::write(&cache, &original).unwrap();
+
+        let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+        command
+            .env_clear()
+            .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", "True")
+            .current_dir(home.path());
+        if method == "DELETE" {
+            command.args([
+                "fn",
+                "function",
+                "delete",
+                "--force",
+                "--profile",
+                "ALT",
+                "--region",
+                "IAD",
+                "--enable-dual-stack",
+                "--config-file",
+                "./.oci/../.oci/config",
+            ]);
+        } else {
+            command.args([
+                "fn",
+                "function",
+                "update",
+                "pbf-function",
+                "--memory-in-mbs",
+                "64",
+            ]);
+        }
+        command.args([
+            "--function-id",
+            "example0",
+            "--endpoint",
+            &endpoint,
+            "--no-retry",
+        ]);
+        let output = std::thread::scope(|thread| {
+            let worker = thread.spawn(|| {
+                let Some(mut request) = server.recv_timeout(Duration::from_secs(5)).unwrap() else {
+                    return false;
+                };
+                assert!(request.method().as_str() == method);
+                assert_eq!(request.url(), "/20260325/functions/example0");
+                std::io::copy(request.as_reader(), &mut std::io::sink()).unwrap();
+                let response = tiny_http::Response::from_string(if status == 204 {
+                    ""
+                } else {
+                    r#"{"code":"Forbidden","message":"denied"}"#
+                });
+                request.respond(response.with_status_code(status)).unwrap();
+                true
+            });
+            let output = command.output().unwrap();
+            server.unblock();
+            assert!(worker.join().unwrap(), "{output:?}");
+            output
+        });
+        assert_eq!(output.status.success(), status == 204, "{output:?}");
+        let actual = fs::read_to_string(&cache).unwrap();
+        if status == 204
+            && matches!(
+                state,
+                Entries {
+                    version: 1,
+                    matching_key: true
+                }
+            )
+        {
+            let mut expected: serde_json::Value = serde_json::from_str(&original).unwrap();
+            expected["entries"]
+                .as_object_mut()
+                .unwrap()
+                .remove(&current);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&actual).unwrap(),
+                expected
+            );
+        } else {
+            assert_eq!(actual, original);
+        }
+    }
+}

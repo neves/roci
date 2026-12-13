@@ -22,6 +22,7 @@ pub struct Options {
     cert_bundle: Option<String>,
     proxy: Option<String>,
     routing: crate::endpoint::Routing,
+    explicit_dual_stack: bool,
     purpose: Option<String>,
     region: Option<String>,
     connect: i64,
@@ -95,6 +96,7 @@ impl Options {
         while let Some(flag) = args.next() {
             if flag == "--enable-dual-stack" {
                 opts.routing.dual = true;
+                opts.explicit_dual_stack = true;
                 continue;
             }
             if flag == "--realm-specific-endpoint" {
@@ -277,6 +279,24 @@ pub fn execute<'a>(
         .or_else(|| args.get("namespace"))
         .and_then(|values| values.first())
         .map(String::as_str);
+    let function_mutation = op.service == "functions_management"
+        && matches!(op.name, "update_function" | "delete_function");
+    let mut invoke_cache = if function_mutation {
+        crate::functions::EndpointCache::new(
+            opts.config.as_deref(),
+            serde_json::json!({
+                "auth": opts.auth.as_deref().unwrap_or("api_key"),
+                "enable_dual_stack": if opts.explicit_dual_stack { "True" } else { "" },
+                "endpoint": opts.endpoint.as_deref().unwrap_or_default(),
+                "function_id": args["function_id"][0],
+                "profile": opts.profile.as_deref().unwrap_or("DEFAULT"),
+                "region": opts.region.as_deref().unwrap_or_default(),
+            }),
+        )
+    } else {
+        None
+    };
+    let cache_defaults;
     let (mut url, mut key_id, mut key): (_, _, Box<dyn crate::signer::SigningKey>) =
         if principal_auth {
             let principal = acquire()?;
@@ -289,6 +309,7 @@ pub fn execute<'a>(
                         .service(op.service, op.domain, region, namespace)?
                 }
             };
+            cache_defaults = (Some(principal.region), None);
             (
                 crate::endpoint::endpoint(&origin, "/")?,
                 principal.key_id,
@@ -301,6 +322,10 @@ pub fn execute<'a>(
                 opts.region.is_some(),
                 opts.auth.as_deref() == Some("pkcs11"),
             )?;
+            cache_defaults = (
+                values.get("region").cloned(),
+                values.get("endpoint").cloned(),
+            );
             let pkcs11 = if opts.auth.as_deref() == Some("pkcs11") {
                 Some(crate::pkcs11::open(opts.pkcs11, &values)?)
             } else {
@@ -356,6 +381,9 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
+    if let Some(cache) = &mut invoke_cache {
+        cache.apply_defaults(cache_defaults.0, cache_defaults.1);
+    }
     let service = match opts.proxy {
         Some(proxy) => crate::transport::proxied(timeouts, opts.cert_bundle, &proxy)?,
         None => agent.clone(),
@@ -514,7 +542,9 @@ pub fn execute<'a>(
             }
         };
         if !(response.status() == 200
-            || (method == "DELETE" && response.status() == 204)
+            || (response.status() == 204
+                && (method == "DELETE"
+                    || matches!(op.response, crate::operation::Response::Empty)))
             || (stream && !head && response.status() == 206))
         {
             return Err(format!("unexpected HTTP status {}", response.status()).into());
@@ -676,7 +706,11 @@ pub fn execute<'a>(
             }
         }
         if !op.paginate && !matches!(op.response, crate::operation::Response::Buckets) {
-            return crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
+            let result = crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
+            if let Some(cache) = invoke_cache.filter(|_| result.is_ok()) {
+                cache.invalidate();
+            }
+            return result;
         }
         let collection = matches!(op.response, crate::operation::Response::Collection);
         let values = if collection {

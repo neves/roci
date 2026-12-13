@@ -98,3 +98,81 @@ fn runtime_config(args: &Values) -> Result<Option<Value>, String> {
         }
     }
 }
+
+pub struct EndpointCache {
+    path: std::path::PathBuf,
+    scope: Value,
+}
+
+impl EndpointCache {
+    pub fn new(config: Option<&str>, mut scope: Value) -> Option<Self> {
+        use std::path::{Component, PathBuf};
+
+        let env_config = std::env::var("OCI_CLI_CONFIG_FILE").ok();
+        let config = config.or(env_config.as_deref()).unwrap_or("~/.oci/config");
+        std::path::absolute(crate::body::expand_file_path(config))
+            .ok()
+            .map(|path| {
+                // The reference normalizes the spelling without resolving symlinks.
+                let mut config = PathBuf::new();
+                for part in path.components() {
+                    match part {
+                        Component::ParentDir => {
+                            config.pop();
+                        }
+                        part => config.push(part.as_os_str()),
+                    }
+                }
+                scope["config_file"] = config.to_string_lossy().as_ref().into();
+                Self {
+                    path: config.with_file_name("functions-invoke-endpoint-cache.json"),
+                    scope,
+                }
+            })
+    }
+
+    pub fn apply_defaults(&mut self, region: Option<String>, endpoint: Option<String>) {
+        for (key, value) in [("region", region), ("endpoint", endpoint)] {
+            if self.scope[key] == "" {
+                self.scope[key] = value.unwrap_or_default().into();
+            }
+        }
+    }
+
+    pub fn invalidate(mut self) {
+        use std::fmt::Write as _;
+        use std::io::Write as _;
+
+        let Ok(input) = std::fs::read(&self.path) else {
+            return;
+        };
+        let Ok(mut cache) = serde_json::from_slice::<Value>(&input) else {
+            return;
+        };
+        if cache["version"] != 1 {
+            return;
+        }
+        let Some(entries) = cache.get_mut("entries").and_then(Value::as_object_mut) else {
+            return;
+        };
+
+        self.scope.sort_all_objects();
+        let data = crate::body::encode(&self.scope);
+        let digest = ring::digest::digest(&ring::digest::SHA256, data.as_bytes());
+        let mut key = String::with_capacity(64);
+        for byte in digest.as_ref() {
+            write!(key, "{byte:02x}").expect("write to string");
+        }
+        if entries.remove(&key).is_none() {
+            return;
+        }
+        cache.sort_all_objects();
+        let data = serde_json::to_string_pretty(&cache).expect("serialize endpoint cache");
+        let data = crate::body::escape_json(&data);
+        let dir = self.path.parent().expect("absolute config directory");
+        let _ = tempfile::NamedTempFile::new_in(dir).and_then(|mut output| {
+            writeln!(output, "{data}")
+                .and_then(|()| output.persist(&self.path).map(drop).map_err(Into::into))
+        });
+    }
+}

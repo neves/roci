@@ -104,7 +104,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
     Ok(Some(encode(&body)))
 }
 
-fn expand_file_path(raw: &str) -> std::path::PathBuf {
+pub fn expand_file_path(raw: &str) -> std::path::PathBuf {
     let mut parts = raw.split('$');
     let mut path = parts.next().unwrap().to_owned();
     for part in parts {
@@ -213,8 +213,11 @@ fn parse_named(name: &str, raw: &str) -> Result<Value> {
     })
 }
 
-fn encode(body: &Value) -> String {
-    let text = format_value(body);
+pub fn encode(body: &Value) -> String {
+    escape_json(&format_value(body))
+}
+
+pub fn escape_json(text: &str) -> String {
     let mut wire = String::with_capacity(text.len());
     for unit in text.encode_utf16() {
         if unit < 127 {
