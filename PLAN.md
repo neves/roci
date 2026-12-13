@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R27c.** Take the first open item, split broad items into smaller
+**Start with R28.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -118,7 +118,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
   input before any request is sent.
 - [x] **R27a** Merge JSON option defaults below explicit flags and above RC defaults.
 - [x] **R27b** Generate full command JSON templates without credentials.
-- [ ] **R27c** Render complex parameter examples and unknown option diagnostics.
+- [x] **R27c** Render complex parameter examples and unknown option diagnostics.
 - [ ] **R28** Serialize a POST body and sign its content headers. Compare
   exact bytes, omitted values and explicit nulls against the fake endpoint.
 - [ ] **R29** Expand to PUT, PATCH and DELETE one verb at a time. Cover

@@ -307,5 +307,70 @@
     "stdout": "",
     "stderr": "Usage: oci raw-request [OPTIONS]\n\nError: Missing option(s) --target-uri, --http-method.\n",
     "exitCode": 1
+  },
+  {
+    "id": "templates-5",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "--generate-param-json-input",
+      "fields"
+    ],
+    "stdout": "",
+    "stderr": "Option fields is not a recognized complex type, so no example JSON can be produced. Invoke help for this command (--help/-h/-?) to see available documentation on this option\n",
+    "exitCode": 0
+  },
+  {
+    "id": "templates-6",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--generate-param-json-input",
+      "wrong"
+    ],
+    "stdout": "",
+    "stderr": "Option wrong is not a recognized complex type, so no example JSON can be produced. Invoke help for this command (--help/-h/-?) to see available documentation on this option\n",
+    "exitCode": 0
+  },
+  {
+    "id": "complex-1",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "--generate-param-json-input",
+      "freeform-tags"
+    ],
+    "stdout": "{\n  \"tagKey1\": \"tagValue1\",\n  \"tagKey2\": \"tagValue2\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "complex-2",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "--generate-param-json-input",
+      "metadata"
+    ],
+    "stdout": "{\n  \"string1\": \"string\",\n  \"string2\": \"string\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "complex-4",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "--generate-param-json-input",
+      "--metadata"
+    ],
+    "stdout": "",
+    "stderr": "Option --metadata is not a recognized complex type, so no example JSON can be produced. Invoke help for this command (--help/-h/-?) to see available documentation on this option\n",
+    "exitCode": 0
   }
 ]

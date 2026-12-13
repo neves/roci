@@ -54,7 +54,12 @@ fn main() -> ExitCode {
     let leaf = index::lookup(&path);
     let mut values = parameters::Values::new();
     if let Some(path) = leaf {
-        if invocation.template && !invocation.help && template::render(path) {
+        if !invocation.help
+            && invocation
+                .template
+                .as_deref()
+                .is_some_and(|name| template::render(path, name))
+        {
             return ExitCode::SUCCESS;
         }
         values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {

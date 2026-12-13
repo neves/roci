@@ -9,7 +9,7 @@ fn load(data: &[u8]) -> Examples {
     serde_json::from_slice(&decoded).expect("embedded templates")
 }
 
-pub fn render(path: &str) -> bool {
+pub fn render(path: &str, name: &str) -> bool {
     let service = path.split(' ').next().unwrap();
     let i = SERVICES
         .binary_search_by_key(&service, |(name, _)| *name)
@@ -17,7 +17,11 @@ pub fn render(path: &str) -> bool {
     let Some(examples) = load(SERVICES[i].1).remove(path) else {
         return false;
     };
-    println!("{}", serde_json::to_string_pretty(&examples[""]).unwrap());
+    if let Some(example) = examples.get(name) {
+        println!("{}", serde_json::to_string_pretty(example).unwrap());
+    } else {
+        eprintln!("Option {name} is not a recognized complex type, so no example JSON can be produced. Invoke help for this command (--help/-h/-?) to see available documentation on this option");
+    }
     true
 }
 
@@ -32,5 +36,5 @@ fn templates_only_cover_commands_with_json_input() {
         }
     }
     assert_eq!(count, 9363);
-    assert!(!render("profile current"));
+    assert!(!render("profile current", ""));
 }
