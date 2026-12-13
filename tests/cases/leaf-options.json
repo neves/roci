@@ -133,5 +133,44 @@
     "stdout": "Error: Option '--all' does not take a value.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
     "stderr": "",
     "exitCode": 2
+  },
+  {
+    "id": "conversions-1",
+    "argv": [
+      "ocvs",
+      "byol",
+      "list",
+      "--available-units-greater-than-or-equal-to",
+      "oops"
+    ],
+    "stdout": "Usage: oci ocvs byol list [OPTIONS]\n\nError: Invalid value for '--available-units-greater-than-or-equal-to': 'oops' is not a valid float.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "conversions-2",
+    "argv": [
+      "ce",
+      "cluster",
+      "get",
+      "--should-include-oidc-config-file",
+      "maybe"
+    ],
+    "stdout": "Usage: oci ce cluster get [OPTIONS]\n\nError: Invalid value for '--should-include-oidc-config-file': 'maybe' is not a valid boolean. Recognized values: , 0, 1, f, false, n, no, off, on, t, true, y, yes\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "conversions-3",
+    "argv": [
+      "os",
+      "object",
+      "get",
+      "--multipart-download-threshold",
+      "0"
+    ],
+    "stdout": "Usage: oci os object get [OPTIONS]\n\nError: Invalid value for '--multipart-download-threshold': 0 is not in the range x>=128.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
   }
 ]

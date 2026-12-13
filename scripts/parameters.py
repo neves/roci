@@ -17,6 +17,10 @@ def option(param):
         info["multiple"] = True
     if getattr(param, "is_flag", False):
         info["flag"] = True
+    if isinstance(param.type, click.IntRange):
+        info["min"] = param.type.min
+        info["max"] = param.type.max
+        info["range"] = param.type._describe_range()
     if isinstance(param.type, click.Choice):
         info["choices"] = list(param.type.choices)
     return info

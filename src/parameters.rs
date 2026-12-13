@@ -15,6 +15,9 @@ pub struct Param {
     pub choices: Vec<String>,
     #[serde(rename = "type")]
     pub kind: String,
+    min: Option<i64>,
+    max: Option<i64>,
+    range: String,
 }
 
 fn load(data: &[u8]) -> HashMap<String, Vec<Param>> {
@@ -112,8 +115,37 @@ pub fn parse(
                     param.flags[0]
                 ))
             };
-            if param.kind == "integer" && value.parse::<i64>().is_err() {
-                return Err(invalid(format!("'{value}' is not a valid integer.")));
+            match param.kind.as_str() {
+                "integer" | "integer range" => {
+                    let number = value
+                        .trim()
+                        .parse::<i64>()
+                        .map_err(|_| invalid(format!("'{value}' is not a valid integer.")))?;
+                    if number < param.min.unwrap_or(i64::MIN)
+                        || number > param.max.unwrap_or(i64::MAX)
+                    {
+                        return Err(invalid(format!(
+                            "{number} is not in the range {}.",
+                            param.range
+                        )));
+                    }
+                    *value = number.to_string();
+                }
+                "float" => {
+                    let number = value
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| invalid(format!("'{value}' is not a valid float.")))?;
+                    *value = number.to_string();
+                }
+                "boolean" => {
+                    *value = match value.trim().to_ascii_lowercase().as_str() {
+                        "1"|"t"|"true"|"y"|"yes"|"on" => "true",
+                        ""|"0"|"f"|"false"|"n"|"no"|"off" => "false",
+                        _ => return Err(invalid(format!("'{value}' is not a valid boolean. Recognized values: , 0, 1, f, false, n, no, off, on, t, true, y, yes"))),
+                    }.to_owned();
+                }
+                _ => {}
             }
             if !param.choices.is_empty() {
                 *value = param

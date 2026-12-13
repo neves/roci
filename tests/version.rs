@@ -88,3 +88,18 @@ fn unavailable_global_options_are_reported() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(output.stderr, b"unsupported option --debug\n");
 }
+
+#[test]
+fn valid_scalar_options_pass_conversion() {
+    for invocation in [
+        "ce cluster get --cluster-id example --should-include-oidc-config-file Off",
+        "ocvs byol list --compartment-id example --available-units-greater-than-or-equal-to 1.5",
+        "os bucket list -ns mock --compartment-id example --limit 03",
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .args(invocation.split_whitespace())
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(3), "{result:?}");
+    }
+}
