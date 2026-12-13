@@ -721,3 +721,13 @@ fn replacing_fields_needs_confirmation_before_credentials_are_loaded() {
     case.stderr = "Abort: \n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn composite_wait_keeps_the_initial_result_on_reference_argument_errors() {
+    let mut case = generated_case("budgets budget alert-rule create");
+    case.argv
+        .extend(["--wait-for-state".into(), "ACTIVE".into()]);
+    case.stderr = "Action completed. Waiting until the resource has entered state: ('ACTIVE',)\nEncountered error while waiting for resource to enter the specified state. Outputting last known resource state\nTypeError: BudgetClient.get_alert_rule() missing 1 required positional argument: 'alert_rule_id'\n".into();
+    case.exit_code = 1;
+    check(&case).unwrap();
+}

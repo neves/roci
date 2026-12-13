@@ -28,6 +28,7 @@ pub struct Operation {
     pub resource_poll: Option<Box<Operation>>,
     pub work_poll: Option<Box<Operation>>,
     pub work_error: Option<&'static str>,
+    pub resource_error: Option<&'static str>,
     pub state_field: Option<&'static str>,
     #[serde(default)]
     pub paginate: bool,

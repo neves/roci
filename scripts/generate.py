@@ -218,8 +218,16 @@ def bind_waiter(command, row, client, op):
         poll["response"] = "Model"
         if not work:
             if len(poll["path_params"]) != 1:
-                return "composite resource ID"
-            poll["path_params"] = [(poll["path_params"][0][0], "resource_id")]
+                signature = inspect.signature(getattr(client, method))
+                missing = [param.name for param in list(signature.parameters.values())[2:]
+                           if param.default is inspect.Parameter.empty and param.kind == param.POSITIONAL_OR_KEYWORD]
+                if not missing:
+                    return "unresolved resource getter"
+                names = [repr(name) for name in missing]
+                description = names[0] if len(names)==1 else ", ".join(names[:-1]) + (" and " if len(names)==2 else ", and ") + names[-1]
+                suffix = "" if len(names)==1 else "s"
+                op["resource_error"] = f"TypeError: {client.__name__}.{method}() missing {len(names)} required positional argument{suffix}: {description}"
+            poll["path_params"] = [(wire, "resource_id") for wire,_ in poll["path_params"]]
             poll.update(query=[], headers=[])
             op["resource_poll"] = poll
             return None

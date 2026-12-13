@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35e3e.** Take the first open item, split broad items into smaller
+**Start with R35e3f.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -162,7 +162,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35e3b** Capture complex JSON inputs, constant fields and empty action requests.
 - [x] **R35e3c** Capture overwrite prompts, nested bodies and POST downloads.
 - [x] **R35e3d** Generalize resource and work request polling to generated writes.
-- [ ] **R35e3e** Verify upload bodies, required request headers and exceptional write shapes.
+- [x] **R35e3e** Handle composite resource identifiers and incomplete reference getter calls.
+- [ ] **R35e3f** Verify upload bodies, required request headers and exceptional write shapes.
 - [ ] **R35e4** Validate confirmation, polling and response variants for generated writes.
 - [ ] **R35f** Audit transport flags, authentication, output options and validation.
   Track the following outstanding authentication behaviors from SDK 2.194.0

@@ -130,7 +130,7 @@ pub fn execute<'a>(
 
     let deleting = op.delete_poll.is_some();
     let work = op.work_poll.is_some();
-    let work_error = op.work_error;
+    let poll_error = op.work_error.or(op.resource_error);
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
@@ -408,17 +408,25 @@ pub fn execute<'a>(
                         op = &reads["network drg get"];
                     }
                 }
-                waiter = Some(crate::waiter::Waiter::begin(
+                let mut pending = crate::waiter::Waiter::begin(
                     states,
                     work,
                     data,
                     number("max_wait_seconds"),
                     number("wait_interval_seconds"),
-                ));
-                if let Some(error) = work_error {
-                    eprintln!("Encountered error while waiting for work request to enter the specified state. Outputting last known resource state");
-                    return Err(error.into());
+                );
+                if let Some(error) = poll_error {
+                    let subject = if work { "work request" } else { "resource" };
+                    eprintln!("Encountered error while waiting for {subject} to enter the specified state. Outputting last known resource state");
+                    return crate::output::write(
+                        &mut std::io::stdout().lock(),
+                        pending.original.take(),
+                        None,
+                        &format,
+                    )
+                    .and(Err(error.into()));
                 }
+                waiter = Some(pending);
                 body = None;
                 continue;
             }
