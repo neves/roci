@@ -36,21 +36,29 @@ fn main() -> ExitCode {
     }
     let mut args = invocation.rest.into_iter().peekable();
     let mut parts = Vec::new();
+    let mut spelling = Vec::new();
     while let Some(arg) = args.next_if(|s| !s.starts_with('-')) {
-        parts.push(arg);
+        parts.push(rc.command(&parts.join(" "), &arg));
+        spelling.push(arg);
         if index::lookup(&parts.join(" ")).is_some() {
             break;
         }
     }
     let path = parts.join(" ");
+    let display = spelling.join(" ");
     let leaf = index::lookup(&path);
     if let Some(path) = leaf {
-        if let Err(failure) = parameters::parse(path, args.by_ref(), invocation.help) {
+        if let Err(failure) = parameters::parse(path, &display, args.by_ref(), invocation.help) {
             return failure.report();
         }
     }
     if invocation.help || (leaf.is_none() && args.peek().is_none()) {
         if let Some(text) = help::lookup(&path) {
+            let text = text.replacen(
+                &format!("Usage: oci {path}"),
+                &format!("Usage: oci {display}"),
+                1,
+            );
             if !path.is_empty() && leaf.is_none() {
                 eprint!("{text}");
                 return ExitCode::from(2);

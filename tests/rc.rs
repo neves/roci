@@ -57,3 +57,37 @@ fn profile_and_file_precedence() {
         );
     }
 }
+
+#[test]
+fn scoped_and_global_aliases_preserve_usage_and_real_commands() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("aliases");
+    fs::write(
+        &path,
+        "[OCI_CLI_COMMAND_ALIASES]\nls=list\nrg=iam.region\nget=list\n",
+    )
+    .unwrap();
+    for (input,canonical,warning) in [
+        ("iam rg ls","iam region list",""),
+        ("os ns get","os ns get","Could not use 'get' as an alias for 'list' as it belongs to an existing command under 'os ns'\n"),
+        ("os bucket ls","os bucket list",""),
+    ] {
+        let run=|args:&str, aliases:bool|{
+            let mut cmd=cli(home.path());
+            if aliases{cmd.arg("--cli-rc-file").arg(&path);}
+            cmd.args(args.split_whitespace()).arg("--help").output().unwrap()
+        };
+        let actual=run(input,true);
+        let base=run(canonical,false);
+        assert!(actual.status.success());
+        assert_eq!(String::from_utf8(actual.stderr).unwrap(),warning);
+        assert_eq!(String::from_utf8(actual.stdout).unwrap(),String::from_utf8(base.stdout).unwrap().replacen(canonical,input,1));
+    }
+    let other = cli(home.path())
+        .arg("--cli-rc-file")
+        .arg(path)
+        .args(["os", "rg", "ls"])
+        .output()
+        .unwrap();
+    assert_eq!(other.status.code(), Some(2));
+}

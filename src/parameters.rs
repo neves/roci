@@ -54,12 +54,13 @@ impl Failure {
 
 pub fn parse(
     path: &str,
+    display: &str,
     mut args: impl Iterator<Item = String>,
     help: bool,
 ) -> Result<Values, Failure> {
     let params = for_leaf(path);
     let mut values = Values::new();
-    let usage = format!("Usage: oci {path} [OPTIONS]\n\nError:");
+    let usage = format!("Usage: oci {display} [OPTIONS]\n\nError:");
     while let Some(arg) = args.next() {
         let mut parts = arg.splitn(2, '=');
         let flag = parts.next().unwrap();

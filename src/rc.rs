@@ -47,4 +47,27 @@ impl RcFile {
                     .cloned()
             })
     }
+    pub fn command(&self, parent: &str, word: &str) -> String {
+        let Some(target) = self
+            .sections
+            .get("OCI_CLI_COMMAND_ALIASES")
+            .and_then(|map| map.get(word))
+        else {
+            return word.to_owned();
+        };
+        let replacement = if let Some((prefix, name)) = target.rsplit_once('.') {
+            if prefix.replace('.', " ") != parent {
+                return word.to_owned();
+            }
+            name
+        } else {
+            target
+        };
+        let path = format!("{parent} {word}");
+        if crate::help::lookup(path.trim_start()).is_some() {
+            eprintln!("Could not use '{word}' as an alias for '{replacement}' as it belongs to an existing command under '{parent}'");
+            return word.to_owned();
+        }
+        replacement.to_owned()
+    }
 }
