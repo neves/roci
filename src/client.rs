@@ -139,6 +139,7 @@ pub fn execute<'a>(
         .timeout_connect(timeouts.0)
         .timeout_read(timeouts.1)
         .build();
+    let mut resolved_region = None;
     let (mut url, key_id, key) = if matches!(
         opts.auth.as_deref(),
         Some("instance_principal" | "resource_principal")
@@ -150,10 +151,11 @@ pub fn execute<'a>(
         };
         let origin = match opts.endpoint {
             Some(origin) => origin,
-            None => crate::endpoint::origin(
-                op.domain,
-                opts.region.as_deref().unwrap_or(&principal.region),
-            )?,
+            None => {
+                let region = opts.region.as_deref().unwrap_or(&principal.region);
+                resolved_region = Some(region.to_owned());
+                crate::endpoint::origin(op.domain, region)?
+            }
         };
         (
             crate::endpoint::endpoint(&origin, "/")?,
@@ -177,6 +179,7 @@ pub fn execute<'a>(
                     Some(r) => r,
                     None => field("region")?,
                 };
+                resolved_region = Some(region.to_owned());
                 crate::endpoint::origin(op.domain, region)?
             }
         };
@@ -399,6 +402,7 @@ pub fn execute<'a>(
                             &format,
                         );
                     };
+                    url = crate::endpoint::for_poll(url, poll.domain, resolved_region.as_deref());
                     params.insert("work_request_id".into(), vec![id]);
                     op = poll;
                 } else if let Some(poll) = op.delete_poll.as_deref() {

@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from oci._vendor import requests
 from oci_cli.cli import cli
 from oci_cli.cli_clients import CLIENT_MAP, MODULE_TO_TYPE_MAPPINGS
-from oci_cli.dynamic_loader import load_service
+from oci_cli.dynamic_loader import load_service, load_service_dir
 
 import operations
 import parameters
@@ -206,15 +206,26 @@ def bind_waiter(command, row, client, op):
     call = calls[0]
     getter = call.args[1]
     method = getter.func.attr
+    spec = row["spec"]
+    # Some callbacks rebind client or construct a work-request client before waiting.
+    bindings = sorted((n.lineno, n.value) for n in operations.nodes(inspect.unwrap(command.callback))
+                      if isinstance(n,ast.Assign) and isinstance(n.value,ast.Call)
+                      and getattr(n.value.func,"attr",None)=="build_client"
+                      and ast.unparse(n.targets[0])==ast.unparse(getter.func.value) and n.lineno<call.lineno)
+    if bindings:
+        spec, service = [ast.literal_eval(arg) for arg in bindings[-1][1].args[:2]]
+        if spec not in CLIENT_MAP:
+            load_service_dir(spec)
+        client = CLIENT_MAP[spec][service]
     if not hasattr(client, method):
         op["unavailable_waiter"] = True
         return None
     work = "opc-work-request-id" in ast.unparse(getter)
     if work or row["verb"] != "DELETE":
         poll = operations.operation(client, method)
-        if poll["method"] != "GET" or poll["domain"] != op["domain"]:
+        if poll["method"] != "GET":
             return "external poll"
-        model = MODULE_TO_TYPE_MAPPINGS[row["spec"]][poll["response"]]
+        model = MODULE_TO_TYPE_MAPPINGS[spec][poll["response"]]
         poll["model"] = fields(model)
         poll["response"] = "Model"
         if not work:
@@ -244,7 +255,7 @@ def bind_waiter(command, row, client, op):
     if not any(k.arg == "succeed_on_not_found" for k in call.keywords):
         return "strict lifecycle waiter"
     poll = operations.operation(client, method)
-    if poll["method"] != "GET" or poll["domain"] != op["domain"]:
+    if poll["method"] != "GET":
         return "external poll"
     names = list(inspect.signature(getattr(client, method)).parameters)[1:]
     bind = {name: arg.id for name, arg in zip(names, getter.args) if isinstance(arg, ast.Name)}
@@ -309,6 +320,8 @@ def generate(row):
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean", "complex type"} for p in required):
         return "typed inputs"
+    if row["spec"] not in CLIENT_MAP:
+        load_service_dir(row["spec"])
     client = CLIENT_MAP[row["spec"]][row["client"]]
     response = row["response"]
     array = response.startswith("list[")
@@ -507,7 +520,7 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
+            if row["kind"] != "generated" or row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:

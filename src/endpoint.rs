@@ -29,6 +29,15 @@ pub fn origin(template: &str, region: &str) -> Result<String> {
     Ok(expand(&region, "oraclecloud.com"))
 }
 
+pub fn for_poll(current: Url, template: &str, region: Option<&str>) -> Url {
+    let Some(region) = region else {
+        // Explicit endpoints also receive the work-request calls.
+        return current;
+    };
+    let service = origin(template, region).expect("region validated for the original request");
+    endpoint(&service, "/").expect("embedded work-request origin")
+}
+
 pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
     let mut url = Url::parse(origin)?;
     if !(url.scheme() == "https"
@@ -93,6 +102,18 @@ mod tests {
             origin("csaap-e.oracle.com", "phx").unwrap(),
             "https://csaap-e.oracle.com"
         );
+    }
+
+    #[test]
+    fn polling_can_switch_services_but_preserves_an_explicit_endpoint() {
+        let template = "iaas.{region}.{domain}";
+        let base = Url::parse("https://database.us-ashburn-1.oraclecloud.com/").unwrap();
+        assert_eq!(
+            for_poll(base, template, Some("iad")).host_str(),
+            Some("iaas.us-ashburn-1.oraclecloud.com")
+        );
+        let explicit = Url::parse("http://127.0.0.1:9999/").unwrap();
+        assert_eq!(for_poll(explicit.clone(), template, None), explicit);
     }
 
     #[test]
