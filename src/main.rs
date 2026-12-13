@@ -183,6 +183,24 @@ fn main() -> ExitCode {
         eprintln!("Usage: oci {display} \n           [OPTIONS]\n\nError: Cannot specify both --sshkey-file and --ssh-key.");
         return ExitCode::FAILURE;
     }
+    if path == "vault secret create-base64" {
+        let auto = values
+            .get("enable_auto_generation")
+            .is_some_and(|v| v[0] == "true");
+        let content = values
+            .get("secret_content_content")
+            .is_some_and(|v| !v[0].is_empty());
+        let error = match (auto,content) {
+            (false, false) => Some("Must specify either --secret-content-content or set --enable-auto-generation to true."),
+            (true, true) => Some("Cannot specify both --secret-content-content and set --enable-auto-generation to true at the same time"),
+            (true, false) if !values.contains_key("secret_generation_context") => Some("Must specify --secret-generation-context with --enable-auto-generation set to true."),
+            _ => None,
+        };
+        if let Some(message) = error {
+            eprintln!("UsageError: {message}");
+            return ExitCode::FAILURE;
+        }
+    }
     if path == "iam user api-key upload" {
         let literal = values.get("key").is_some_and(|v| !v[0].is_empty());
         let file = values.get("key_file");

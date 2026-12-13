@@ -950,6 +950,7 @@ support incident list
 support incident put-attachment
 threat-intelligence indicator summarize
 threat-intelligence indicator-summaries list-indicators
+vault secret create-base64
 vbstudio instance create
 vbstudio instance delete
 vbstudio instance get

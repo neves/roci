@@ -2200,3 +2200,38 @@ fn terraform_state_without_home() {
     case.stderr = "tf state file does not exist\nAbort: \n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn vault_secret_generation() {
+    let mut case = generated_case("vault secret create-base64");
+    let start = case
+        .argv
+        .iter()
+        .position(|arg| arg == "--secret-content-content")
+        .unwrap();
+    case.argv.truncate(start);
+    case.argv.extend(
+        [
+            "--enable-auto-generation",
+            "true",
+            "--secret-generation-context",
+            r#"{"generationType":"BYTES"}"#,
+        ]
+        .map(str::to_owned),
+    );
+    case.request.as_mut().unwrap().body=r#"{"secretContent": {"contentType": "BASE64"}, "compartmentId": "example0", "keyId": "example1", "secretName": "example2", "vaultId": "example3", "secretGenerationContext": {"generationType": "BYTES"}, "enableAutoGeneration": true}"#.into();
+    check(&case).unwrap();
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    for (flags,error) in [
+        ("","Must specify either --secret-content-content or set --enable-auto-generation to true."),
+        ("--enable-auto-generation true","Must specify --secret-generation-context with --enable-auto-generation set to true."),
+        ("--enable-auto-generation true --secret-content-content YQ==","Cannot specify both --secret-content-content and set --enable-auto-generation to true at the same time"),
+    ] {
+        case.argv.truncate(start);
+        case.argv.extend(flags.split_whitespace().map(str::to_owned));
+        case.stderr=format!("UsageError: {error}\n");
+        check(&case).unwrap();
+    }
+}

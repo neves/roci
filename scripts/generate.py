@@ -738,6 +738,8 @@ def generate(row):
         required.extend(p for p in options if p["name"] in ("deployment_name", "admin_username", "password_secret_id") and p not in required)
     if typed_firewall:
         required.extend(p for p in options if p["name"] == "type" and p not in required)
+    if path == "vault secret create-base64":
+        required.extend(p for p in options if p["name"] == "secret_content_content" and p not in required)
     inputs = {}
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -749,6 +751,8 @@ def generate(row):
             value = p["choices"][0]
         if path == "database-migration connection create-oracle-connection" and p["name"] == "technology_type":
             value = "ORACLE_DATABASE"
+        if p["name"] == "secret_content_content":
+            value = "ZXhhbXBsZQ=="
         if p["name"] == "connection_ips":
             value = '["192.0.2.1"]'
         if members and p["name"] == "source":
