@@ -857,3 +857,194 @@ fn unauthorized_resource_principal_reloads_files_only_once() {
         assert_eq!(result.status.success(), status == 200, "{result:?}");
     }
 }
+
+#[test]
+fn resource_key_pairs_sign_token_exchange_with_versioned_ids_and_paths() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+    use tiny_http::{Response, Server};
+    let key = support::key();
+    let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
+    let public = STANDARD.encode(key.to_public_key().to_public_key_der().unwrap().as_bytes());
+    let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
+    for (version, path, expected) in [
+        ("2.1", "/unused", "/20180711/resourcePrincipalTokenV2/child"),
+        (
+            "2.1.1",
+            "/unused",
+            "/20180711/resourcePrincipalTokenV2/child",
+        ),
+        ("2.1.2", "", "/20180711/resourcePrincipalTokenV212/child"),
+        ("2.1.2", "/path/{}", "/path/child"),
+        ("2.1.2", "/custom", "/custom/child"),
+        ("2.1.2", "/custom/", "/custom/child"),
+    ] {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.server_addr());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", version)
+            .env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", &base)
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT", &base)
+            .env("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM", pem.as_str())
+            .env("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID", "child")
+            .env("OCI_RESOURCE_PRINCIPAL_TENANCY_ID", "tenant")
+            .env("OCI_RESOURCE_PRINCIPAL_SECURITY_CONTEXT", "context")
+            .env("OCI_RESOURCE_PRINCIPAL_RPT_PATH", path)
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--endpoint",
+                &base,
+            ]);
+        let child = std::thread::spawn(move || cmd.output().unwrap());
+        let id = if version == "2.1" {
+            "resource/v2.1/child".to_owned()
+        } else {
+            format!("resource/v{version}/tenant/child")
+        };
+        for (index, target) in [
+            expected,
+            "/v1/resourcePrincipalSessionToken",
+            "/20160918/regions",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut req = server
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            assert_eq!(req.url(), target);
+            let header = |name: &'static str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.equiv(name))
+                    .map(|h| h.value.as_str())
+            };
+            let expected_id = if index == 2 {
+                format!("ST${token}")
+            } else {
+                id.clone()
+            };
+            assert!(header("authorization")
+                .unwrap()
+                .contains(&format!("keyId=\"{expected_id}\"")));
+            assert_eq!(
+                header("security-context"),
+                (version == "2.1.2" && index == 0).then_some("context")
+            );
+            let response = match index {
+                0 => {
+                    serde_json::json!({"resourcePrincipalToken":"rpt","servicePrincipalSessionToken":"spst"})
+                }
+                1 => {
+                    let body: serde_json::Value = serde_json::from_reader(req.as_reader()).unwrap();
+                    assert_eq!(body["sessionPublicKey"], public);
+                    serde_json::json!({"token":token})
+                }
+                _ => serde_json::json!([]),
+            };
+            req.respond(Response::from_string(response.to_string()))
+                .unwrap();
+        }
+        let output = child.join().unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+}
+
+#[test]
+fn resource_key_pair_requires_credentials_before_sending_requests() {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION", "2.1.1")
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--auth",
+            "resource_principal",
+            "--endpoint",
+            "http://localhost:1",
+        ]);
+    for (name, value, message) in [
+        (
+            "RPT_ENDPOINT",
+            "http://localhost:1",
+            "resource_principal_token_endpoint must be provided",
+        ),
+        (
+            "RPST_ENDPOINT",
+            "http://localhost:1",
+            "resource_principal_session_token_endpoint must be provided",
+        ),
+        ("RESOURCE_ID", "child", "resource_id should be provided"),
+        ("PRIVATE_PEM", "bad key", "private_key should be provided"),
+        ("TENANCY_ID", "tenant", "tenancy_id should be provided"),
+    ] {
+        let result = cmd.output().unwrap();
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(message),
+            "{result:?}"
+        );
+        cmd.env(format!("OCI_RESOURCE_PRINCIPAL_{name}"), value);
+    }
+}
+
+#[test]
+fn resource_key_pair_rejects_broken_sources_and_endpoints() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let pem = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let missing = tempfile::tempdir().unwrap();
+    let path = missing.path().join("missing.pem");
+    let base = "http://127.0.0.1:1";
+    for (key, rpt, rpst, message) in [
+        (path.to_str().unwrap(), base, base, "missing"),
+        ("not a key", base, base, "InvalidPrivateKey"),
+        (
+            pem.as_str(),
+            "http://invalid.example",
+            base,
+            "expected an HTTPS",
+        ),
+        (
+            pem.as_str(),
+            base,
+            "http://invalid.example",
+            "expected an HTTPS",
+        ),
+        (pem.as_str(), base, base, "127.0.0.1"),
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "2.1")
+            .env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", rpt)
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT", rpst)
+            .env("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM", key)
+            .env("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID", "child")
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--endpoint",
+                base,
+            ])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        if message != "missing" {
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains(message),
+                "{result:?}"
+            );
+        }
+    }
+}

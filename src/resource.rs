@@ -23,6 +23,9 @@ fn required(name: &str, reason: &str) -> Result<Zeroizing<String>> {
 pub fn acquire(agent: &ureq::Agent, federation: Option<String>) -> Result<Identity> {
     match env::var("OCI_RESOURCE_PRINCIPAL_VERSION") {
         Ok(version) if version == "1.1" => return instance_exchange(agent, federation),
+        Ok(version) if matches!(version.as_str(), "2.1" | "2.1.1" | "2.1.2") => {
+            return key_exchange(agent, &version)
+        }
         Ok(version) if version == "2.2" => {}
         Ok(version) => {
             return Err(
@@ -39,11 +42,7 @@ pub fn acquire(agent: &ureq::Agent, federation: Option<String>) -> Result<Identi
         "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM",
         "private_key must be provided",
     )?;
-    let pass = env::var("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_PASSPHRASE")
-        .ok()
-        .map(source)
-        .transpose()?;
-    let key=crate::signer::parse(&pem,pass.as_ref().map(|s|s.as_str())).map_err(|_|"InvalidPrivateKey: The provided key is not a private key, or the provided passphrase is incorrect.")?;
+    let key = private_key(&pem)?;
     let key_id = crate::auth::token_id(token.trim())?;
     Ok(Identity {
         key_id,
@@ -57,6 +56,7 @@ fn signed_json(
     identity: &Identity,
     url: &Url,
     body: Option<&str>,
+    context: Option<&str>,
 ) -> Result<Value> {
     let date = httpdate::fmt_http_date(std::time::SystemTime::now());
     let method = if body.is_some() { "POST" } else { "GET" };
@@ -76,6 +76,10 @@ fn signed_json(
         .request(method, url.as_str())
         .set("date", &date)
         .set("authorization", &auth);
+    let request = match context {
+        Some(value) => request.set("security-context", value),
+        None => request,
+    };
     let response = match body {
         Some(json) => request
             .set("content-type", "application/json")
@@ -93,14 +97,15 @@ fn exchange(
     rpt: &Url,
     rpst: &Url,
     public: &str,
+    context: Option<&str>,
 ) -> Result<String> {
-    let tokens = signed_json(agent, identity, rpt, None)?;
+    let tokens = signed_json(agent, identity, rpt, None, context)?;
     let payload = serde_json::json!({
         "resourcePrincipalToken": tokens["resourcePrincipalToken"].as_str().ok_or("missing resource principal token")?,
         "servicePrincipalSessionToken": tokens["servicePrincipalSessionToken"].as_str().ok_or("missing service principal session token")?,
         "sessionPublicKey": public,
     }).to_string();
-    let result = signed_json(agent, identity, rpst, Some(&payload))?;
+    let result = signed_json(agent, identity, rpst, Some(&payload), None)?;
     crate::auth::token_id(
         result["token"]
             .as_str()
@@ -143,6 +148,7 @@ fn instance_exchange(agent: &ureq::Agent, federation: Option<String>) -> Result<
             &rpt,
             &rpst,
             &STANDARD.encode(public.as_bytes()),
+            None,
         )?;
         let der = session.to_pkcs8_der().expect("generated RSA session key");
         let key = ring::signature::RsaKeyPair::from_pkcs8(der.as_bytes())
@@ -153,6 +159,73 @@ fn instance_exchange(agent: &ureq::Agent, federation: Option<String>) -> Result<
             region: instance.region,
         })
     })
+}
+
+fn private_key(pem: &str) -> Result<ring::signature::RsaKeyPair> {
+    let pass = env::var("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_PASSPHRASE")
+        .ok()
+        .map(source)
+        .transpose()?;
+    crate::signer::parse(pem,pass.as_ref().map(|s|s.as_str())).map_err(|_|"InvalidPrivateKey: The provided key is not a private key, or the provided passphrase is incorrect.".into())
+}
+
+fn key_exchange(agent: &ureq::Agent, version: &str) -> Result<Identity> {
+    use ring::signature::KeyPair;
+    use rsa::pkcs1::DecodeRsaPublicKey;
+    let endpoint = env::var("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT")
+        .map_err(|_| "ValueError: resource_principal_token_endpoint must be provided")?;
+    let session_endpoint = env::var("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT")
+        .map_err(|_| "ValueError: resource_principal_session_token_endpoint must be provided")?;
+    let id = env::var("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID")
+        .map_err(|_| "ValueError: resource_id should be provided")?;
+    let pem = source(
+        env::var("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM")
+            .map_err(|_| "ValueError: private_key should be provided")?,
+    )?;
+    let key_id = if version == "2.1" {
+        format!("resource/v2.1/{id}")
+    } else {
+        let tenant = env::var("OCI_RESOURCE_PRINCIPAL_TENANCY_ID")
+            .map_err(|_| "ValueError: tenancy_id should be provided")?;
+        format!("resource/v{version}/{tenant}/{id}")
+    };
+    let (path, context) = if version == "2.1.2" {
+        let template = env::var("OCI_RESOURCE_PRINCIPAL_RPT_PATH").unwrap_or_default();
+        let path = if template.is_empty() {
+            format!("/20180711/resourcePrincipalTokenV212/{id}")
+        } else if template.ends_with("{}") {
+            template.replace("{}", &id)
+        } else {
+            format!("{}/{id}", template.trim_end_matches('/'))
+        };
+        (
+            path,
+            env::var("OCI_RESOURCE_PRINCIPAL_SECURITY_CONTEXT").ok(),
+        )
+    } else {
+        (format!("/20180711/resourcePrincipalTokenV2/{id}"), None)
+    };
+    let key = private_key(&pem)?;
+    let public = rsa::RsaPublicKey::from_pkcs1_der(key.public_key().as_ref())
+        .expect("RSA public key")
+        .to_public_key_der()
+        .expect("RSA public key info");
+    let mut identity = Identity {
+        key_id,
+        key,
+        region: env::var("OCI_RESOURCE_PRINCIPAL_REGION").unwrap_or_default(),
+    };
+    let rpt = crate::endpoint::endpoint(&endpoint, &path)?;
+    let rpst = session_url(&identity.region, Some(session_endpoint))?;
+    identity.key_id = exchange(
+        agent,
+        &identity,
+        &rpt,
+        &rpst,
+        &STANDARD.encode(public.as_bytes()),
+        context.as_deref(),
+    )?;
+    Ok(identity)
 }
 
 #[test]
@@ -180,7 +253,7 @@ fn incomplete_exchange_never_yields_credentials() {
     let agent = ureq::agent();
     let server = Server::http("127.0.0.1:0").unwrap();
     let url = Url::parse(&format!("http://{}", server.server_addr())).unwrap();
-    assert!(signed_json(&agent, &identity, &url, None).is_err());
+    assert!(signed_json(&agent, &identity, &url, None, None).is_err());
     identity.key_id = "valid".into();
     let tokens = r#"{"resourcePrincipalToken":"r","servicePrincipalSessionToken":"s"}"#;
     for (first, second, reason) in [
@@ -200,7 +273,7 @@ fn incomplete_exchange_never_yields_credentials() {
     ] {
         std::thread::scope(|scope| {
             let run = scope.spawn(|| {
-                exchange(&agent, &identity, &url, &url, "test")
+                exchange(&agent, &identity, &url, &url, "test", Some("scope"))
                     .unwrap_err()
                     .to_string()
             });
@@ -209,6 +282,11 @@ fn incomplete_exchange_never_yields_credentials() {
                     .recv_timeout(std::time::Duration::from_secs(5))
                     .unwrap()
                     .unwrap();
+                let context = request
+                    .headers()
+                    .iter()
+                    .find(|h| h.field.equiv("security-context"));
+                assert_eq!(context.is_some(), request.method().as_str() == "GET");
                 let status = if body == "unavailable" { 503 } else { 200 };
                 request
                     .respond(Response::from_string(body).with_status_code(status))
