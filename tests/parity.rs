@@ -151,6 +151,8 @@ fn changed_golden_cannot_reuse_a_prior_pass() {
 enum Kind {
     Engine,
     Leaf,
+    #[serde(rename = "error-only")]
+    ErrorOnly,
 }
 
 #[derive(serde::Deserialize)]
@@ -173,6 +175,7 @@ struct Report {
     engines: Vec<String>,
     verified: Vec<String>,
     request_only: Vec<String>,
+    error_only: Vec<String>,
     untested: Vec<String>,
     remaining: usize,
 }
@@ -209,6 +212,7 @@ impl Report {
             match kind {
                 Kind::Engine => &mut self.engines,
                 Kind::Leaf => &mut self.verified,
+                Kind::ErrorOnly => &mut self.error_only,
             }
         };
         bucket.push(key.into());
@@ -245,6 +249,9 @@ fn manifest_status() {
             assert!(!cases.is_empty(), "empty suite {file}");
             for case in cases {
                 assert!(ids.insert(case.id.clone()), "duplicate case {}", case.id);
+                if matches!(entry.kind, Kind::ErrorOnly) {
+                    assert!(case.exit_code != 0 && case.request.is_none() && !case.request_only);
+                }
                 match check(&case) {
                     Ok(()) => {
                         println!("PASS {}", case.id);
@@ -312,9 +319,10 @@ fn manifest_status() {
         report.remaining
     );
     println!(
-        "{} verified leaves, {} request-only, {} engine features, {} untested",
+        "{} verified leaves, {} request-only, {} error-only, {} engine features, {} untested",
         report.verified.len(),
         report.request_only.len(),
+        report.error_only.len(),
         report.engines.len(),
         report.untested.len()
     );
@@ -332,6 +340,15 @@ fn manifest_status() {
     let mut covered = BTreeSet::new();
     covered.extend(report.verified.iter().map(String::as_str));
     covered.extend(report.request_only.iter().map(String::as_str));
+    covered.extend(report.error_only.iter().map(String::as_str));
+    let error_only: BTreeSet<_> = error_only_routes().collect();
+    assert_eq!(
+        error_only,
+        report.error_only.iter().map(String::as_str).collect()
+    );
+    for key in &error_only {
+        println!("ERROR-ONLY {key}");
+    }
     let mut gaps = std::collections::BTreeMap::new();
     for line in include_str!("../data/inventory.tsv").lines().skip(1) {
         let fields: Vec<_> = line.split('\t').collect();
@@ -361,6 +378,7 @@ fn manifest_status() {
                 .lines()
                 .map(|line| line.split_once('\t').unwrap().0),
         )
+        .chain(error_only)
         .collect();
     let mismatch: Vec<_> = enabled.symmetric_difference(&covered).collect();
     assert!(
@@ -1538,6 +1556,9 @@ fn custom_queue_matches_all_unregistered_leaves() {
             .lines()
             .map(|line| line.split_once('\t').unwrap().0),
     );
+    for command in error_only_routes() {
+        done.insert(command);
+    }
     let mut pending = BTreeSet::new();
     for row in include_str!("../data/inventory.tsv").lines().skip(1) {
         let (name, metadata) = row.split_once('\t').unwrap();
@@ -2354,4 +2375,23 @@ fn backup_copy_rejects_an_invalid_destination_before_transport() {
     case.stdout.clear();
     case.stderr = "invalid region\n".into();
     check(&case).unwrap();
+}
+
+fn error_only_routes() -> impl Iterator<Item = &'static str> {
+    include_str!("../data/error-only.tsv")
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().0)
+}
+
+#[test]
+fn cloud_bridge_callback_failures() {
+    for input in [
+        include_str!("cases/cloud-bridge-discovery-asset-source-create.json"),
+        include_str!("cases/cloud-bridge-discovery-asset-source-update.json"),
+    ] {
+        let cases: Vec<Case> = serde_json::from_str(input).unwrap();
+        for case in cases {
+            check(&case).unwrap();
+        }
+    }
 }

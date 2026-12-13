@@ -83,5 +83,15 @@
     "key": "os object get",
     "kind": "leaf",
     "cases": "os-object-get.json"
+  },
+  {
+    "key": "cloud-bridge discovery asset-source create",
+    "kind": "error-only",
+    "cases": "cloud-bridge-discovery-asset-source-create.json"
+  },
+  {
+    "key": "cloud-bridge discovery asset-source update",
+    "kind": "error-only",
+    "cases": "cloud-bridge-discovery-asset-source-update.json"
   }
 ]

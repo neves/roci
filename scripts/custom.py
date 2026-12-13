@@ -62,6 +62,8 @@ def scan(entry):
 
 def write_queue(results, output):
     done = set(json.loads((ROOT / "data/operations.json").read_text()))
+    with (ROOT / "data/error-only.tsv").open() as registry:
+        done.update(line.split("\t", 1)[0] for line in registry)
     with (ROOT / "data/generated.tsv").open() as registry:
         done.update(line.split("\t", 1)[0] for line in registry)
     groups = defaultdict(dict)

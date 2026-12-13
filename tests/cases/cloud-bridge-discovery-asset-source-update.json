@@ -1,0 +1,19 @@
+[
+  {
+    "id": "cloud-bridge-discovery-asset-source-update",
+    "argv": [
+      "cloud-bridge",
+      "discovery",
+      "asset-source",
+      "update",
+      "--asset-source-id",
+      "example",
+      "--type",
+      "VMWARE",
+      "--force"
+    ],
+    "stdout": "",
+    "stderr": "TypeError: update_asset_source() got an unexpected keyword argument 'environment_type'\n",
+    "exitCode": 1
+  }
+]

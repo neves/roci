@@ -112,6 +112,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
+    // These pinned callbacks fail after option parsing and before authentication.
+    let callback_error = include_str!("../data/error-only.tsv")
+        .lines()
+        .map(|line| line.split_once('\t').expect("error-only route and message"))
+        .find_map(|(command, error)| (path == command).then_some(error));
+    if let Some(error) = callback_error {
+        eprintln!("{error}");
+        return ExitCode::FAILURE;
+    }
     let mut operations = operation::registry();
     if let Some(known) = leaf {
         if let Some(op) = operation::generated(known) {

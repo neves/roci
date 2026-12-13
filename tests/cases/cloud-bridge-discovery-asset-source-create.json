@@ -1,0 +1,24 @@
+[
+  {
+    "id": "cloud-bridge-discovery-asset-source-create",
+    "argv": [
+      "cloud-bridge",
+      "discovery",
+      "asset-source",
+      "create",
+      "--type",
+      "VMWARE",
+      "--compartment-id",
+      "example",
+      "--environment-id",
+      "example",
+      "--inventory-id",
+      "example",
+      "--assets-compartment-id",
+      "example"
+    ],
+    "stdout": "",
+    "stderr": "TypeError: create_asset_source() got an unexpected keyword argument 'environment_type'\n",
+    "exitCode": 1
+  }
+]
