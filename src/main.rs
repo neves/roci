@@ -5,6 +5,7 @@ mod help;
 mod index;
 mod namespace;
 mod output;
+mod parser;
 mod service_error;
 mod signer;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -15,24 +16,25 @@ use std::{env, process::ExitCode};
 const REFERENCE_VERSION: &str = "3.98.0";
 
 fn main() -> ExitCode {
-    let mut args = env::args().skip(1);
-    let first = args.next();
-    if matches!(first.as_deref(), Some("--version" | "-v")) {
+    let invocation = match parser::scan(env::args().skip(1)) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            eprintln!("{err}");
+            return ExitCode::from(2);
+        }
+    };
+    if invocation.version {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;
     }
-    let mut args = first.into_iter().chain(args).peekable();
+    let mut args = invocation.rest.into_iter().peekable();
     let mut parts = Vec::new();
     while let Some(arg) = args.next_if(|s| !s.starts_with('-')) {
         parts.push(arg);
     }
     let path = parts.join(" ");
     let leaf = index::lookup(&path);
-    let help_flag = matches!(
-        args.peek().map(String::as_str),
-        Some("--help" | "-h" | "-?")
-    );
-    if help_flag || (leaf.is_none() && args.peek().is_none()) {
+    if invocation.help || (leaf.is_none() && args.peek().is_none()) {
         if let Some(text) = help::lookup(&path) {
             if !path.is_empty() && leaf.is_none() {
                 eprint!("{text}");
@@ -50,11 +52,17 @@ fn main() -> ExitCode {
             return ExitCode::from(3);
         }
         _ => {
-            eprintln!("Usage: roci --version | iam region list | os ns get [OPTIONS]");
+            let unknown = parts
+                .first()
+                .or_else(|| args.peek())
+                .expect("empty invocation shows help");
+            eprintln!(
+                "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: No such command '{unknown}'."
+            );
             return ExitCode::from(2);
         }
     };
-    let options = match client::Options::parse(args) {
+    let options = match client::Options::parse(invocation.global.into_iter().chain(args)) {
         Ok(options) => options,
         Err(error) => {
             eprintln!("{error}");

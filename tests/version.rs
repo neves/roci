@@ -2,11 +2,7 @@ use std::process::Command;
 
 #[test]
 fn unsupported_invocations_do_not_report_success() {
-    for args in [
-        &["bogus", "--help"][..],
-        &["os", "--version"],
-        &["--version=bad"],
-    ] {
+    for args in [&["bogus", "--help"][..], &["--version=bad"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
             .args(args)
             .output()
@@ -21,7 +17,10 @@ fn unsupported_invocations_do_not_report_success() {
 fn region_option_errors() {
     for (flag, expected) in [
         ("--bad", "unsupported option --bad\n"),
-        ("--profile", "missing value for --profile\n"),
+        (
+            "--profile",
+            "Error: Option '--profile' requires an argument.\n",
+        ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
             .args(["iam", "region", "list", flag])

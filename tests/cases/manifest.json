@@ -28,5 +28,10 @@
     "key": "--help",
     "kind": "engine",
     "cases": "help.json"
+  },
+  {
+    "key": "root-options",
+    "kind": "engine",
+    "cases": "root-options.json"
   }
 ]

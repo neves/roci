@@ -51,10 +51,8 @@ impl Options {
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
             };
-            *slot = Some(
-                args.next()
-                    .ok_or_else(|| format!("missing value for {flag}"))?,
-            );
+            // The global scanner has already validated option arity.
+            *slot = args.next();
         }
         Ok(opts)
     }
