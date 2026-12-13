@@ -1,5 +1,5 @@
 use std::time::{Duration, SystemTime};
-use url::{Position, Url};
+use url::Position;
 
 use crate::{config::expand, Result};
 const PATH: &str = "/20160918/regions";
@@ -9,6 +9,7 @@ pub struct Options {
     config: Option<String>,
     profile: Option<String>,
     endpoint: Option<String>,
+    region: Option<String>,
 }
 
 impl Options {
@@ -18,6 +19,7 @@ impl Options {
             let slot = match flag.as_str() {
                 "--profile" => &mut opts.profile,
                 "--config-file" => &mut opts.config,
+                "--region" => &mut opts.region,
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
             };
@@ -28,23 +30,6 @@ impl Options {
         }
         Ok(opts)
     }
-}
-
-fn endpoint(origin: &str) -> Result<Url> {
-    let mut url = Url::parse(origin)?;
-    if !(url.scheme() == "https"
-        || (url.scheme() == "http"
-            && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
-        || url.path() != "/"
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return Err("expected an HTTPS origin or loopback HTTP origin".into());
-    }
-    url.set_path(PATH);
-    Ok(url)
 }
 
 pub fn list(opts: Options) -> Result<()> {
@@ -59,17 +44,15 @@ pub fn list(opts: Options) -> Result<()> {
     let origin = match opts.endpoint {
         Some(origin) => origin,
         None => {
-            let region = field("region")?;
-            if !region
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            {
-                return Err("invalid region".into());
-            }
-            format!("https://identity.{region}.oraclecloud.com")
+            let region = opts.region.or_else(|| std::env::var("OCI_CLI_REGION").ok());
+            let region = match region.as_deref() {
+                Some(r) => r,
+                None => field("region")?,
+            };
+            crate::endpoint::origin("identity", region)?
         }
     };
-    let url = endpoint(&origin)?;
+    let url = crate::endpoint::endpoint(&origin, PATH)?;
     let host = &url[Position::BeforeHost..Position::AfterPort];
     let date = httpdate::fmt_http_date(SystemTime::now());
     let key_id = format!(
@@ -148,24 +131,6 @@ mod tests {
         for capacity in [0, expected.len() - 1] {
             let mut storage = vec![0u8; capacity];
             assert!(write_regions(&mut storage.as_mut_slice(), sample()).is_err());
-        }
-    }
-
-    #[test]
-    fn invalid_url_is_rejected() {
-        assert!(endpoint("bad url").is_err());
-    }
-
-    #[test]
-    fn endpoint_must_be_an_origin_and_requires_tls_outside_loopback() {
-        assert_eq!(endpoint("https://example.org/").unwrap().path(), PATH);
-        for origin in [
-            "http://example.org",
-            "https://user@example.org",
-            "https://example.org/?x",
-            "https://example.org/path",
-        ] {
-            assert!(endpoint(origin).is_err());
         }
     }
 }

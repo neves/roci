@@ -11,7 +11,7 @@ Use `roci iam region list [--profile NAME] [--config-file PATH] [--endpoint URL]
 The defaults are `DEFAULT` and `~/.oci/config`. The corresponding environment
 variables are `OCI_CLI_PROFILE` and `OCI_CLI_CONFIG_FILE`. Named profiles inherit
 default values. Use standard user, tenancy, fingerprint, region and key_file entries.
-The default Identity URL assumes a commercial OCI region. An explicit origin
+Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
 This subset lacks retries, other authentication modes, general

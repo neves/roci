@@ -83,6 +83,17 @@ fn explicit_profile_and_config_override_environment_and_defaults() {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
     }
+    let explicit = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .args(["iam", "region", "list", "--region", "IAD"])
+        .env("HOME", home.path())
+        .env("OCI_CLI_REGION", "invalid/")
+        .env_remove("OCI_CLI_PROFILE")
+        .env_remove("OCI_CLI_CONFIG_FILE")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8(explicit.stderr)
+        .unwrap()
+        .ends_with("missing config value tenancy\n"));
     let file = file.to_str().unwrap();
     assert!(run(&["--config-file", "~/.oci/config"], "selected", file)
         .contains("missing config value tenancy"));

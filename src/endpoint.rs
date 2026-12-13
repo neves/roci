@@ -1,0 +1,99 @@
+use crate::Result;
+use url::Url;
+const REGIONS: &str = include_str!("../data/regions.txt");
+
+pub fn origin(service: &str, region: &str) -> Result<String> {
+    let region = region.to_ascii_lowercase();
+    if region.is_empty()
+        || !region
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err("invalid region".into());
+    }
+    for line in REGIONS.lines() {
+        let (alias, rest) = line.split_once(' ').unwrap();
+        let (name, domain) = rest.split_once(' ').unwrap();
+        if region == alias || region == name {
+            return Ok(format!("https://{service}.{name}.{domain}"));
+        }
+    }
+    Ok(format!("https://{service}.{region}.oraclecloud.com"))
+}
+
+pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
+    let mut url = Url::parse(origin)?;
+    if !(url.scheme() == "https"
+        || (url.scheme() == "http"
+            && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("expected an HTTPS origin or loopback HTTP origin".into());
+    }
+    url.set_path(path);
+    Ok(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_regions_without_network_access() {
+        for (region, host) in [
+            ("IAD", "identity.us-ashburn-1.oraclecloud.com"),
+            (
+                "us-gov-ashburn-1",
+                "identity.us-gov-ashburn-1.oraclegovcloud.com",
+            ),
+            (
+                "uk-gov-london-1",
+                "identity.uk-gov-london-1.oraclegovcloud.uk",
+            ),
+            ("zz-new-1", "identity.zz-new-1.oraclecloud.com"),
+        ] {
+            assert_eq!(
+                origin("identity", region).unwrap(),
+                format!("https://{host}")
+            );
+        }
+        assert!(origin("identity", "").is_err());
+        assert!(origin("identity", "bad/path").is_err());
+    }
+
+    #[test]
+    fn alias_and_region_resolve_to_the_same_host() {
+        assert_eq!(REGIONS.lines().count(), 85);
+        for line in REGIONS.lines() {
+            let cols: Vec<_> = line.split_whitespace().collect();
+            assert_eq!(
+                origin("identity", cols[0]).unwrap(),
+                origin("identity", cols[1]).unwrap()
+            );
+        }
+    }
+    #[test]
+    fn invalid_url_is_rejected() {
+        assert!(endpoint("bad url", "/").is_err());
+    }
+
+    #[test]
+    fn endpoint_must_be_an_origin_and_requires_tls_outside_loopback() {
+        assert_eq!(
+            endpoint("https://example.org/", "/abc").unwrap().path(),
+            "/abc"
+        );
+        for origin in [
+            "http://example.org",
+            "https://user@example.org",
+            "https://example.org/?x",
+            "https://example.org/path",
+        ] {
+            assert!(endpoint(origin, "/").is_err());
+        }
+    }
+}
