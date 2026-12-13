@@ -4,13 +4,20 @@
     "domain": "identity",
     "name": "list_regions",
     "path": "/20160918/regions",
-    "response": "list[Region]"
+    "response": "list[Region]",
+    "query": []
   },
   "os ns get": {
     "service": "object_storage",
     "domain": "objectstorage",
     "name": "get_namespace",
     "path": "/n",
-    "response": "str"
+    "response": "str",
+    "query": [
+      [
+        "compartmentId",
+        "compartment_id"
+      ]
+    ]
   }
 }

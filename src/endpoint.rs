@@ -34,7 +34,9 @@ pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
     {
         return Err("expected an HTTPS origin or loopback HTTP origin".into());
     }
-    url.set_path(path);
+    let mut parts = path.splitn(2, '?');
+    url.set_path(parts.next().unwrap());
+    url.set_query(parts.next());
     Ok(url)
 }
 

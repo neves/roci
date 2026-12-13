@@ -48,11 +48,12 @@ fn main() -> ExitCode {
     let path = parts.join(" ");
     let display = spelling.join(" ");
     let leaf = index::lookup(&path);
+    let mut values = parameters::Values::new();
     if let Some(path) = leaf {
-        if let Err(failure) = parameters::parse(path, &display, &rc, args.by_ref(), invocation.help)
-        {
-            return failure.report();
-        }
+        values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
+            Ok(values) => values,
+            Err(failure) => return failure.report(),
+        };
     }
     if invocation.help || (leaf.is_none() && args.peek().is_none()) {
         if let Some(text) = help::lookup(&path) {
@@ -101,7 +102,7 @@ fn main() -> ExitCode {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);
     }
-    match client::execute(op, options) {
+    match client::execute(op, options, &values) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");

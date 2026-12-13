@@ -23,7 +23,21 @@ def operation(client, method):
                 if isinstance(node, ast.Dict) for key, val in zip(node.keys, node.values)
                 if isinstance(key, ast.Constant) and isinstance(val, ast.Constant)}
     fields = {}
+    query = []
     for node in nodes(getattr(client, method)):
+        if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "query_params"
+                and isinstance(node.value, ast.Dict)):
+            for key, value in zip(node.value.keys, node.value.values):
+                if isinstance(value, ast.Name):
+                    source = value.id
+                else:
+                    # Collection parameters wrap kwargs.get in the SDK CSV formatter.
+                    if value.func.attr == "generate_collection_format_param":
+                        assert ast.literal_eval(value.args[1]) == "csv"
+                        value = value.args[0]
+                    assert value.func.attr == "get"
+                    source = ast.literal_eval(value.args[0])
+                query.append((key.value, source))
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
@@ -32,7 +46,7 @@ def operation(client, method):
     return dict(service=client.__module__.split(".")[1],
                 domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
-                response=fields["response"])
+                response=fields["response"], query=query)
 
 
 def store():

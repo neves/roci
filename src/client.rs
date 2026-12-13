@@ -71,7 +71,7 @@ impl Options {
     }
 }
 
-pub fn execute(op: &Operation, opts: Options) -> Result<()> {
+pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) -> Result<()> {
     if opts.max_retries < 0 {
         return Err(
             "ValueError: The max number of attempts must be >= 1, with 1 indicating no retries"
@@ -98,7 +98,8 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
             crate::endpoint::origin(op.domain, region)?
         }
     };
-    let url = crate::endpoint::endpoint(&origin, op.path)?;
+    let target = op.target(args);
+    let url = crate::endpoint::endpoint(&origin, &target)?;
     let host = &url[Position::BeforeHost..Position::AfterPort];
     let key_id = format!(
         "{}/{}/{}",
@@ -131,7 +132,7 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
             &key_id,
             &date,
             host,
-            op.path,
+            &url[Position::BeforePath..],
         )?;
         let request_id = uuid::Uuid::new_v4()
             .simple()
