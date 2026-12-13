@@ -15,6 +15,7 @@ mod operation;
 mod output;
 mod parameters;
 mod parser;
+mod pkcs11;
 mod query;
 mod rc;
 mod resource;
@@ -126,6 +127,9 @@ fn main() -> ExitCode {
         Ok(mode) => Some(mode),
         Err(code) => return code,
     };
+    if options.auth.as_deref() == Some("pkcs11") {
+        options.pkcs11 = crate::pkcs11::Settings::from_rc(&rc);
+    }
     if options.no_retry && options.max_retries != 0 {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);

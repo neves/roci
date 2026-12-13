@@ -3,9 +3,9 @@
 See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
-help and option metadata for 9,397 commands. At R35c3g the Linux release
-passed 1,624 offline cases across 1,439 commands and six shared features.
-Each generated command has a verified example. Optional parameters, nested
+help and option metadata for 9,397 commands. The offline tests cover an
+example for all 8,209 generated commands and two custom commands. The
+remaining 1,186 custom commands are tracked separately. Optional parameters, nested
 response types and error paths can still differ from the reference CLI.
 
 Examples include `os ns get`, `os bucket list --all`, `os object get` and
@@ -20,9 +20,17 @@ default values. Use standard user, tenancy, fingerprint, region and key_file ent
 Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
-Offline tests exercise API keys, security tokens, instance principals and
-resource principals v2.2. Other credential flows, general options and error
-formatting remain incomplete. No live account was used.
+Offline tests exercise API keys, security tokens, instance principals,
+delegation, OKE workload identity, and resource principals 1.1, 2.1,
+2.1.1, 2.1.2, 2.2 and 3.0. Authentication, general options and error
+formatting still have gaps. No live account was used.
+
+For PKCS#11, provide the trusted module path in `OCI_CLI_PKCS11_MODULE_PATH`
+and select a token with `OCI_CLI_PKCS11_TOKEN_LABEL` or
+`OCI_CLI_PKCS11_TOKEN_SERIAL`. Use `OCI_CLI_PKCS11_KEY_ID` to select an RSA
+key and matching certificate. The default ID is 1. Only the CARD AUTH slot
+accepts `OCI_CLI_PKCS11_PIN`. Other slots prompt for a PIN. The local test
+uses SoftHSM. Physical token behavior and vendor-specific modules are unverified.
 
 ## Development
 
@@ -37,8 +45,7 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The CLI and Rust tests require only the Rust toolchain and the crates in
-Cargo.lock. The optional integration checks and benchmark use Bun 1.4.5.
+The standalone binary needs a vendor module only for PKCS#11 authentication. The optional integration checks and benchmark use Bun 1.4.5.
 They create a temporary HOME and RSA key, sign requests to a loopback HTTP
 server and verify the signatures, headers, output and exit status. No OCI
 account, real configuration or other checkout is needed.
@@ -82,7 +89,11 @@ loopback HTTP and excludes external network latency and TLS handshakes.
 
 ## Rust coverage
 
-Use stable Rust with the matching LLVM tools and Bun for the signed HTTP tests.
+Use stable Rust, the matching LLVM tools, Bun and SoftHSM 2. On Ubuntu
+install `softhsm2`. Set `ROCI_TEST_SOFTHSM` to the absolute path of the
+SoftHSM shared library for a nonstandard installation. Without SoftHSM
+the token integration test is skipped and the coverage gate fails. The OKE
+test runs an isolated TLS endpoint on loopback port 12250.
 
 ```sh
 rustup component add llvm-tools-preview
@@ -126,8 +137,8 @@ configuration path and fails if any process tried to open it.
 
 Encrypted PKCS#8 and legacy AES-256-CBC PKCS#1 keys use `OCI_CLI_PASSPHRASE`, then the profile's
 `pass_phrase`, then a hidden terminal prompt. The CLI uses RustCrypto for
-decryption and ring for signing. The RSA generator and HTTP server in Cargo's
-development dependencies are used only for local tests.
+decryption and ring for signing. Instance and workload identities use
+temporary RSA keys. The test servers bind only to loopback.
 
 ## Command inventory
 

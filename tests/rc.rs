@@ -205,8 +205,17 @@ fn auth_flag_overrides_environment_and_profile_defaults() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("auth");
     fs::write(&path, "[DEFAULT]\nauth=pkcs11\n").unwrap();
+    let invalid = home.path().join("unknown");
+    fs::write(&invalid, "[DEFAULT]\nauth=unknown\n").unwrap();
+    let result = cli(home.path())
+        .arg("--cli-rc-file")
+        .arg(&invalid)
+        .args(["iam", "region", "list"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(3));
     for (env, flag, code, expected) in [
-        (None, None, 3, "pkcs11"),
+        (None, None, 1, "Could not find config file"),
         (
             Some("instance_obo_user"),
             None,

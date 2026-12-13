@@ -33,6 +33,7 @@ miniz_oxide = "0.8"
 unicode-width = "0.2"
 jmespath = "0.5.0"
 x509-cert = "0.2.5"
+cryptoki = "0.12.1"
 
 [dev-dependencies]
 rcgen = "0.13"

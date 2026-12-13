@@ -13,7 +13,7 @@ status=0
 strace -f -qq -s 4096 -e trace=%file -o "$work/files" \
   env -i PATH="$PATH" HOME="$work/home" USERPROFILE="$work/home" \
   RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-  CARGO_NET_OFFLINE=true "$@" || status=$?
+  ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" CARGO_NET_OFFLINE=true "$@" || status=$?
 if grep -Fq "$HOME/.oci" "$work/files"; then
   echo "Attempted access to the original OCI configuration" >&2
   exit 1

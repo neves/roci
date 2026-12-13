@@ -7,6 +7,7 @@ use crate::{config::expand, Result};
 #[derive(Default)]
 pub struct Options {
     pub auth: Option<String>,
+    pub pkcs11: crate::pkcs11::Settings,
     output: Option<String>,
     query: Option<String>,
     resolved: Option<std::result::Result<String, String>>,
@@ -167,61 +168,71 @@ pub fn execute<'a>(
             crate::instance::acquire(&agent, opts.federation.clone())
         }
     };
-    let (mut url, mut key_id, mut key) = if principal_auth {
-        let principal = acquire()?;
-        let origin = match opts.endpoint {
-            Some(origin) => origin,
-            None => {
-                let region = opts.region.as_deref().unwrap_or(&principal.region);
-                resolved_region = Some(region.to_owned());
-                crate::endpoint::origin(op.domain, region)?
-            }
-        };
-        (
-            crate::endpoint::endpoint(&origin, "/")?,
-            principal.key_id,
-            principal.key,
-        )
-    } else {
-        let values = crate::config::load(opts.config, opts.profile)?;
-        let field = |key: &str| {
-            values
-                .get(key)
-                .map(String::as_str)
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| format!("missing config value {key}"))
-        };
-        let origin = match opts.endpoint {
-            Some(origin) => origin,
-            None => {
-                let region = opts.region;
-                let region = match region.as_deref() {
-                    Some(r) => r,
-                    None => field("region")?,
-                };
-                resolved_region = Some(region.to_owned());
-                crate::endpoint::origin(op.domain, region)?
-            }
-        };
-        let url = crate::endpoint::endpoint(&origin, "/")?;
-        let key_id = if opts.auth.as_deref() == Some("security_token") {
-            crate::auth::session(&values)?
-        } else {
-            format!(
-                "{}/{}/{}",
-                field("tenancy")?,
-                field("user")?,
-                field("fingerprint")?
+    let (mut url, mut key_id, mut key): (_, _, Box<dyn crate::signer::SigningKey>) =
+        if principal_auth {
+            let principal = acquire()?;
+            let origin = match opts.endpoint {
+                Some(origin) => origin,
+                None => {
+                    let region = opts.region.as_deref().unwrap_or(&principal.region);
+                    resolved_region = Some(region.to_owned());
+                    crate::endpoint::origin(op.domain, region)?
+                }
+            };
+            (
+                crate::endpoint::endpoint(&origin, "/")?,
+                principal.key_id,
+                Box::new(principal.key),
             )
+        } else {
+            let values = crate::config::load(opts.config, opts.profile)?;
+            let pkcs11 = if opts.auth.as_deref() == Some("pkcs11") {
+                Some(crate::pkcs11::open(opts.pkcs11, &values)?)
+            } else {
+                None
+            };
+            let field = |key: &str| {
+                values
+                    .get(key)
+                    .map(String::as_str)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| format!("missing config value {key}"))
+            };
+            let origin = match opts.endpoint {
+                Some(origin) => origin,
+                None => {
+                    let region = opts.region;
+                    let region = match region.as_deref() {
+                        Some(r) => r,
+                        None => field("region")?,
+                    };
+                    resolved_region = Some(region.to_owned());
+                    crate::endpoint::origin(op.domain, region)?
+                }
+            };
+            let url = crate::endpoint::endpoint(&origin, "/")?;
+            if let Some((id, token)) = pkcs11 {
+                (url, id, Box::new(token))
+            } else {
+                let key_id = if opts.auth.as_deref() == Some("security_token") {
+                    crate::auth::session(&values)?
+                } else {
+                    format!(
+                        "{}/{}/{}",
+                        field("tenancy")?,
+                        field("user")?,
+                        field("fingerprint")?
+                    )
+                };
+                let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
+                let key = crate::signer::load(
+                    expand(field("key_file")?)?,
+                    pass.as_deref()
+                        .or_else(|| values.get("pass_phrase").map(String::as_str)),
+                )?;
+                (url, key_id, Box::new(key))
+            }
         };
-        let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
-        let key = crate::signer::load(
-            expand(field("key_file")?)?,
-            pass.as_deref()
-                .or_else(|| values.get("pass_phrase").map(String::as_str)),
-        )?;
-        (url, key_id, key)
-    };
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut head = object;
@@ -261,7 +272,7 @@ pub fn execute<'a>(
             attempt += 1;
             let date = httpdate::fmt_http_date(SystemTime::now());
             let (auth, digest) = crate::signer::sign_request(
-                &key,
+                key.as_ref(),
                 &key_id,
                 crate::signer::Request {
                     date: &date,
@@ -310,7 +321,7 @@ pub fn execute<'a>(
                     if principal_auth && !refreshed && matches!(error, ureq::Error::Status(401, _))
                     {
                         let principal = acquire()?;
-                        key = principal.key;
+                        key = Box::new(principal.key);
                         key_id = principal.key_id;
                         refreshed = true;
                         attempt -= 1;

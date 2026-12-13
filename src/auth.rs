@@ -31,16 +31,8 @@ pub fn select(
             .unwrap_or("api_key")
             .to_owned()
     };
-    if !matches!(
-        mode.as_str(),
-        "api_key"
-            | "security_token"
-            | "instance_principal"
-            | "instance_obo_user"
-            | "resource_principal"
-            | "oke_workload_identity"
-    ) {
-        eprintln!("roci: authentication mode {mode} is not implemented yet");
+    if !MODES.contains(&mode.as_str()) {
+        eprintln!("roci: invalid authentication mode {mode}");
         return Err(ExitCode::from(3));
     }
     Ok(mode)

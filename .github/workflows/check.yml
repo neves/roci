@@ -15,7 +15,7 @@ jobs:
       - name: Prepare tools and locked dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y strace
+          sudo apt-get install -y strace softhsm2
           rustup component add llvm-tools-preview rustfmt clippy
           cargo install cargo-llvm-cov --version 0.9.4 --locked
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"

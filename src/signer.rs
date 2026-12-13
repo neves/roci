@@ -89,15 +89,21 @@ pub fn parse(text: &str, pass: Option<&str>) -> Result<RsaKeyPair> {
     Ok(key)
 }
 
-fn sign(key: &RsaKeyPair, message: &str) -> Result<String> {
-    encode_signature(key.public().modulus_len(), &|signature| {
-        key.sign(
-            &RSA_PKCS1_SHA256,
-            &SystemRandom::new(),
-            message.as_bytes(),
-            signature,
-        )
-    })
+pub trait SigningKey {
+    fn signature(&self, message: &str) -> Result<String>;
+}
+impl SigningKey for RsaKeyPair {
+    fn signature(&self, message: &str) -> Result<String> {
+        let key = self;
+        encode_signature(key.public().modulus_len(), &|signature| {
+            key.sign(
+                &RSA_PKCS1_SHA256,
+                &SystemRandom::new(),
+                message.as_bytes(),
+                signature,
+            )
+        })
+    }
 }
 
 fn encode_signature(
@@ -120,7 +126,7 @@ pub struct Request<'a> {
 }
 
 pub fn sign_request(
-    key: &RsaKeyPair,
+    key: &dyn SigningKey,
     key_id: &str,
     request: Request<'_>,
 ) -> Result<(String, Option<String>)> {
@@ -156,7 +162,7 @@ pub fn sign_request(
         ));
         hash
     });
-    sign(key,&message).map(|signature|(
+    key.signature(&message).map(|signature|(
         format!(
             r#"Signature version="1",keyId="{key_id}",algorithm="rsa-sha256",headers="{headers}",signature="{signature}""#
         ),

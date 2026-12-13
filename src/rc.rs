@@ -93,6 +93,17 @@ impl RcFile {
             parts.pop()?;
         }
     }
+    pub fn setting(&self, name: &str) -> Option<&str> {
+        self.defaults
+            .get(name)
+            .or_else(|| {
+                self.sections
+                    .get("OCI_CLI_SETTINGS")
+                    .and_then(|s| s.get(name))
+            })
+            .map(String::as_str)
+    }
+
     pub fn aliases(&self, flags: &mut Vec<String>) {
         if let Some(map) = self.sections.get("OCI_CLI_PARAM_ALIASES") {
             for (alias, canonical) in map {
