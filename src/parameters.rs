@@ -157,7 +157,7 @@ pub fn parse(
             if param.name == "namespace_name"
                 && !matches!(
                     path,
-                    "os object list-object-versions" | "os object reencrypt"
+                    "os object list-object-versions" | "os object reencrypt" | "os object copy"
                 )
                 && value
                     .bytes()

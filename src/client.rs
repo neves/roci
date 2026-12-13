@@ -189,6 +189,14 @@ pub fn execute<'a>(
     let object_listing = object_versions || object_names;
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
+    let object_copy = op.service == "object_storage" && op.name == "copy_object";
+    if object_copy
+        && !args.contains_key("destination_region")
+        && args.contains_key("namespace_name")
+        && args.contains_key("destination_namespace")
+    {
+        return Err(crate::output::StdoutError("KeyError: 'config'".into()).into());
+    }
     let object_metadata = matches!(
         op.response,
         crate::operation::Response::ObjectHead | crate::operation::Response::ObjectRestoreStatus
@@ -215,12 +223,13 @@ pub fn execute<'a>(
         .filter(|n| *n != 0)
         .or(object_listing.then_some(100));
     let object_request_id =
-        (object_listing || object_metadata || object_restore || object_reencrypt).then(|| {
-            opts.request_id
-                .clone()
-                .filter(|id| !id.is_empty())
-                .unwrap_or_else(crate::request_id::fresh)
-        });
+        (object_listing || object_metadata || object_restore || object_reencrypt || object_copy)
+            .then(|| {
+                opts.request_id
+                    .clone()
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or_else(crate::request_id::fresh)
+            });
     let customer_key = if matches!(
         op.response,
         crate::operation::Response::Stream | crate::operation::Response::ObjectHead
@@ -231,8 +240,29 @@ pub fn execute<'a>(
     } else {
         None
     };
+    let mut params = args.clone();
+    let mut copy_encryption = crate::object_storage::CopyEncryption::default();
+    if object_copy {
+        params
+            .entry("destination_object_name".into())
+            .or_insert_with(|| args["source_object_name"].clone());
+    }
     // Retain the exact bytes for signing and retries, including non-UTF-8 input.
-    let mut body = if op.name == "write_sandbox_file" && args.contains_key("file") {
+    let mut body = if object_copy {
+        if [
+            "namespace_name",
+            "destination_namespace",
+            "destination_region",
+        ]
+        .iter()
+        .all(|name| params.contains_key(*name))
+        {
+            copy_encryption = crate::object_storage::CopyEncryption::load(&params)?;
+            crate::body::serialize(op, &params)?.map(String::into_bytes)
+        } else {
+            None
+        }
+    } else if op.name == "write_sandbox_file" && args.contains_key("file") {
         Some(args["file"][0].as_bytes().to_vec())
     } else if let Some(source) = op.upload {
         let path = &args[source][0];
@@ -270,6 +300,7 @@ pub fn execute<'a>(
     let poll_error = op.work_error.or(op.resource_error);
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
+    let mut original_copy_metadata = None;
     let timeouts = durations(opts.connect, opts.read)?;
     // Metadata and credential exchange requests never go through a service proxy.
     let agent = crate::transport::builder(timeouts, opts.cert_bundle.clone())?.build();
@@ -412,6 +443,9 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
+    let default_copy_region = object_copy
+        .then(|| opts.region.clone().or_else(|| cache_defaults.0.clone()))
+        .flatten();
     if let Some(cache) = &mut invoke_cache {
         cache.apply_defaults(cache_defaults.0, cache_defaults.1);
     }
@@ -423,7 +457,6 @@ pub fn execute<'a>(
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut object_probe = object;
-    let mut params = args.clone();
     if object_listing {
         params.entry("fields".into()).or_insert_with(|| {
             vec!["name,size,etag,md5,timeCreated,timeModified,storageTier,archivalState".into()]
@@ -433,14 +466,21 @@ pub fn execute<'a>(
         params.remove("start");
     }
     let operation = op;
-    let mut namespace_parameter = if op.service == "object_storage" && namespace.is_none() {
+    let source_namespace = if op.service == "object_storage" && namespace.is_none() {
         op.path_params
             .iter()
             .find_map(|(wire, parameter)| (*wire == "namespaceName").then_some(*parameter))
     } else {
         None
     };
-    if namespace_parameter.is_some() {
+    let destination_namespace = (object_copy && !params.contains_key("destination_namespace"))
+        .then_some("destination_namespace");
+    let mut namespace_parameters: std::collections::VecDeque<_> =
+        [source_namespace, destination_namespace]
+            .into_iter()
+            .flatten()
+            .collect();
+    if !namespace_parameters.is_empty() {
         op = &reads["os ns get"];
     }
     // The request target uses the remote name, while the upload reads the original path.
@@ -453,7 +493,19 @@ pub fn execute<'a>(
     let mut streamed_items = false;
     let mut seen = std::collections::HashSet::new();
     loop {
+        let namespace_parameter = namespace_parameters.front().copied();
         let lookup_namespace = namespace_parameter.is_some();
+        let copying = object_copy && op.name == "copy_object";
+        if copying && body.is_none() {
+            if !params.contains_key("destination_region") {
+                let region = default_copy_region
+                    .as_ref()
+                    .ok_or_else(|| crate::output::StdoutError("KeyError: 'region'".into()))?;
+                params.insert("destination_region".into(), vec![region.clone()]);
+            }
+            copy_encryption = crate::object_storage::CopyEncryption::load(&params)?;
+            body = crate::body::serialize(op, &params)?.map(String::into_bytes);
+        }
         let head = object_probe && !lookup_namespace;
         if let Some(limit) = total
             .map(|n| n - rows.len() as i64)
@@ -526,7 +578,10 @@ pub fn execute<'a>(
                 .set("authorization", &auth)
                 .set("accept", "application/json")
                 .set("content-type", content_type);
-            if let Some(id) = object_request_id.as_ref().filter(|_| !lookup_namespace) {
+            if let Some(id) = object_request_id
+                .as_ref()
+                .filter(|_| !lookup_namespace && (!object_copy || copying))
+            {
                 request = request.set("opc-client-request-id", id);
             }
             if let Some(token) = delegated {
@@ -534,6 +589,9 @@ pub fn execute<'a>(
             }
             if let Some(key) = customer_key.as_ref().filter(|_| !lookup_namespace) {
                 request = key.apply(request);
+            }
+            if copying {
+                request = copy_encryption.apply(request);
             }
             for &(header, source) in &op.headers {
                 if head && header == "range" {
@@ -590,22 +648,31 @@ pub fn execute<'a>(
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
-                        if let Some(parameter) = namespace_parameter {
+                        if let Some(parameter) = namespace_parameter
+                            .filter(|parameter| *parameter != "destination_namespace")
+                        {
                             return Err(crate::namespace::lookup_error(command, parameter).into());
                         }
-                        if object_metadata || object_restore || object_reencrypt {
-                            return Err(crate::output::StdoutError(err.to_string()).into());
-                        }
+                        let err =
+                            if object_metadata || object_restore || object_reencrypt || object_copy
+                            {
+                                crate::output::StdoutError(err.to_string()).into()
+                            } else {
+                                err
+                            };
                         if deleting {
                             return Err(err);
                         }
                         if let Some(wait) = &mut waiter {
                             let subject = if work { "work request" } else { "resource" };
                             eprintln!("Encountered error while waiting for {subject} to enter the specified state. Outputting last known resource state");
-                            return crate::output::write(
+                            return crate::output::write_with_metadata(
                                 &mut std::io::stdout().lock(),
                                 wait.original.take(),
                                 None,
+                                original_copy_metadata
+                                    .take()
+                                    .unwrap_or_else(|| serde_json::json!({})),
                                 &format,
                             )
                             .and(Err(err));
@@ -619,7 +686,8 @@ pub fn execute<'a>(
             }
         };
         if !(response.status() == 200
-            || ((object_restore || object_reencrypt) && (200..300).contains(&response.status()))
+            || ((object_restore || object_reencrypt || object_copy)
+                && (200..300).contains(&response.status()))
             || (response.status() == 204
                 && (method == "DELETE"
                     || matches!(op.response, crate::operation::Response::Empty)))
@@ -692,25 +760,34 @@ pub fn execute<'a>(
                 .map(|_| ())
                 .map_err(Into::into);
         }
+        let mut copy_metadata =
+            object_copy.then(|| crate::object_storage::mutation_metadata(&response));
         let work_id = response.header("opc-work-request-id").map(str::to_owned);
         let next = response
             .header("opc-next-page")
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
-        if let Some(parameter) = namespace_parameter.take() {
+        if let Some(parameter) = namespace_parameters.pop_front() {
             let Some(namespace) = data.as_str().filter(|namespace| !namespace.is_empty()) else {
                 return Err(crate::namespace::missing_namespace(command, parameter).into());
             };
-            op = operation;
-            url = crate::endpoint::for_namespace(
-                url,
-                op.domain,
-                resolved_region.as_deref(),
-                opts.routing,
-                namespace,
-            );
             params.insert(parameter.into(), vec![namespace.to_owned()]);
+            if namespace_parameters.is_empty() {
+                op = operation;
+                let source = if parameter == "destination_namespace" {
+                    &params["namespace_name"][0]
+                } else {
+                    namespace
+                };
+                url = crate::endpoint::for_namespace(
+                    url,
+                    op.domain,
+                    resolved_region.as_deref(),
+                    opts.routing,
+                    source,
+                );
+            }
             continue;
         }
         let next = if object_names {
@@ -749,10 +826,13 @@ pub fn execute<'a>(
                     if deleting {
                         return Err(crate::waiter::Timeout::Deletion.into());
                     }
-                    return crate::output::write(
+                    return crate::output::write_with_metadata(
                         &mut std::io::stdout().lock(),
                         wait.original.take(),
                         None,
+                        original_copy_metadata
+                            .take()
+                            .unwrap_or_else(|| serde_json::json!({})),
                         &format,
                     )
                     .and(Err(if work {
@@ -769,10 +849,13 @@ pub fn execute<'a>(
                 if let Some(poll) = op.work_poll.as_deref() {
                     let Some(id) = work_id else {
                         println!("Encountered error while waiting for work request to enter the specified state. Outputting last known resource state");
-                        return crate::output::write(
+                        return crate::output::write_with_metadata(
                             &mut std::io::stdout().lock(),
                             data,
                             None,
+                            copy_metadata
+                                .take()
+                                .unwrap_or_else(|| serde_json::json!({})),
                             &format,
                         );
                     };
@@ -836,12 +919,19 @@ pub fn execute<'a>(
                     .and(Err(error.into()));
                 }
                 waiter = Some(pending);
+                original_copy_metadata = copy_metadata.take();
                 body = None;
                 continue;
             }
         }
         if !op.paginate && !matches!(op.response, crate::operation::Response::Buckets) {
-            let result = crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
+            let result = crate::output::write_with_metadata(
+                &mut std::io::stdout().lock(),
+                data,
+                None,
+                copy_metadata.unwrap_or_else(|| serde_json::json!({})),
+                &format,
+            );
             if let Some(cache) = invoke_cache.filter(|_| result.is_ok()) {
                 cache.invalidate();
             }

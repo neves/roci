@@ -378,6 +378,7 @@ def generate(row):
     object_list = path == "os object list"
     object_head = path in {"os object head", "os object restore-status"}
     object_restore = path == "os object restore"
+    object_copy = path == "os object copy"
     object_reencrypt = path == "os object reencrypt"
     words = path.split()
     command = cli
@@ -472,9 +473,9 @@ def generate(row):
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["namespace_name"] = "namespace"
-    if object_reencrypt:
+    if object_reencrypt or object_copy:
         module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
-        command = module.reencrypt_object
+        command = module.copy_object if object_copy else module.reencrypt_object
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
     if object_head or object_restore:
@@ -484,7 +485,7 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename.update(namespace_name="namespace", object_name="name")
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -572,8 +573,8 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
-    if object_list or object_head or object_restore or object_reencrypt:
-        namespace = "namespace_name" if object_reencrypt else "namespace"
+    if object_list or object_head or object_restore or object_reencrypt or object_copy:
+        namespace = "namespace_name" if object_reencrypt or object_copy else "namespace"
         if not any(p["name"] == namespace for p in required):
             required.insert(0, next(p for p in options if p["name"] == namespace))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
@@ -610,7 +611,11 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if object_reencrypt:
+        if object_copy:
+            nonblank.extend(["namespace_name", "bucket_name"])
+            op["headers"].append(("opc-sse-kms-key-id", "opc_sse_kms_key_id"))
+            op["body"] = write_fields(command, inner)
+        elif object_reencrypt:
             nonblank.extend(["namespace_name", "bucket_name", "object_name"])
             op["body"] = [("kmsKeyId", "kms_key_id", "str"),
                           ("sseCustomerKey", "encryption_key_file", "customer_key"),
@@ -943,6 +948,8 @@ def generate(row):
         argv.append("--force")
     if path == "os object head":
         argv.extend(["--query", "{etag:etag}"])
+    if object_copy:
+        argv.extend(["--destination-namespace", "target", "--destination-region", "us-phoenix-1"])
     if certificate:
         with tempfile.TemporaryDirectory() as folder:
             index = argv.index("--output-file-path") + 1

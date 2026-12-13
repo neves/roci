@@ -291,6 +291,7 @@ fn main() -> ExitCode {
                     | "model-deployment inference-result predict-with-response-stream"
                     | "os object list-object-versions"
                     | "os object reencrypt"
+                    | "os object copy"
             ) {
                 println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
                 return ExitCode::FAILURE;

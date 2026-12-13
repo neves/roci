@@ -25,7 +25,10 @@ pub struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
-    pub namespace: Option<String>,
+    #[serde(default)]
+    pub namespaces: Vec<String>,
+    #[serde(default, rename = "omitRegion")]
+    omit_region: bool,
     pub request_id: Option<String>,
     token: Option<String>,
     pub etag: Option<String>,
@@ -179,7 +182,14 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         key().to_pkcs1_pem(LineEnding::LF).unwrap()
     };
     fs::write(dir.join("key.pem"), pem.as_bytes()).unwrap();
-    fs::write(dir.join("config"),"[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\n").unwrap();
+    let region = if exchange.omit_region {
+        ""
+    } else {
+        "region=us-ashburn-1\n"
+    };
+    fs::write(dir.join("config"), format!(
+        "[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\n{region}key_file=~/.oci/key.pem\n"
+    )).unwrap();
     if let Some(token) = &exchange.token {
         fs::write(dir.join("token"), token).unwrap();
         fs::write(dir.join("config"),"[DEFAULT]\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\nsecurity_token_file=~/.oci/token\n").unwrap();
@@ -206,15 +216,14 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut observed = vec![];
             let mut request_ids = std::collections::BTreeSet::new();
             while let Ok(mut req) = server.recv() {
-                if let Some(namespace) = exchange.namespace.as_ref().filter(|_| observed.is_empty())
-                {
+                if let Some(namespace) = exchange.namespaces.get(observed.len()) {
                     observed.push(verify(&req, "/n", &host, no_retry, exchange, false, true));
                     let _ = req.respond(Response::from_string(
                         serde_json::to_string(namespace).unwrap(),
                     ));
                     continue;
                 }
-                let index = observed.len() - usize::from(exchange.namespace.is_some());
+                let index = observed.len() - exchange.namespaces.len();
                 let id = req
                     .headers()
                     .iter()
@@ -245,6 +254,10 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     "opc-sse-customer-key",
                     "opc-sse-customer-key-sha256",
                     "opc-sse-customer-algorithm",
+                    "opc-source-sse-customer-key",
+                    "opc-source-sse-customer-key-sha256",
+                    "opc-source-sse-customer-algorithm",
+                    "opc-sse-kms-key-id",
                 ] {
                     if head && name == "range" {
                         continue;
@@ -325,7 +338,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         .unwrap(),
                 );
                 let mut response = response;
-                if let Some(work) = &exchange.work {
+                if let Some(work) = exchange.work.as_ref().filter(|_| page.is_none()) {
                     response.add_header(
                         tiny_http::Header::from_bytes("opc-work-request-id", work.as_bytes())
                             .unwrap(),
@@ -354,7 +367,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         server.unblock();
         let observed = handler.join().unwrap();
         let expected = 1
-            + usize::from(exchange.namespace.is_some())
+            + exchange.namespaces.len()
             + usize::from(exchange.preflight.unwrap_or(exchange.binary.is_some()))
             + exchange.prior.len()
             + exchange.pages.len();

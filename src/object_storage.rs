@@ -2,6 +2,36 @@ use crate::{output::StdoutError, parameters::Values};
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::{Map, Value};
 
+#[derive(Default)]
+pub struct CopyEncryption {
+    destination: Option<crate::download::CustomerKey>,
+    source: Option<crate::download::CustomerKey>,
+}
+
+impl CopyEncryption {
+    pub fn load(args: &Values) -> crate::Result<Self> {
+        let key = |name| {
+            args.get(name)
+                .map(|values| crate::download::CustomerKey::load_compatible(&values[0]))
+                .transpose()
+        };
+        Ok(Self {
+            destination: key("encryption_key_file")?,
+            source: key("source_encryption_key_file")?,
+        })
+    }
+
+    pub fn apply(&self, mut request: ureq::Request) -> ureq::Request {
+        if let Some(key) = &self.destination {
+            request = key.apply(request);
+        }
+        if let Some(key) = &self.source {
+            request = key.apply_source(request);
+        }
+        request
+    }
+}
+
 pub fn head_metadata(response: &ureq::Response) -> Value {
     let mut headers = Map::new();
     for name in response.headers_names() {

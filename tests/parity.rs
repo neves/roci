@@ -3038,7 +3038,7 @@ fn object_storage_resolves_namespaces_before_reads_writes_and_transfers() {
             .remove(0);
         let namespace = case.argv.iter().position(|arg| arg == "-ns").unwrap();
         case.argv.drain(namespace..namespace + 2);
-        case.request.as_mut().unwrap().namespace = Some("store".into());
+        case.request.as_mut().unwrap().namespaces = vec!["store".into()];
         check(&case).unwrap();
     }
 }
@@ -3160,7 +3160,7 @@ fn object_restore_sends_version_and_hours_and_reports_availability() {
                 "restore-case".into(),
             ]);
             let request = case.request.as_mut().unwrap();
-            request.namespace = Some("store".into());
+            request.namespaces = vec!["store".into()];
             request.body = r#"{"objectName": "obj", "hours": 24, "versionId": "version"}"#.into();
             request
                 .headers
@@ -3261,4 +3261,198 @@ fn object_reencrypt_rejects_invalid_key_data_before_transport() {
         })).unwrap();
         check(&case).unwrap();
     }
+}
+
+#[test]
+fn object_copy_resolves_each_namespace_and_defaults_destination_fields() {
+    for (source_args, namespaces, region) in [
+        (vec![], vec!["source", "destination"], "us-ashburn-1"),
+        (
+            vec!["--namespace-name", "source", "--region", "IAD"],
+            vec!["destination"],
+            "IAD",
+        ),
+        (
+            vec![
+                "--namespace-name",
+                "source",
+                "--destination-region",
+                "us-phoenix-1",
+            ],
+            vec!["destination"],
+            "us-phoenix-1",
+        ),
+    ] {
+        let mut case: Case = serde_json::from_value(serde_json::json!({
+            "id":"object-copy-defaults",
+            "argv":["os","object","copy","--bucket-name","bucket","--source-object-name","obj","--destination-bucket","other"],
+            "request":{"method":"POST","status":202,"path":"/n/source/b/bucket/actions/copyObject",
+                       "reply":null,"etag":"copy-etag","namespaces":namespaces,
+                       "body":format!(r#"{{"sourceObjectName": "obj", "destinationRegion": "{region}", "destinationNamespace": "destination", "destinationBucket": "other", "destinationObjectName": "obj"}}"#)},
+            "stdout":"{\n  \"etag\": \"copy-etag\"\n}\n",
+            "stderr":"",
+            "exitCode":0,
+        })).unwrap();
+        case.argv.extend(source_args.into_iter().map(str::to_owned));
+        check(&case).unwrap();
+    }
+
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"object-copy-default-without-config-context",
+        "argv":["os","object","copy","--namespace-name","store","--bucket-name","bucket","--source-object-name","obj",
+                "--destination-bucket","other","--destination-namespace","target"],
+        "stdout":"KeyError: 'config'\n",
+        "stderr":"",
+        "exitCode":1,
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_copy_signs_explicit_destination_and_both_encryption_headers() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"object-copy-encryption",
+        "argv":["os","object","copy","--namespace-name","store","--bucket-name","bucket","--source-object-name","obj",
+                "--destination-bucket","other","--destination-namespace","target","--destination-region","us-phoenix-1",
+                "--destination-object-name","result","--source-version-id","v1","--source-object-if-match-e-tag","source-etag",
+                "--destination-object-if-none-match-e-tag","*","--destination-object-metadata",r#"{"team":"support"}"#,
+                "--destination-object-storage-tier","Standard","--encryption-key-file","destination.key",
+                "--source-encryption-key-file","source.key","--opc-sse-kms-key-id","kms-example","--opc-request-id","copy-case"],
+        "files":{"destination.key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n",
+                 "source.key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\n"},
+        "request":{"method":"POST","status":202,"path":"/n/store/b/bucket/actions/copyObject","reply":null,
+                   "headers":{"opc-client-request-id":"copy-case","opc-sse-kms-key-id":"kms-example",
+                    "opc-sse-customer-algorithm":"AES256","opc-sse-customer-key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                    "opc-sse-customer-key-sha256":"Zmh6rfhivXdsj8GLjp+OIAiXFIVu4jOzkCpZHQ1fKSU=",
+                    "opc-source-sse-customer-algorithm":"AES256","opc-source-sse-customer-key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+                    "opc-source-sse-customer-key-sha256":"cs1uhCLEB/ttCYaQ8RMLfe1+wvf14dML2dUh8BU2N5M="},
+                   "body":r#"{"sourceObjectName": "obj", "destinationRegion": "us-phoenix-1", "destinationNamespace": "target", "destinationBucket": "other", "destinationObjectName": "result", "sourceObjectIfMatchETag": "source-etag", "sourceVersionId": "v1", "destinationObjectIfNoneMatchETag": "*", "destinationObjectMetadata": {"team": "support"}, "destinationObjectStorageTier": "Standard"}"#},
+        "stdout":"",
+        "stderr":"",
+        "exitCode":0,
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_copy_polls_the_work_request_when_requested() {
+    let mut case: Case = serde_json::from_value(serde_json::json!({
+        "id":"object-copy-wait",
+        "argv":["os","object","copy","--namespace-name","store","--bucket-name","bucket","--source-object-name","obj",
+                "--destination-bucket","other","--destination-namespace","target","--destination-region","us-phoenix-1",
+                "--wait-for-state","COMPLETED"],
+        "request":{"method":"POST","status":202,"path":"/n/store/b/bucket/actions/copyObject","reply":null,"work":"work-id",
+                   "body":r#"{"sourceObjectName": "obj", "destinationRegion": "us-phoenix-1", "destinationNamespace": "target", "destinationBucket": "other", "destinationObjectName": "obj"}"#,
+                   "pages":[{"path":"/workRequests/work-id","status":200,"reply":{"id":"work-id","status":"COMPLETED"}}]},
+        "stdout":"{\n  \"data\": {\n    \"compartment-id\": null,\n    \"id\": \"work-id\",\n    \"operation-type\": null,\n    \"percent-complete\": null,\n    \"resources\": null,\n    \"status\": \"COMPLETED\",\n    \"time-accepted\": null,\n    \"time-finished\": null,\n    \"time-started\": null\n  }\n}\n",
+        "stderr":"Action completed. Waiting until the work request has entered state: ('COMPLETED',)\n",
+        "exitCode":0,
+    })).unwrap();
+    check(&case).unwrap();
+
+    case.argv.extend([
+        "--max-wait-seconds".into(),
+        "0".into(),
+        "--wait-interval-seconds".into(),
+        "0".into(),
+    ]);
+    let request = case.request.as_mut().unwrap();
+    request.etag = Some("copy-etag".into());
+    request.pages[0].reply["status"] = "IN_PROGRESS".into();
+    case.stdout =
+        "{\n  \"etag\": \"copy-etag\",\n  \"opc-work-request-id\": \"work-id\"\n}\n".into();
+    case.stderr.push_str("Failed to wait until the work request entered the specified state. Outputting last known resource state\n");
+    case.exit_code = 2;
+    check(&case).unwrap();
+
+    let request = case.request.as_mut().unwrap();
+    request.work = None;
+    case.exit_code = 0;
+    request.pages.clear();
+    case.stdout = "Encountered error while waiting for work request to enter the specified state. Outputting last known resource state\n{\n  \"etag\": \"copy-etag\"\n}\n".into();
+    case.stderr.clear();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_copy_rejects_invalid_metadata_or_encryption_before_copying() {
+    for (args, key, stdout) in [
+        (
+            vec!["--destination-object-metadata", "bad"],
+            None,
+            "Parameter 'destination_object_metadata' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+        ),
+        (vec!["--encryption-key-file", "bad.key"], Some("ab"), "Error: Incorrect padding\n"),
+        (vec!["--source-encryption-key-file", "bad.key"], Some("ab"), "Error: Incorrect padding\n"),
+    ] {
+        for destination in [Some("target"), None] {
+            let mut argv = vec![
+                "os", "object", "copy", "--namespace-name", "store", "--bucket-name", "bucket",
+                "--source-object-name", "obj", "--destination-bucket", "other",
+                "--destination-region", "us-phoenix-1",
+            ];
+            if let Some(namespace) = destination {
+                argv.extend(["--destination-namespace", namespace]);
+            }
+            argv.extend(args.iter().copied());
+            let mut case: Case = serde_json::from_value(serde_json::json!({
+                "id": "object-copy-invalid-input",
+                "argv": argv,
+                "request": destination.is_none().then(|| serde_json::json!({"path": "/n", "reply": "destination"})),
+                "stdout": stdout,
+                "stderr": "",
+                "exitCode": 1,
+            }))
+            .unwrap();
+            if let Some(key) = key {
+                case.files.insert("bad.key".into(), key.into());
+            }
+            check(&case).unwrap();
+        }
+    }
+
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"object-copy-region-missing-in-config",
+        "argv":["os","object","copy","--namespace-name","store","--bucket-name","bucket","--source-object-name","obj",
+                "--destination-bucket","other"],
+        "request":{"path":"/n","reply":"destination","omitRegion":true},
+        "stdout":"KeyError: 'region'\n",
+        "stderr":"",
+        "exitCode":1,
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_copy_reports_destination_namespace_denial_as_a_service_error() {
+    let exchange: support::Exchange = serde_json::from_value(serde_json::json!({
+        "path":"/n","status":403,"reply":{"code":"Forbidden","message":"denied"},
+    }))
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .args([
+            "os",
+            "object",
+            "copy",
+            "--namespace-name",
+            "store",
+            "--bucket-name",
+            "bucket",
+            "--source-object-name",
+            "obj",
+            "--destination-bucket",
+            "other",
+            "--no-retry",
+        ]);
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(stdout.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+    assert_eq!(json["operation_name"], "get_namespace");
+    assert_eq!(json["code"], "Forbidden");
 }

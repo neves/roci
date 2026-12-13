@@ -51,7 +51,7 @@ impl CustomerKey {
         Ok(Self::from_decoded(encoded, &bytes))
     }
 
-    pub fn load_reencrypt(path: &str) -> crate::Result<Self> {
+    pub fn load_compatible(path: &str) -> crate::Result<Self> {
         Self::read(path).and_then(Self::decode_reencrypt)
     }
 
@@ -111,6 +111,13 @@ impl CustomerKey {
             "key": self.encoded.trim(),
             "keySha256": self.checksum,
         })
+    }
+
+    pub fn apply_source(&self, request: ureq::Request) -> ureq::Request {
+        request
+            .set("opc-source-sse-customer-algorithm", "AES256")
+            .set("opc-source-sse-customer-key", self.encoded.trim())
+            .set("opc-source-sse-customer-key-sha256", &self.checksum)
     }
 
     pub fn apply(&self, request: ureq::Request) -> ureq::Request {
