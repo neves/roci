@@ -177,26 +177,6 @@ fn login(settings: &Settings, pin: AuthPin) -> Result<Session> {
     })
 }
 
-fn prompt_pin(
-    terminal: bool,
-    input: &mut dyn std::io::BufRead,
-    prompt: fn(&'static str) -> std::io::Result<String>,
-    message: &'static str,
-) -> std::io::Result<String> {
-    if terminal {
-        return prompt(message);
-    }
-    eprint!("{message}");
-    let mut pin = String::new();
-    input.read_line(&mut pin).and_then(|n| {
-        if n == 0 {
-            return Err(std::io::ErrorKind::UnexpectedEof.into());
-        }
-        pin.truncate(pin.trim_end_matches(['\n', '\r']).len());
-        Ok(pin)
-    })
-}
-
 fn read_pin(
     card: bool,
     configured: Option<String>,
@@ -240,14 +220,7 @@ pub fn open(settings: Settings, values: &HashMap<String, String>) -> Result<(Str
     let pin = read_pin(
         selector == Selector::Id(4),
         env::var("OCI_CLI_PKCS11_PIN").ok(),
-        |message| {
-            prompt_pin(
-                std::io::IsTerminal::is_terminal(&std::io::stdin()),
-                &mut std::io::stdin().lock(),
-                rpassword::prompt_password,
-                message,
-            )
-        },
+        crate::input::secret,
     )?;
     let session = login(&settings, pin)?;
     let key = locate(&session, ObjectClass::PRIVATE_KEY, selector.attr(true))?;
@@ -315,11 +288,11 @@ fn prompts_for_non_card_keys_and_missing_or_empty_pins() {
     let typed = |_: &'static str| Ok("typed".to_owned());
     for (terminal, expected) in [(true, "typed"), (false, "pipe")] {
         assert_eq!(
-            prompt_pin(terminal, &mut &b"pipe\r\n"[..], typed, "prompt").unwrap(),
+            crate::input::prompt_secret(terminal, &mut &b"pipe\r\n"[..], typed, "prompt").unwrap(),
             expected
         );
     }
-    assert!(prompt_pin(false, &mut std::io::empty(), typed, "prompt").is_err());
+    assert!(crate::input::prompt_secret(false, &mut std::io::empty(), typed, "prompt").is_err());
     assert!(read_pin(false, Some("ignored".into()), |_| Ok("typed".into())).is_ok());
     assert!(read_pin(true, None, |_| Ok(String::new())).is_err());
     let cancelled = |_: &'static str| Err(std::io::ErrorKind::UnexpectedEof.into());

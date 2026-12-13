@@ -39,7 +39,7 @@ fn profile(text: &str, name: &str, path: &std::path::Path) -> Result<HashMap<Str
 pub fn load(
     config: Option<String>,
     profile_name: Option<String>,
-) -> Result<HashMap<String, String>> {
+) -> Result<(PathBuf, HashMap<String, String>)> {
     const DEFAULT_PATH: &str = "~/.oci/config";
     let config = config
         .filter(|p| p != DEFAULT_PATH)
@@ -62,7 +62,7 @@ pub fn load(
         }
     }
     warn_permissions(&selected);
-    let text = match fs::read_to_string(selected) {
+    let text = match fs::read_to_string(&selected) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             print!("ERROR: Could not find config file at {}\nDo you want to create a new config file? [Y/n]: ",path.display());
@@ -70,7 +70,7 @@ pub fn load(
         }
         Err(error) => return Err(error.into()),
     };
-    profile(&text, name.as_deref().unwrap_or("DEFAULT"), &path)
+    profile(&text, name.as_deref().unwrap_or("DEFAULT"), &path).map(|values| (selected, values))
 }
 
 pub fn warn_permissions(path: &std::path::Path) {

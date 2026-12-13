@@ -185,7 +185,7 @@ pub fn execute<'a>(
                 Box::new(principal.key),
             )
         } else {
-            let values = crate::config::load(opts.config, opts.profile)?;
+            let (config_path, values) = crate::config::load(opts.config, opts.profile.clone())?;
             let pkcs11 = if opts.auth.as_deref() == Some("pkcs11") {
                 Some(crate::pkcs11::open(opts.pkcs11, &values)?)
             } else {
@@ -201,7 +201,7 @@ pub fn execute<'a>(
             let origin = match opts.endpoint {
                 Some(origin) => origin,
                 None => {
-                    let region = opts.region;
+                    let region = opts.region.clone();
                     let region = match region.as_deref() {
                         Some(r) => r,
                         None => field("region")?,
@@ -215,7 +215,15 @@ pub fn execute<'a>(
                 (url, id, Box::new(token))
             } else {
                 let key_id = if opts.auth.as_deref() == Some("security_token") {
-                    crate::auth::session(&values)?
+                    let Some(id) = crate::auth::session(&values)? else {
+                        return crate::renew::run(
+                            &config_path,
+                            opts.profile.as_deref().unwrap_or("DEFAULT"),
+                            opts.region.as_deref(),
+                            values.contains_key("pass_phrase"),
+                        );
+                    };
+                    id
                 } else {
                     format!(
                         "{}/{}/{}",

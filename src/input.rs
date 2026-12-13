@@ -52,3 +52,32 @@ pub fn merge(
         values.entry(param.name.clone()).or_insert(items);
     }
 }
+
+pub fn prompt_secret(
+    terminal: bool,
+    input: &mut dyn std::io::BufRead,
+    prompt: fn(&'static str) -> std::io::Result<String>,
+    message: &'static str,
+) -> std::io::Result<String> {
+    if terminal {
+        return prompt(message);
+    }
+    eprint!("{message}");
+    let mut pin = String::new();
+    input.read_line(&mut pin).and_then(|n| {
+        if n == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        pin.truncate(pin.trim_end_matches(['\n', '\r']).len());
+        Ok(pin)
+    })
+}
+
+pub fn secret(message: &'static str) -> std::io::Result<String> {
+    prompt_secret(
+        std::io::IsTerminal::is_terminal(&std::io::stdin()),
+        &mut std::io::stdin().lock(),
+        rpassword::prompt_password,
+        message,
+    )
+}

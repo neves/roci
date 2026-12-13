@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35f6d.** Take the first open item, split broad items into smaller
+**Start with R35f.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -177,7 +177,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35f6a** Match expired-session confirmation and region selection.
 - [x] **R35f6b** Create an ephemeral session key, login URL and loopback callback.
 - [x] **R35f6c** Persist renewed credentials in a selected profile and protect existing files.
-- [ ] **R35f6d** Connect expired-token handling to login and stop before replaying the original request.
+- [x] **R35f6d** Connect expired-token handling to login and stop before replaying the original request.
 - [ ] **R35f** Audit transport flags, authentication, output options and validation.
 - [ ] **R35** Audit all remaining Engine keys, transport options and generated
   failures. Append one step per gap until every Generated leaf passes its

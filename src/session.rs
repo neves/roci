@@ -11,7 +11,7 @@ pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey, String> {
 const REGIONS: &str = include_str!("../data/regions.txt");
 type Prompt<'a> = dyn FnMut(&str) -> Option<String> + 'a;
 
-fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result<bool, String> {
+pub fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result<bool, String> {
     let mut prefix = "";
     let choices = if default { "Y/n" } else { "y/N" };
     loop {

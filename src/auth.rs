@@ -38,7 +38,9 @@ pub fn select(
     Ok(mode)
 }
 
-pub fn session(config: &std::collections::HashMap<String, String>) -> crate::Result<String> {
+pub fn session(
+    config: &std::collections::HashMap<String, String>,
+) -> crate::Result<Option<String>> {
     let Some(file) = config.get("security_token_file").filter(|s| !s.is_empty()) else {
         return Err("ERROR: Config value for 'security_token_file' must be specified when using --auth security_token".into());
     };
@@ -53,26 +55,29 @@ pub fn session(config: &std::collections::HashMap<String, String>) -> crate::Res
         crate::config::warn_permissions(&path);
         std::fs::read_to_string(path)
             .map_err(Into::into)
-            .and_then(|token| token_id(token.trim()))
+            .and_then(|token| valid_id(token.trim()))
     })
 }
 
 pub fn token_id(token: &str) -> crate::Result<String> {
+    valid_id(token).and_then(|id| id.ok_or_else(|| "Expired security token".into()))
+}
+
+fn valid_id(token: &str) -> crate::Result<Option<String>> {
     let claims = claims(token)?;
     let exp = claims["exp"].as_i64().ok_or("KeyError: 'exp'")?;
     let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
     if now.timestamp() > exp {
-        print!("ERROR: This CLI session has expired, so it cannot currently be used to run commands\nDo you want to re-authenticate your CLI session profile? [Y/n]: ");
-        return Err("Abort: ".into());
+        return Ok(None);
     }
-    Ok(format!("ST${token}"))
+    Ok(Some(format!("ST${token}")))
 }
 
 pub fn delegation(
     config: Option<String>,
     profile: Option<String>,
 ) -> crate::Result<zeroize::Zeroizing<String>> {
-    let values = crate::config::load(config, profile)?;
+    let (_, values) = crate::config::load(config, profile)?;
     let path = values
         .get("delegation_token_file")
         .ok_or("ERROR: Please specify the location of the delegation_token_file in the config.")?;

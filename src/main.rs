@@ -26,6 +26,7 @@ mod template;
 mod waiter;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
+mod renew;
 
 use std::{env, process::ExitCode};
 
@@ -170,6 +171,7 @@ fn main() -> ExitCode {
     }
     match client::execute(op, &operations, options, &values) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.is::<renew::Declined>() => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("{error}");
             if error.is::<waiter::Timeout>() {
