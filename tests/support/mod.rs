@@ -27,6 +27,7 @@ struct Page {
 pub struct Exchange {
     token: Option<String>,
     binary: Option<Vec<u8>>,
+    preflight: Option<bool>,
     method: Option<String>,
     #[serde(default)]
     body: String,
@@ -204,7 +205,8 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     request_ids.insert(id.to_owned()),
                     "request ID reused across attempts"
                 );
-                let head = exchange.binary.is_some() && observed.is_empty();
+                let head =
+                    exchange.preflight.unwrap_or(exchange.binary.is_some()) && observed.is_empty();
                 for name in ["if-match", "if-none-match", "range"] {
                     if head && name == "range" {
                         continue;
@@ -289,7 +291,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         server.unblock();
         let observed = handler.join().unwrap();
         let expected = 1
-            + usize::from(exchange.binary.is_some())
+            + usize::from(exchange.preflight.unwrap_or(exchange.binary.is_some()))
             + exchange.prior.len()
             + exchange.pages.len();
         if observed.len() != expected {

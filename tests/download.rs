@@ -80,3 +80,23 @@ fn download_replaces_existing_file_without_prompting() {
         assert_eq!(std::fs::read(&file).unwrap(), BYTES);
     }
 }
+
+#[test]
+fn direct_download_writes_the_bytes_from_a_single_get() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("reply");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args("api-gateway api content get --api-id demo --file".split_whitespace())
+        .arg(&file);
+    let exchange = serde_json::from_value(json!({"path":"/20190501/apis/demo/content",
+        "binary":BYTES,"preflight":false,"reply":null}))
+    .unwrap();
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(output.stderr.is_empty());
+    assert_eq!(std::fs::read(file).unwrap(), BYTES);
+}

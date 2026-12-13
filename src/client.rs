@@ -195,8 +195,9 @@ pub fn execute<'a>(
         )?;
         (url, key_id, key)
     };
-    let stream = matches!(op.response, crate::operation::Response::Stream);
-    let mut head = stream;
+    let object = matches!(op.response, crate::operation::Response::Stream);
+    let stream = object || matches!(op.response, crate::operation::Response::Download);
+    let mut head = object;
     let mut params = args.clone();
 
     let mut rows = Vec::new();
@@ -309,7 +310,9 @@ pub fn execute<'a>(
         if stream {
             let file = &args["file"][0];
             if file != "-" {
-                eprintln!("Downloading object");
+                if object {
+                    eprintln!("Downloading object");
+                }
                 let expected = response
                     .header("content-length")
                     .and_then(|n| n.parse().ok());

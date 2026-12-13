@@ -29,6 +29,7 @@ pub enum Response {
     RecordCollection,
     #[serde(rename = "stream")]
     Stream,
+    Download,
     Empty,
     NamespaceMetadata,
     Drg,
@@ -54,7 +55,7 @@ impl Operation {
                     .collect::<crate::Result<Vec<_>>>();
                 items.map(|items| serde_json::json!({"items":items}))
             }
-            Response::Stream | Response::Empty => Ok(serde_json::Value::Null),
+            Response::Stream | Response::Download | Response::Empty => Ok(serde_json::Value::Null),
             Response::Buckets => {
                 let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
                 rows.iter().map(|row| self.model_value(row)).collect()

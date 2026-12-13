@@ -1,5 +1,8 @@
 """Record SDK requests from the pinned CLI with transport replaced in-process."""
 import csv
+import io
+import click.testing
+from urllib3.response import HTTPResponse
 import ast
 import inspect
 import json
@@ -51,16 +54,24 @@ def capture(argv, body):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if isinstance(body, bytes):
+            response.headers["content-type"] = "application/octet-stream"
+            response.headers["content-length"] = str(len(body))
+            response.raw = HTTPResponse(body=io.BytesIO(body), preload_content=False)
+            return response
         response._content = json.dumps(body).encode()
         response._content_consumed = True
         response.url, response.request = request.url, request
         return response
 
-    with patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
+    with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
     if result.exit_code or result.stderr or len(seen) != 1:
         return None
     method, path = seen[0]
+    if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
+        return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
+                    stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
     if method != "GET" or not result.stdout.startswith("{"):
         return None
     return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr="", exitCode=0)
@@ -95,20 +106,19 @@ def generate(row):
         command = command.commands[word]
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     required = [p for p in options if p.get("required")]
-    if any(p["type"] == "filename" for p in required):
-        return "download"
-    if any(p["type"] not in {"text", "integer", "float", "choice"} for p in required):
+    download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
+    if any(p["type"] not in {"text", "integer", "float", "choice", "filename"} for p in required):
         return "typed inputs"
     client = CLIENT_MAP[row["spec"]][row["client"]]
     model = MODULE_TO_TYPE_MAPPINGS.get(row["spec"], {}).get(row["response"])
-    if not model:
+    if not model and not download:
         return "unmapped model"
     op = operations.operation(client, row["operation"])
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
     if not op["path"].startswith("/"):
         return "dynamic path"
-    names = {p["name"] for p in required}
+    names = {p["name"] for p in required if p["name"] != "file"}
     if not {name for _, name in op["path_params"]} <= names:
         aliases = {arg.arg: arg.value.id
                    for call in operations.nodes(inspect.unwrap(command.callback))
@@ -121,17 +131,21 @@ def generate(row):
         return "parameter mapping"
     if any(p["name"] == "wait_for_state" for p in options):
         return "waiter"
-    op["model"] = fields(model)
-    op.update(variants(model, MODULE_TO_TYPE_MAPPINGS[row["spec"]]))
-    op["response"] = "Model"
-    choice = next(iter(op.get("variants", {})), None)
-    selected = op["variants"][choice] if choice else op["model"]
-    body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
-    if choice:
-        body[op["discriminator"]] = choice
+    if download:
+        op.update(model=[], response="Download")
+        body = b"\x00example\xff\n"
+    else:
+        op["model"] = fields(model)
+        op.update(variants(model, MODULE_TO_TYPE_MAPPINGS[row["spec"]]))
+        op["response"] = "Model"
+        choice = next(iter(op.get("variants", {})), None)
+        selected = op["variants"][choice] if choice else op["model"]
+        body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
+        if choice:
+            body[op["discriminator"]] = choice
     argv = words.copy()
     for n, p in enumerate(required):
-        value = {"integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
+        value = {"filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
         if p["type"] == "choice":
             value = p["choices"][0]
         argv.extend([p["flags"][0], value])
@@ -145,10 +159,12 @@ def generate(row):
     case = capture(argv, body)
     if case is None:
         return "reference callback"
+    case["id"] = "generated-" + "-".join(words)
+    if download:
+        return op, case
     expected = {field: body.get(wire) for wire, field, _ in selected}
     if json.loads(case["stdout"]) != {"data": expected}:
         return "response conversion"
-    case["id"] = "generated-" + "-".join(words)
     return op, case
 
 
