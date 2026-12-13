@@ -26,6 +26,15 @@ to roci. It omits request paths, queries, headers, bodies and credential values.
 When propagation is enabled, `OCI_PYSDK_PROPAGATION_REQUEST_ID_FILE` overrides
 the standalone default of `~/.oci/sdk_propagation.txt`.
 
+Use `roci -i` or `roci --cli-auto-prompt` to enter one command. A prefix such
+as `roci os -i` accepts the remaining words at the prompt. Set the profile
+before entering the prompt. Input supports shell quoting without executing
+shell commands. Completion and cloud resource suggestions are unavailable.
+
+`--latest-version` checks the upstream OCI CLI version on PyPI.
+`--release-info` reads Oracle’s changelog from GitHub. Both compare against
+the pinned OCI CLI version, independently of the roci package version.
+
 Offline tests exercise API keys, security tokens, instance principals,
 delegation, OKE workload identity, and resource principals 1.1, 2.1,
 2.1.1, 2.1.2, 2.2 and 3.0. Authentication, general options and error

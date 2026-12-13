@@ -844,6 +844,7 @@ dependencies = [
  "rustls-pki-types",
  "serde",
  "serde_json",
+ "shlex",
  "tempfile",
  "tiny_http",
  "unicode-width",

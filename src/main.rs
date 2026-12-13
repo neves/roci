@@ -43,6 +43,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if invocation.prompt || env::var_os("OCI_CLI_AUTO_PROMPT").is_some() {
+        if let Err(status) = invocation.prompt_once() {
+            return status;
+        }
+    }
     if invocation.version {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;

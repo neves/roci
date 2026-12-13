@@ -3,6 +3,7 @@
 #[derive(Default)]
 pub struct Invocation {
     pub version: bool,
+    pub prompt: bool,
     pub info: Option<crate::release::Info>,
     pub template: Option<String>,
     pub help: bool,
@@ -45,6 +46,7 @@ pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String
             }
             match flag {
                 "--version" | "-v" => invocation.version = true,
+                "--cli-auto-prompt" | "-i" => invocation.prompt = true,
                 "--latest-version" => invocation.info = Some(crate::release::Info::Latest),
                 "--release-info" => invocation.info = Some(crate::release::Info::Notes),
                 "--generate-full-command-json-input" => invocation.template = Some(String::new()),
@@ -58,4 +60,39 @@ pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String
         }
     }
     Ok(invocation)
+}
+
+// Parse a single line directly. Never pass interactive input to a shell.
+impl Invocation {
+    pub fn prompt_once(&mut self) -> Result<(), std::process::ExitCode> {
+        use std::process::ExitCode;
+        eprint!("oci> ");
+        let mut line = String::new();
+        if !matches!(std::io::stdin().read_line(&mut line),Ok(n) if n>0) || line.contains('\u{3}') {
+            return Err(ExitCode::SUCCESS);
+        }
+        let Some(words) = shlex::split(&line) else {
+            eprintln!("Error: invalid quoting");
+            return Err(ExitCode::from(2));
+        };
+        let entered = match scan(words.into_iter()) {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!("{error}");
+                return Err(ExitCode::from(2));
+            }
+        };
+        if entered.profile.is_some() {
+            println!("--profile param should be provided before entering into interactive mode");
+            return Err(ExitCode::SUCCESS);
+        }
+        self.version |= entered.version;
+        self.help |= entered.help;
+        self.info = entered.info.or(self.info.take());
+        self.template = entered.template.or(self.template.take());
+        self.rc_file = entered.rc_file.or(self.rc_file.take());
+        self.rest.extend(entered.rest);
+        self.global.extend(entered.global);
+        Ok(())
+    }
 }
