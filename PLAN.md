@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37v.** Take the first open item, split broad items into smaller
+**Start with R37w.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -220,7 +220,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37s** Support upload names derived from files and literal sandbox input.
 - [x] **R37t** Validate and encode Terraform state files for import jobs.
 - [x] **R37u** Validate generated and supplied Vault secret content.
-- [ ] **R37v** Bind IAM tag lifecycle actions and group membership requests.
+- [x] **R37v** Bind IAM tag lifecycle actions and group membership requests.
+- [ ] **R37w** Translate remaining SDK request objects and input aliases.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

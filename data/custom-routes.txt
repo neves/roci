@@ -564,7 +564,12 @@ goldengate deployment update
 goldengate pipeline create-zero-etl-pipeline
 iam compartment create
 iam compartment list
+iam group add-user
+iam tag reactivate
+iam tag retire
 iam tag update
+iam tag-namespace reactivate
+iam tag-namespace retire
 iam user api-key upload
 identity-domains api-key create
 identity-domains app create

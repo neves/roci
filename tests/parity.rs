@@ -2235,3 +2235,27 @@ fn vault_secret_generation() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn iam_tag_state_and_group_parameters() {
+    for action in ["retire", "reactivate"] {
+        let mut case = generated_case(&format!("iam tag {action}"));
+        let i = case.argv.iter().position(|a| a == "--tag-name").unwrap() + 1;
+        case.argv[i] = " ".into();
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout.clear();
+        case.stderr =
+            "UsageError: Parameter --tag-name cannot be whitespace or empty string\n".into();
+        check(&case).unwrap();
+    }
+    let mut case = generated_case("iam group add-user");
+    let i = case.argv.iter().position(|a| a == "--group-id").unwrap();
+    case.argv.drain(i..i + 2);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr =
+        "Usage: oci iam group add-user [OPTIONS]\n\nError: Missing option(s) --group-id.\n".into();
+    check(&case).unwrap();
+}

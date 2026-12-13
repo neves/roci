@@ -532,7 +532,14 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if file_input or upload:
+        if path == "iam group add-user":
+            op["body"] = [("userId", "user_id", "str"), ("groupId", "group_id", "str")]
+        elif re.fullmatch(r"iam tag(-namespace)? (retire|reactivate)", path):
+            fixed["is_retired"] = str(path.endswith(" retire")).lower()
+            op["body"] = [("isRetired", "is_retired", "bool")]
+            if words[1] == "tag":
+                nonblank.extend(["tag_namespace_id", "tag_name"])
+        elif file_input or upload:
             op["upload"] = file_input or "file"
             if file_input:
                 if path != "opsi awr-hub-objects put":
