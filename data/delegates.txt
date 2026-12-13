@@ -19,7 +19,13 @@ apm-synthetics monitor update-rest-monitor
 apm-synthetics monitor update-scripted-browser-monitor
 apm-synthetics monitor update-scripted-rest-monitor
 apm-synthetics worker create
+apm-traces attributes activate
+apm-traces attributes deactivate
+apm-traces attributes pin
+apm-traces attributes unpin
+apm-traces attributes update-attribute
 apm-traces attributes update-auto-activate
+apm-traces attributes update-notes
 apm-traces query query-response run-query
 apm-traces scheduled-query create
 apm-traces scheduled-query get
@@ -30,6 +36,8 @@ apm-traces trace span get
 apm-traces trace trace get
 artifacts container image remove-version
 artifacts container image restore
+artifacts container repository update
+audit config update
 bastion bastion create
 bastion bastion update
 batch batch-context create-oci-logging-configuration
@@ -40,6 +48,7 @@ bds instance install-patch-downtime-based-odh-patching-config
 capacity-management demand-signal occm-demand-signal-item create
 capacity-management demand-signal occm-demand-signal-item update
 capacity-management occ-capacity-request create
+ccc infrastructure change-compartment
 ccc infrastructure create
 ccc infrastructure delete
 ccc infrastructure get
@@ -55,6 +64,7 @@ certificates certificate-bundle get
 certs-mgmt certificate create-by-importing-config
 certs-mgmt certificate create-certificate-issued-by-internal-ca
 certs-mgmt certificate create-certificate-managed-externally-issued-by-internal-ca
+certs-mgmt certificate update
 certs-mgmt certificate update-certificate-by-importing-config-details
 certs-mgmt certificate update-certificate-managed-externally
 certs-mgmt certificate update-certificate-managed-internally
@@ -75,6 +85,7 @@ certs-mgmt certificate-version get
 certs-mgmt certificate-version revoke
 certs-mgmt certificate-version schedule-deletion
 cloud-guard problem list
+compute capacity-topology bare-metal-host list
 compute capacity-topology change-compartment
 compute capacity-topology delete
 compute capacity-topology get
@@ -89,7 +100,12 @@ compute image-capability-schema create
 compute image-capability-schema delete
 compute image-capability-schema get
 compute image-capability-schema update
+compute pic agreements get
+compute-management instance-pool lb-attachment attach
+compute-management instance-pool lb-attachment detach
+compute-management instance-pool lb-attachment get
 data-catalog search query
+data-flow run list-logs
 data-integration connection-validation delete
 data-integration connection-validation get
 data-integration data-flow-validation delete
@@ -120,14 +136,26 @@ data-safe private-endpoint change-compartment
 data-safe private-endpoint delete
 data-safe private-endpoint get
 data-safe private-endpoint update
+data-safe registration-policy create
+data-safe registration-policy update
+data-safe target-database manage-privileges
 data-science ds-private-endpoint change-compartment
 data-science ds-private-endpoint create
 data-science ds-private-endpoint delete
 data-science ds-private-endpoint get
 data-science ds-private-endpoint list
 data-science ds-private-endpoint update
+data-science job create
+data-science job update
+data-science job-run create
+data-science ml-app list
+data-science ml-app-implementation list
+data-science ml-app-implementation-version list
+data-science ml-app-instance list
+data-science ml-app-instance-view list
 data-science notebook-session create
 data-science notebook-session update
+data-science work-request list-work-request-logs
 database-management associated-database-summary list-associated-databases
 database-management job update-result-location
 database-management managed-database cfg-auto-capture-filters-with-password
@@ -172,12 +200,16 @@ database-management tablespace remove-datafile-with-pwd
 database-management tablespace remove-datafile-with-secret
 datacc infrastructure create
 datacc infrastructure update
+db autonomous-database change-disaster-recovery-configuration
 db autonomous-database create
 db autonomous-database create-adb-cross-region-data-guard-details
 db autonomous-database create-from-backup-id
 db autonomous-database create-from-backup-timestamp
 db autonomous-database create-from-clone
 db autonomous-database create-refreshable-clone
+db autonomous-database update
+db autonomous-database-wallet get-metadata
+db autonomous-database-wallet rotate
 db backup create
 db backup update
 db cloud-exa-infra add-storage
@@ -188,6 +220,11 @@ db cloud-exa-infra get
 db cloud-exa-infra update
 db cloud-vm-cluster list
 db database restore
+db database upgrade-with-database-software-image
+db database upgrade-with-db-home
+db database upgrade-with-db-version
+db db-system-upgrade-history get
+db exadb-vm-cluster list
 db exascale-db-storage-vault list
 db external-cdb change-compartment
 db external-cdb delete
@@ -219,13 +256,18 @@ db external-pdb enable-db-management
 db external-pdb enable-operations-insights
 db external-pdb get
 db external-pdb update
+db pdb-conversion-history get
 db pluggable-database convert-to-regular
 db pluggable-database create
 db pluggable-database create-local-clone
 db pluggable-database delete-snapshot
 db pluggable-database get-snapshot
+db pluggable-database local-clone
 db pluggable-database refresh
 db pluggable-database relocate-pdb
+db pluggable-database remote-clone
+db upgrade-history get
+db vm-cluster create
 dbtools connection add-lock
 dbtools connection change-compartment
 dbtools connection delete
@@ -251,6 +293,7 @@ dbtools private-endpoint delete
 dbtools private-endpoint get
 dbtools private-endpoint remove-lock
 dbtools private-endpoint update
+dbtools-runtime credential list
 devops build-pipeline-stage create-build-stage
 devops build-pipeline-stage create-deliver-artifact-stage
 devops build-pipeline-stage create-trigger-deployment-stage
@@ -333,6 +376,12 @@ devops deployment approve
 devops deployment create-pipeline-redeployment
 devops deployment create-single-stage-redeployment
 devops deployment list
+devops deployment update
+devops repository delete-ref
+dif stack add
+dif stack create
+dif stack deploy-artifacts
+dif stack update
 disaster-recovery dr-plan-execution create-failover
 disaster-recovery dr-plan-execution create-failover-precheck
 disaster-recovery dr-plan-execution create-start-drill
@@ -341,6 +390,8 @@ disaster-recovery dr-plan-execution create-stop-drill
 disaster-recovery dr-plan-execution create-stop-drill-precheck
 disaster-recovery dr-plan-execution create-switchover
 disaster-recovery dr-plan-execution create-switchover-precheck
+dns zone create
+dns zone migrate-from-dynect
 email email-ip-pool create
 email email-ip-pool update
 fleet-software-update fsu-cycle create-patch
@@ -377,6 +428,7 @@ goldengate connection update-object-storage-connection
 goldengate connection update-oracle-ai-data-platform-connection
 goldengate connection update-oracle-nosql-connection
 goldengate pipeline create-zero-etl-pipeline
+iam tag update
 identity-domains api-key create
 identity-domains app create
 identity-domains app put
@@ -400,6 +452,9 @@ identity-domains user-db-credential create
 identity-domains user-password-changer put
 identity-domains user-password-resetter put
 identity-domains user-status-changer put
+instance-agent command cancel
+instance-agent command get
+instance-agent command-execution get
 integration integration-instance change-compartment
 integration integration-instance change-network-endpoint
 integration integration-instance create
@@ -486,7 +541,15 @@ network drg-route-distribution-statement update
 network drg-route-table create
 network drg-route-table list
 network drg-route-table update
+network private-ip update
+network virtual-circuit create
+nosql index create
+nosql row update
 nosql table create-replica
+oce oce-instance list
+oce work-request list
+oce work-request-error list
+oce work-request-log-entry list
 ocvs esxi-host create
 ocvs esxi-host delete
 ocvs esxi-host get
@@ -506,20 +569,33 @@ opsi database-insights change-macs-managed-autonomous-database-insight-connectio
 opsi database-insights change-macs-managed-cloud-database-insight-connection-credential-by-vault
 opsi database-insights create-em-external-db
 opsi database-insights enable-autonomous-database-insight-advanced-features-credential-by-vault
+opsi database-insights enable-em-external-db
 opsi database-insights list
 opsi database-insights list-database-configurations
 opsi database-insights test-macs-managed-autonomous-database-insight-connection-credential-by-named-credentials
 opsi database-insights test-macs-managed-cloud-database-insight-connection-credential-by-vault
+opsi database-insights update-autonomous-db
+opsi database-insights update-em-external-db
+opsi database-insights update-macs-external-db
 opsi enterprise-manager-bridges list-importable-enterprise-manager-entities
 opsi exadata-insights create-em-external-exadata
 opsi exadata-insights list
 opsi host-insights create-em-external-host
+opsi host-insights create-macs-external-host
+opsi host-insights enable-em-external-host
+opsi host-insights enable-macs-external-host
 opsi host-insights list
 opsi host-insights list-host-configurations
+opsi host-insights update-em-external-host
+opsi host-insights update-macs-external-host
+opsi opsi-data-objects query-data-standard-query
+opsi opsi-data-objects query-data-templatized-query
 opsi opsi-private-endpoint change-compartment
 opsi opsi-private-endpoint delete
 opsi opsi-private-endpoint get
 opsi opsi-private-endpoint update
+opsi opsi-warehouse-data-objects query-warehouse-data-standard-query
+opsi opsi-warehouse-data-objects query-warehouse-data-templatized-query
 optimizer resource-action-summary filter-resource-actions
 os replication create-replication-policy
 os-management-hub event list
@@ -566,6 +642,7 @@ os-management-hub managed-instance-group update
 os-management-hub management-station create
 os-management-hub management-station list
 os-management-hub management-station update
+os-management-hub profile attach-lifecycle-stage
 os-management-hub profile attach-managed-instance-group
 os-management-hub profile create-group-profile
 os-management-hub profile create-lifecycle-profile
@@ -581,12 +658,16 @@ os-management-hub software-source list-module-streams
 os-management-hub software-source search-modules
 os-management-hub software-source update-custom-swsrc
 os-management-hub work-request list
+psql db-system upgrade
 pss instance create
 queue queue-admin consumer-group create
 queue queue-admin consumer-group update
 queue queue-admin queue create
 queue queue-admin queue update
+resource-manager job create-apply-job
 resource-manager job create-apply-rollback-job
+resource-manager job create-destroy-job
+resource-manager job create-plan-job
 resource-manager stack create-from-template
 resource-manager template create
 resource-manager template update
@@ -646,6 +727,7 @@ stack-monitoring resource-type delete
 stack-monitoring resource-type get
 stack-monitoring resource-type update
 stack-monitoring resource-type update-system-format-resource-type
+support incident list
 threat-intelligence indicator summarize
 threat-intelligence indicator-summaries list-indicators
 vbstudio instance create
@@ -660,3 +742,4 @@ visual-builder vb-instance start
 visual-builder vb-instance stop
 visual-builder vb-instance update
 visual-builder work-request list
+waas certificate update-address-list

@@ -1546,6 +1546,7 @@ fn delegated_operations_bind_the_public_options() {
         })
         .collect();
     assert_eq!(custom, delegates);
+    assert!(delegates.contains("audit config update"));
     let name = "apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack";
     assert!(delegates.contains(name));
     let (_, record) = include_str!("../data/generated.tsv")

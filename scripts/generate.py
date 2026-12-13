@@ -317,7 +317,7 @@ def generate(row):
     rename = {}
     if row["kind"] == "custom":
         targets, actions = analyze(command)
-        if len(targets) != 1 or actions != ["invoke", "pop"]:
+        if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
             return "callback"
         ref, *metadata = targets[0]
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
