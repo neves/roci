@@ -32,6 +32,17 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         if !json {
             return Ok(Some(raw.clone()));
         }
+        if op.service == "model_deployment" {
+            if raw.trim().is_empty() {
+                return Ok(Some(String::new()));
+            }
+            let value = parse_named(source, raw)?;
+            return Ok(Some(match value {
+                Value::Null => String::new(),
+                Value::String(text) => text,
+                other => encode(&other),
+            }));
+        }
         if op.service == "network_firewall" && source.starts_with("bulk_upload_") {
             return parse_named(source, raw).map(|value| Some(encode(&value)));
         }

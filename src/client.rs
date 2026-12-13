@@ -222,7 +222,9 @@ pub fn execute<'a>(
     } else {
         None
     };
-    let callback_id = if copy_backup || op.name == "cancel_enrichment_job" {
+    let prediction = op.service == "model_deployment"
+        && matches!(op.name, "predict" | "predict_with_response_stream");
+    let callback_id = if copy_backup || prediction || op.name == "cancel_enrichment_job" {
         opts.request_id
             .as_deref()
             .filter(|id| !id.is_empty())
@@ -537,6 +539,9 @@ pub fn execute<'a>(
                 let expected = response
                     .header("content-length")
                     .and_then(|n| n.parse().ok());
+                if prediction && expected.is_some_and(|length| length > 0) {
+                    println!("Downloading file");
+                }
                 return crate::download::save(
                     &mut response.into_reader(),
                     std::path::Path::new(file),

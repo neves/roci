@@ -2417,3 +2417,62 @@ fn data_guard_nested_details() {
     case.stderr="Parameter 'fault_domains' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn prediction_input() {
+    let mut case = generated_case("model-deployment inference-result predict");
+    case.argv
+        .extend(["--opc-request-id".into(), "prediction-case".into()]);
+    case.request.as_mut().unwrap().request_id = Some("prediction-case".into());
+    check(&case).unwrap();
+
+    let input = case
+        .argv
+        .iter()
+        .position(|arg| arg == "--request-body")
+        .unwrap()
+        + 1;
+    for (value, body) in [
+        ("   ", ""),
+        ("null", ""),
+        (r#""hello""#, "hello"),
+        ("false", "false"),
+    ] {
+        case.argv[input] = value.into();
+        case.request.as_mut().unwrap().body = body.into();
+        check(&case).unwrap();
+    }
+
+    let id = case
+        .argv
+        .iter()
+        .position(|arg| arg == "--model-deployment-id")
+        .unwrap()
+        + 1;
+    case.argv[input] = "bad".into();
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr = "Parameter 'request_body' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
+    check(&case).unwrap();
+    case.argv[id] = " ".into();
+    case.argv[input] = "{}".into();
+    case.stdout =
+        "UsageError: Parameter --model-deployment-id cannot be whitespace or empty string\n".into();
+    case.stderr.clear();
+    check(&case).unwrap();
+}
+
+#[test]
+fn streamed_prediction_writes_a_file_and_reports_progress() {
+    let mut case = generated_case("model-deployment inference-result predict-with-response-stream");
+    let file = case.argv.iter().position(|arg| arg == "--file").unwrap() + 1;
+    case.argv[file] = "stream.out".into();
+    case.stdout_bytes = None;
+    for (body, stdout) in [("sample\n", "Downloading file\n"), ("", "")] {
+        case.request.as_mut().unwrap().binary = Some(body.as_bytes().to_vec());
+        case.outputs.insert("stream.out".into(), body.into());
+        case.stdout = stdout.into();
+        check(&case).unwrap();
+    }
+}

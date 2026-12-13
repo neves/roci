@@ -245,6 +245,8 @@ fn main() -> ExitCode {
                     | "bv boot-volume-backup copy"
                     | "generative-ai-data enrichment-jobs cancel"
                     | "iam tag-namespace update"
+                    | "model-deployment inference-result predict"
+                    | "model-deployment inference-result predict-with-response-stream"
             ) {
                 println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
                 return ExitCode::FAILURE;

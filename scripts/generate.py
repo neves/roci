@@ -655,6 +655,10 @@ def generate(row):
             op["nullable"] = nullable
         op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
+    if path.startswith("model-deployment inference-result "):
+        op["payload"] = ["request_body", True]
+        op["nonblank"] = ["model_deployment_id"]
+        names.discard("request_body")
     if path == "apm-config data-file put":
         op["payload"] = ["data_file_body", False]
         names.discard("data_file_body")
@@ -792,6 +796,8 @@ def generate(row):
             value = "ORACLE_DATABASE"
         if p["name"] == "destination_region":
             value = "us-ashburn-1"
+        if path.startswith("model-deployment inference-result ") and p["name"] == "request_body":
+            value = '{"feature_one": 1, "feature-two": "example"}'
         if p["name"] == "secret_content_content":
             value = "ZXhhbXBsZQ=="
         if p["name"] == "connection_ips":

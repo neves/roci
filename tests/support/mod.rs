@@ -29,7 +29,7 @@ pub struct Exchange {
     token: Option<String>,
     pub etag: Option<String>,
     pub work: Option<String>,
-    binary: Option<Vec<u8>>,
+    pub binary: Option<Vec<u8>>,
     preflight: Option<bool>,
     method: Option<String>,
     #[serde(default)]

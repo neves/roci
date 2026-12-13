@@ -699,6 +699,8 @@ media-services media-asset-distribution-channel-attachment delete
 media-services media-asset-distribution-channel-attachment get
 media-services media-stream stream-distribution-channel generate-session-token
 media-services media-workflow-task-declaration list
+model-deployment inference-result predict
+model-deployment inference-result predict-with-response-stream
 monitoring alarm create
 monitoring alarm update
 monitoring metric-data summarize-metrics-data
