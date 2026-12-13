@@ -1,0 +1,5 @@
+[
+  { "id": "version", "argv": ["--version"], "stdout": "3.98.0\n", "stderr": "", "exitCode": 0 },
+  { "id": "version-short", "argv": ["-v"], "stdout": "3.98.0\n", "stderr": "", "exitCode": 0 },
+  { "id": "version-before-help", "argv": ["--version", "--help"], "stdout": "3.98.0\n", "stderr": "", "exitCode": 0 }
+]

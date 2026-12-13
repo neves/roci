@@ -25,6 +25,7 @@ Install stable Rust with Cargo. Build and test from the repository root.
 cargo build --locked --release
 ./target/release/roci --version
 cargo test --locked
+cargo test --release --locked --test parity -- --nocapture
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
