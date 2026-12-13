@@ -1,5 +1,6 @@
 mod config;
 mod endpoint;
+mod service_error;
 mod signer;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;

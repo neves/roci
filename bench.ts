@@ -139,6 +139,7 @@ if (check) {
     throw new Error("Empty list or profile mismatch");
   for (const reply of [
     { status: 302, body: "redirect" },
+    { status: 403, body: "denied" },
     { status: 403, body: { message: "denied" } },
     { body: "invalid JSON" },
   ]) {
@@ -152,6 +153,11 @@ if (check) {
     )
       throw new Error("Expected a request and a failure");
   }
+  const closed = startFakeEndpoint({ body: [] });
+  closed[Symbol.dispose]();
+  const refused = await run(closed.url);
+  if (refused.code !== 1 || !refused.err || refused.out)
+    throw new Error("Expected a transport error");
   await Bun.write(sandbox.keyFile, sandbox.pkcs8);
   empty.requests.splice(0);
   const pkcs8 = await run(empty.url);

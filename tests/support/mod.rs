@@ -18,6 +18,7 @@ use tiny_http::{Request, Response, Server};
 pub struct Exchange {
     path: String,
     reply: serde_json::Value,
+    status: Option<u16>,
     #[serde(default)]
     pkcs8: bool,
 }
@@ -114,11 +115,18 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut observed = vec![];
             while let Ok(req) = server.recv() {
                 observed.push(verify(&req, &exchange.path, &host));
-                let response = Response::from_string(exchange.reply.to_string()).with_header(
-                    "Content-Type: application/json"
-                        .parse::<tiny_http::Header>()
-                        .unwrap(),
-                );
+                let response = Response::from_string(exchange.reply.to_string())
+                    .with_status_code(exchange.status.unwrap_or(200))
+                    .with_header(
+                        "opc-request-id: test-request"
+                            .parse::<tiny_http::Header>()
+                            .unwrap(),
+                    )
+                    .with_header(
+                        "Content-Type: application/json"
+                            .parse::<tiny_http::Header>()
+                            .unwrap(),
+                    );
                 let _ = req.respond(response);
             }
             observed
@@ -130,6 +138,18 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             return Err(format!("expected one request, got {}", observed.len()));
         }
         observed.pop().unwrap()?;
-        output.map_err(|e| e.to_string())
+        let mut output = output.map_err(|e| e.to_string())?;
+        if output.stderr.starts_with(b"ServiceError:\n") {
+            let text = String::from_utf8(output.stderr).unwrap();
+            let data: serde_json::Value =
+                serde_json::from_str(text.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+            let timestamp = data["timestamp"].as_str().unwrap();
+            chrono::DateTime::parse_from_rfc3339(timestamp).unwrap();
+            output.stderr = text
+                .replace(timestamp, "{timestamp}")
+                .replace(&format!("http://{host}"), "{url}")
+                .into_bytes();
+        }
+        Ok(output)
     })
 }

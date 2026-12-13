@@ -69,5 +69,24 @@
     "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": \"example\"\n    }\n  ]\n}\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-denied",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": {
+        "code": "NotAuthorized",
+        "message": "denied"
+      },
+      "status": 403
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"NotAuthorized\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_regions\",\n    \"request_endpoint\": \"GET {url}/20160918/regions\",\n    \"status\": 403,\n    \"target_service\": \"identity\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
   }
 ]

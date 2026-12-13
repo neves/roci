@@ -75,14 +75,22 @@ pub fn list(opts: Options) -> Result<()> {
         .redirects(0)
         .timeout(Duration::from_secs(30))
         .build();
+    let request_id = uuid::Uuid::new_v4()
+        .simple()
+        .to_string()
+        .to_ascii_uppercase();
     let response = agent
         .get(url.as_str())
         .set("date", &date)
+        .set("opc-request-id", &request_id)
         .set("authorization", &auth)
         .set("accept", "application/json")
         .set("content-type", "application/json")
         .set("opc-client-retries", "true")
-        .call()?;
+        .call()
+        .map_err(|err| {
+            crate::service_error::format_error(err, "identity", "list_regions", &request_id)
+        })?;
     if response.status() != 200 {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
