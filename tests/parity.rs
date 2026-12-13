@@ -1679,3 +1679,25 @@ fn cluster_and_node_pool_nested_options() {
         "UsageError: Cannot specify --max-pods-per-node without --pod-subnet-ids\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn firewall_rule_projection() {
+    let mut case = generated_case("network-firewall nat-rule update");
+    let index = case
+        .argv
+        .iter()
+        .position(|a| a == "--nat-rule-details")
+        .unwrap()
+        + 1;
+    case.argv[index] =
+        r#"{"condition":{},"action":"INSPECT","position":null,"description":"ignored"}"#.into();
+    case.request.as_mut().unwrap().body =
+        r#"{"condition": {}, "action": "INSPECT", "type": "NATV4"}"#.into();
+    check(&case).unwrap();
+    case.argv[index] = "bad".into();
+    case.request = None;
+    case.stdout.clear();
+    case.exit_code = 1;
+    case.stderr = "Parameter 'nat_rule_details' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
+    check(&case).unwrap();
+}

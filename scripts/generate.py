@@ -370,7 +370,7 @@ def generate(row):
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
-    rename, fixed, inverted = {}, {}, {}
+    rename, fixed, inverted, members = {}, {}, {}, {}
     nonblank, nested, files = [], {}, {}
     if row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
@@ -403,7 +403,13 @@ def generate(row):
                 continue
             key, value = dest.slice.value, node.value
             if isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Constant):
-                rename[key] = value.slice.value
+                if path.startswith("network-firewall ") and isinstance(value.value, ast.Name) and value.value.id.endswith("_details"):
+                    members[key] = (value.value.id, value.slice.value)
+                else:
+                    rename[key] = value.slice.value
+            elif (isinstance(value, ast.Call) and ast.unparse(value.func) == "cli_util.parse_json_parameter"
+                  and path.startswith("db key-store ")):
+                rename[key] = value.args[0].value
             elif isinstance(value, ast.Constant) and isinstance(value.value, str):
                 fixed[key] = value.value
             elif isinstance(value, ast.Name):
@@ -488,6 +494,10 @@ def generate(row):
         bindings, nullable = [], []
         for wire, source, kind in op["body"]:
             target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
+            if source in members:
+                source, member = members[source]
+                assert wire == member
+                kind = "member"
             if source in files:
                 if source == "key_details":
                     wire += ".publicKeyContent"
@@ -630,6 +640,14 @@ def generate(row):
             value = "{}"
         if p["type"] == "choice":
             value = p["choices"][0]
+        if p["name"] == "connection_ips":
+            value = '["192.0.2.1"]'
+        if members and p["name"] == "source":
+            value = "OCI_VAULT"
+        if p["name"] in {src for src, _ in members.values()}:
+            value = json.dumps(dict(name="example", condition={}, action="INSPECT", description="sample",
+                                    profile={}, position={}, protocol="VXLAN", source="OCI_VAULT",
+                                    type="SSL_INBOUND_INSPECTION", vaultSecretId="example", versionNumber=2))
         if p["name"] in files.values():
             value = "fixture-" + p["name"]
             inputs[value] = f"example {p['name']}\nsecond line\n"

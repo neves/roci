@@ -44,6 +44,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         return Ok(None);
     }
     let mut body = serde_json::json!({});
+    let mut details = None;
     for &(wire, source, kind) in &op.body {
         let value = match kind {
             "literal" => Value::from(source),
@@ -56,6 +57,17 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                 };
                 let raw = &items[0];
                 match kind {
+                    "member" => {
+                        // One wrapper input supplies several fields. Read file:// only once.
+                        if details.is_none() {
+                            details = Some(parse_named(source, raw)?);
+                        }
+                        let member = &details.as_ref().unwrap()[wire];
+                        if member.is_null() {
+                            continue;
+                        }
+                        member.clone()
+                    }
                     "strings" => serde_json::json!(items),
                     "secret" => serde_json::json!({"valueType":"SECRETID","secretId":raw}),
                     "str" => Value::String(raw.clone()),

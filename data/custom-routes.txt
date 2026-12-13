@@ -342,6 +342,8 @@ db external-pdb enable-operations-insights
 db external-pdb get
 db external-pdb update
 db gi-minor-version-summary list
+db key-store create-oracle-key-vault-details
+db key-store update-oracle-key-vault-details
 db node force-reset
 db node force-stop
 db node reset
@@ -704,11 +706,17 @@ network-firewall application-group bulk-upload
 network-firewall decryption-profile bulk-upload
 network-firewall decryption-rule bulk-upload
 network-firewall mapped-secret bulk-upload
+network-firewall mapped-secret create
+network-firewall mapped-secret update
 network-firewall nat-rule bulk-upload
+network-firewall nat-rule create
+network-firewall nat-rule update
 network-firewall security-rule bulk-upload
 network-firewall service bulk-upload
 network-firewall service-list bulk-upload
 network-firewall tunnel-inspection-rule bulk-upload
+network-firewall tunnel-inspection-rule create
+network-firewall tunnel-inspection-rule update
 network-firewall url-list bulk-upload
 nosql index create
 nosql row update
