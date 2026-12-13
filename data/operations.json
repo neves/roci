@@ -56,7 +56,7 @@
         "drg_id"
       ]
     ],
-    "service": "core",
+    "service": "virtual_network",
     "domain": "iaas",
     "name": "get_drg",
     "path": "/20160918/drgs/{drgId}",
@@ -136,7 +136,7 @@
       ]
     ],
     "path_params": [],
-    "service": "core",
+    "service": "virtual_network",
     "domain": "iaas",
     "name": "create_drg",
     "path": "/20160918/drgs",

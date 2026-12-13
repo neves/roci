@@ -242,6 +242,16 @@ pub fn execute<'a>(
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
+                        if let Some(wait) = &mut waiter {
+                            eprintln!("Encountered error while waiting for resource to enter the specified state. Outputting last known resource state");
+                            return crate::output::write(
+                                &mut std::io::stdout().lock(),
+                                wait.original.take(),
+                                None,
+                                &format,
+                            )
+                            .and(Err(err));
+                        }
                         return Err(err);
                     }
                     let random = uuid::Uuid::new_v4();

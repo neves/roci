@@ -28,6 +28,8 @@ def nodes(function):
 
 
 def operation(client, method):
+    service = next(ast.literal_eval(node.args[0]) for node in nodes(client.__init__)
+                   if isinstance(node, ast.Call) and ast.unparse(node.func) == "BaseClient")
     settings = {key.value: val.value for node in nodes(client.__init__)
                 if isinstance(node, ast.Dict) for key, val in zip(node.keys, node.values)
                 if isinstance(key, ast.Constant) and isinstance(val, ast.Constant)}
@@ -85,7 +87,7 @@ def operation(client, method):
     if model_name in ("Drg", "Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
-    return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],
+    return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=service,
                 domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
                 response=fields["response"], query=query)

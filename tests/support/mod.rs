@@ -16,6 +16,7 @@ use tiny_http::{Request, Response, Server};
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Page {
+    status: Option<u16>,
     path: String,
     reply: serde_json::Value,
     next: Option<String>,
@@ -242,7 +243,13 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 } else {
                     reply.to_string()
                 })
-                .with_status_code(prior.copied().or(exchange.status).unwrap_or(200))
+                .with_status_code(
+                    prior
+                        .copied()
+                        .or_else(|| page.and_then(|p| p.status))
+                        .or(exchange.status)
+                        .unwrap_or(200),
+                )
                 .with_header(
                     "opc-request-id: test-request"
                         .parse::<tiny_http::Header>()
@@ -286,11 +293,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             b"RequestException:",
         ]
         .iter()
-        .any(|prefix| output.stderr.starts_with(prefix))
+        .any(|prefix| output.stderr.windows(prefix.len()).any(|s| s == *prefix))
         {
             let text = String::from_utf8(output.stderr).unwrap();
             let data: serde_json::Value =
-                serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+                serde_json::from_str(&text[text.find('{').unwrap()..]).unwrap();
             let timestamp = data["timestamp"].as_str().unwrap();
             if text.starts_with("RequestException:") {
                 chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%dT%H:%M:%S%.f").unwrap();
