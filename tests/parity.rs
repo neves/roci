@@ -21,6 +21,8 @@ fn wrong_version_is_rejected() {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Case {
     stdin: Option<String>,
+    #[serde(default)]
+    files: std::collections::BTreeMap<String, String>,
     id: String,
     argv: Vec<String>,
     request: Option<support::Exchange>,
@@ -38,7 +40,24 @@ fn versions() -> Vec<Case> {
 
 fn check(case: &Case) -> Result<(), String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
-    command.env_clear().args(&case.argv);
+    command.env_clear();
+    let mut files = Vec::new();
+    for arg in &case.argv {
+        if let Some(content) = case.files.get(arg) {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            std::fs::write(file.path(), content).unwrap();
+            command.arg(file.path());
+            files.push(file);
+        } else {
+            command.arg(arg);
+        }
+    }
+    assert_eq!(
+        files.len(),
+        case.files.len(),
+        "unbound fixture in {}",
+        case.id
+    );
     if let Some(input) = &case.stdin {
         use std::io::{Seek, Write};
         let mut file = tempfile::tempfile().unwrap();
@@ -1605,4 +1624,28 @@ fn bulk_upload_file_is_parsed_before_dispatch() {
     let out = support::run(&mut cmd, &exchange).unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(out.stdout.is_empty() && out.stderr.is_empty());
+}
+
+#[test]
+fn missing_certificate_prevents_upload() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("absent");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("HOME", home.path())
+        .args([
+            "api-gateway",
+            "certificate",
+            "create",
+            "--compartment-id",
+            "test",
+            "--private-key-file",
+        ])
+        .arg(&path)
+        .arg("--certificate-file")
+        .arg(&path);
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty() && !out.stderr.is_empty());
 }

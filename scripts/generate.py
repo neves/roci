@@ -344,10 +344,10 @@ def generate(row):
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
     rename, fixed, inverted = {}, {}, {}
-    nonblank, nested = [], {}
+    nonblank, nested, files = [], {}, {}
     if row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
-        if len(targets) != 1 or set(actions) - {"invoke", "pop", "parse_json_parameter"}:
+        if len(targets) != 1 or set(actions) - {"invoke", "pop", "parse_json_parameter", "read"}:
             return "callback"
         ref, *metadata = targets[0]
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
@@ -382,6 +382,14 @@ def generate(row):
             elif (isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.Not)
                   and isinstance(value.operand, ast.Subscript) and isinstance(value.operand.slice, ast.Constant)):
                 inverted[key] = value.operand.slice.value
+        if "read" in actions:
+            for param in options:
+                name = param["name"]
+                if param["type"] == "filename" and name.endswith("_file"):
+                    source = name.removesuffix("_file")
+                    if name == "ssh_public_key_file":
+                        source = "key_details" if path.startswith("bastion ") else "public_key"
+                    files[source] = name
         command = delegate(fn, ast.parse(ref, mode="eval").body)
     required = [p for p in options if p.get("required")]
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
@@ -389,7 +397,7 @@ def generate(row):
     write = row["verb"] in ("POST", "PUT", "PATCH")
     if write:
         confirmation = any(p["name"] == "force" for p in options)
-        if any(p["type"] == "filename" for p in required) and row["response"] != "stream":
+        if any(p["type"] == "filename" and p["name"] not in files.values() for p in required) and row["response"] != "stream":
             return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean", "complex type"} for p in required):
@@ -445,6 +453,10 @@ def generate(row):
         bindings, nullable = [], []
         for wire, source, kind in op["body"]:
             target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
+            if source in files:
+                if source == "key_details":
+                    wire += ".publicKeyContent"
+                source, kind = files[source], "file"
             if source in nested:
                 for key, arg, typ, include_null in nested[source]:
                     member = wire + "." + key
@@ -569,6 +581,10 @@ def generate(row):
         extra = next((p for p in options if p["name"] == "display_name" and p["type"] == "text"), None)
         if extra:
             required.append(extra)
+    for param in options:
+        if param["name"] in files.values() and param not in required:
+            required.append(param)
+    inputs = {}
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
         if any(source == p["name"] and kind == "json" for _, source, kind in op["body"]):
@@ -577,6 +593,9 @@ def generate(row):
             value = "{}"
         if p["type"] == "choice":
             value = p["choices"][0]
+        if p["name"] in files.values():
+            value = "fixture-" + p["name"]
+            inputs[value] = f"example {p['name']}\nsecond line\n"
         argv.extend([p["flags"][0], value])
     for _, source, kind in op["body"]:
         if kind != "strings":
@@ -601,7 +620,16 @@ def generate(row):
         rows.append(dict(rows[0], id="second"))
     if row["verb"] == "DELETE" or (write and confirmation):
         argv.append("--force")
-    case = capture(argv, body, op)
+    if inputs:
+        with tempfile.TemporaryDirectory() as folder:
+            for name, content in inputs.items():
+                (Path(folder) / name).write_bytes(content.encode())
+            expanded = [str(Path(folder) / arg) if arg in inputs else arg for arg in argv]
+            case = capture(expanded, body, op)
+            if case:
+                case.update(argv=argv, files=inputs)
+    else:
+        case = capture(argv, body, op)
     if case is None:
         return "reference callback"
     if write and not op.get("payload"):

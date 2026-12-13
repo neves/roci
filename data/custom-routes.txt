@@ -3,6 +3,9 @@ adm vulnerability-audit create-vulnerability-audit-external-resource-vulnerabili
 adm vulnerability-audit create-vulnerability-audit-oci-resource-vulnerability-audit-source
 adm vulnerability-audit create-vulnerability-audit-unknown-source-vulnerability-audit-source
 analytics analytics-instance create
+analytics analytics-instance create-vanity-url
+analytics analytics-instance update-vanity-url
+api-gateway certificate create
 apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack
 apm-synthetics dedicated-vantage-point update-with-oracle-rm-stack
 apm-synthetics monitor create-browser-monitor
@@ -57,6 +60,9 @@ audit config update
 audit event list
 bastion bastion create
 bastion bastion update
+bastion session create
+bastion session create-managed-ssh
+bastion session create-port-forwarding
 batch batch-context create-oci-logging-configuration
 bds instance install-patch
 bds instance install-patch-batching-based-odh-patching-config
@@ -129,6 +135,7 @@ compute image-capability-schema create
 compute image-capability-schema delete
 compute image-capability-schema get
 compute image-capability-schema update
+compute instance-console-connection create
 compute pic agreements get
 compute pic subscription create
 compute-management instance-pool lb-attachment attach
@@ -585,6 +592,7 @@ integration work-request list
 jms fleet-agent-configuration update
 kms management key-version create
 kms management key-version schedule-deletion
+lb certificate create
 lb load-balancer create
 lb nsg update
 limits-increase item cancel
