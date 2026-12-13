@@ -9,6 +9,7 @@ mod operation;
 mod output;
 mod parameters;
 mod parser;
+mod query;
 mod rc;
 mod service_error;
 mod signer;

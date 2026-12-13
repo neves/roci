@@ -259,3 +259,17 @@ fn repeated_page_tokens_terminate_without_duplicate_output() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn query_runtime_errors_do_not_print_unfiltered_data() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(["os", "ns", "get", "--query", "sort(data)"]);
+    let exchange = serde_json::from_value(serde_json::json!({"path":"/n","reply":"demo"})).unwrap();
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr).unwrap().contains("sort"));
+}

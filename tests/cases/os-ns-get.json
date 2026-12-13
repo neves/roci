@@ -304,5 +304,185 @@
       "reply": "demo",
       "raw": true
     }
+  },
+  {
+    "id": "os-ns-get-querycases3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data["
+    ],
+    "stdout": "",
+    "stderr": "IncompleteExpressionError: Invalid jmespath expression: Incomplete expression:\n\"data[\"\n      ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-querycases7",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data.bad-key"
+    ],
+    "stdout": "",
+    "stderr": "If a key name has any characters besides [a-z, A-Z, 0-9, _], it needs to be escaped.\nIn bash or similar \"NIX\" based shells used in \"NIX\" environment, escaping can be done byusing double quotes inside single quotes.\ne.g. --query 'data[*].\"display-name\"'\nIf using PowerShell in Windows environment, escaping can be done by using double quoteswith double escape character `.\ne.g. --query data[*].`\"display-name`\"\nLexerError: Bad jmespath expression: Unknown token '-':\ndata.bad-key\n        ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-morequery4",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "no_such(data)"
+    ],
+    "stdout": "",
+    "stderr": "UnknownFunctionError: Unknown function: no_such()\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-morequery5",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "["
+    ],
+    "stdout": "",
+    "stderr": "IncompleteExpressionError: Invalid jmespath expression: Incomplete expression:\n\"[\"\n  ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-errs0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data."
+    ],
+    "stdout": "",
+    "stderr": "ParseError: Expecting: ['quoted_identifier', 'unquoted_identifier', 'lbracket', 'lbrace'], got: eof: Parse error at column 5, token \"\" (EOF), for expression:\n\"data.\"\n      ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-errs1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data..foo"
+    ],
+    "stdout": "",
+    "stderr": "ParseError: Expecting: ['quoted_identifier', 'unquoted_identifier', 'lbracket', 'lbrace'], got: dot: Parse error at column 5, token \".\" (DOT), for expression:\n\"data..foo\"\n      ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-errs2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data[?"
+    ],
+    "stdout": "",
+    "stderr": "IncompleteExpressionError: Invalid jmespath expression: Incomplete expression:\n\"data[?\"\n       ^\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-errs3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "length()"
+    ],
+    "stdout": "",
+    "stderr": "ArityError: Expected 1 argument for function length(), received 0\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-arity0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "contains(data)"
+    ],
+    "stdout": "",
+    "stderr": "ArityError: Expected 2 arguments for function contains(), received 1\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-arity1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "length(data,data)"
+    ],
+    "stdout": "",
+    "stderr": "ArityError: Expected 1 argument for function length(), received 2\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
   }
 ]

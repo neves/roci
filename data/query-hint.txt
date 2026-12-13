@@ -1,0 +1,5 @@
+If a key name has any characters besides [a-z, A-Z, 0-9, _], it needs to be escaped.
+In bash or similar "NIX" based shells used in "NIX" environment, escaping can be done byusing double quotes inside single quotes.
+e.g. --query 'data[*]."display-name"'
+If using PowerShell in Windows environment, escaping can be done by using double quoteswith double escape character `.
+e.g. --query data[*].`"display-name`"

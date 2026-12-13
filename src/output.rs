@@ -26,7 +26,7 @@ pub fn write(
         if let Some(expression) = &format.query {
             let result = jmespath::compile(expression)
                 .and_then(|expr| expr.search(&envelope))
-                .map_err(|e| e.to_string())?;
+                .map_err(crate::query::diagnostic)?;
             envelope = serde_json::to_value(result.as_ref()).expect("JMESPath result");
             if envelope.is_null() {
                 eprintln!("Query returned empty result, no output to show.");
