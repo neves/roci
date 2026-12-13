@@ -290,6 +290,7 @@ db database convert-to-pdb-sync-rollback
 db database enable-database-management
 db database modify-database-management
 db database restore
+db database update
 db database upgrade-rollback
 db database upgrade-with-database-software-image
 db database upgrade-with-db-home
@@ -475,7 +476,9 @@ devops deploy-stage update-oke-helm-chart-stage
 devops deploy-stage update-shell-stage
 devops deploy-stage update-wait-stage
 devops deployment approve
+devops deployment create-pipeline-deployment
 devops deployment create-pipeline-redeployment
+devops deployment create-single-stage-deployment
 devops deployment create-single-stage-redeployment
 devops deployment list
 devops deployment update
@@ -683,6 +686,18 @@ network nsg update
 network nsg vnics list
 network private-ip update
 network virtual-circuit create
+network-firewall address-list bulk-upload
+network-firewall application bulk-upload
+network-firewall application-group bulk-upload
+network-firewall decryption-profile bulk-upload
+network-firewall decryption-rule bulk-upload
+network-firewall mapped-secret bulk-upload
+network-firewall nat-rule bulk-upload
+network-firewall security-rule bulk-upload
+network-firewall service bulk-upload
+network-firewall service-list bulk-upload
+network-firewall tunnel-inspection-rule bulk-upload
+network-firewall url-list bulk-upload
 nosql index create
 nosql row update
 nosql table create-replica

@@ -347,7 +347,7 @@ def generate(row):
     nonblank, nested = [], {}
     if row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
-        if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
+        if len(targets) != 1 or set(actions) - {"invoke", "pop", "parse_json_parameter"}:
             return "callback"
         ref, *metadata = targets[0]
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))

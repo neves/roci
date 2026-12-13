@@ -1583,3 +1583,26 @@ fn wrapper_flags_override_the_inverted_defaults() {
     req.body = r#"{"displayName": "example1", "areHooksEnabled": false, "shouldSkipRenderSubchartNotes": false, "shouldNotWait": false, "deployStageType": "OKE_HELM_CHART_DEPLOYMENT"}"#.into();
     check(&case).unwrap();
 }
+
+#[test]
+fn bulk_upload_file_is_parsed_before_dispatch() {
+    let home = tempfile::tempdir().unwrap();
+    let input = home.path().join("input.json");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.env_clear().envs(std::env::vars().filter(|(k,_)|k=="LLVM_PROFILE_FILE"))
+        .args("network-firewall address-list bulk-upload --network-firewall-policy-id example0 --bulk-upload-address-lists-details".split_whitespace())
+        .arg(format!("file://{}",input.display()));
+    std::fs::write(&input, "not json").unwrap();
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr)
+        .starts_with("Parameter 'bulk_upload_address_lists_details' must be in JSON format."));
+    std::fs::write(&input, r#"{"items":[{"name":"example","addresses":[]}]}"#).unwrap();
+    let exchange=serde_json::from_value(serde_json::json!({
+        "path":"/20230501/networkFirewallPolicies/example0/addressLists/actions/bulkUpload",
+        "method":"POST","body":r#"{"items": [{"name": "example", "addresses": []}]}"#,"reply":"example"
+    })).unwrap();
+    let out = support::run(&mut cmd, &exchange).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty() && out.stderr.is_empty());
+}

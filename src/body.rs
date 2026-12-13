@@ -32,6 +32,9 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         if !json {
             return Ok(Some(raw.clone()));
         }
+        if op.service == "network_firewall" && source.starts_with("bulk_upload_") {
+            return parse_named(source, raw).map(|value| Some(encode(&value)));
+        }
         return parse(source, raw).map(|value| Some(encode(&value)));
     }
     if op.no_payload {
@@ -72,7 +75,11 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
 }
 
 fn parse(name: &str, raw: &str) -> Result<Value> {
-    crate::input::json(&name.replace('_', "-"), raw).map_err(|error| match error {
+    parse_named(&name.replace('_', "-"), raw)
+}
+
+fn parse_named(name: &str, raw: &str) -> Result<Value> {
+    crate::input::json(name, raw).map_err(|error| match error {
         Failure::Usage(s) | Failure::Missing(s) => s.into(),
     })
 }
