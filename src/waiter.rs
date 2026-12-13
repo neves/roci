@@ -4,9 +4,13 @@ use std::time::{Duration, Instant};
 pub enum Timeout {
     Resource,
     Deletion,
+    Work,
 }
 impl std::fmt::Display for Timeout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if matches!(self, Self::Work) {
+            return f.write_str("Failed to wait until the work request entered the specified state. Outputting last known resource state");
+        }
         if matches!(self, Self::Deletion) {
             return f.write_str("Failed to wait until the resource entered the specified state. Please retrieve the resource to find its current state");
         }
@@ -25,13 +29,15 @@ pub struct Waiter {
 impl Waiter {
     pub fn begin(
         states: &[String],
+        work: bool,
         original: serde_json::Value,
         max: Option<i64>,
         interval: Option<i64>,
     ) -> Self {
+        let subject = if work { "work request" } else { "resource" };
         let suffix = if states.len() == 1 { "," } else { "" };
         eprintln!(
-            "Action completed. Waiting until the resource has entered state: ('{}'{suffix})",
+            "Action completed. Waiting until the {subject} has entered state: ('{}'{suffix})",
             states.join("', '")
         );
         Self {

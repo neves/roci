@@ -129,6 +129,8 @@ pub fn execute<'a>(
     let mut body = crate::body::serialize(op, args)?;
 
     let deleting = op.delete_poll.is_some();
+    let work = op.work_poll.is_some();
+    let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
     let agent = ureq::AgentBuilder::new()
@@ -288,7 +290,8 @@ pub fn execute<'a>(
                             return Err(err);
                         }
                         if let Some(wait) = &mut waiter {
-                            eprintln!("Encountered error while waiting for resource to enter the specified state. Outputting last known resource state");
+                            let subject = if work { "work request" } else { "resource" };
+                            eprintln!("Encountered error while waiting for {subject} to enter the specified state. Outputting last known resource state");
                             return crate::output::write(
                                 &mut std::io::stdout().lock(),
                                 wait.original.take(),
@@ -342,6 +345,7 @@ pub fn execute<'a>(
                 .map(|_| ())
                 .map_err(Into::into);
         }
+        let work_id = response.header("opc-work-request-id").map(str::to_owned);
         let next = response.header("opc-next-page").map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if let Some(states) = args.get("wait_for_state") {
@@ -351,7 +355,7 @@ pub fn execute<'a>(
                 let key = if deleting {
                     "lifecycleState"
                 } else {
-                    "lifecycle-state"
+                    state_field
                 };
                 if !states.iter().any(|s| data[key] == *s) {
                     if wait.pause() {
@@ -366,13 +370,30 @@ pub fn execute<'a>(
                         None,
                         &format,
                     )
-                    .and(Err(crate::waiter::Timeout::Resource.into()));
+                    .and(Err(if work {
+                        crate::waiter::Timeout::Work
+                    } else {
+                        crate::waiter::Timeout::Resource
+                    }
+                    .into()));
                 }
                 if deleting {
                     return Ok(());
                 }
             } else {
-                if let Some(poll) = op.delete_poll.as_deref() {
+                if let Some(poll) = op.work_poll.as_deref() {
+                    let Some(id) = work_id else {
+                        println!("Encountered error while waiting for work request to enter the specified state. Outputting last known resource state");
+                        return crate::output::write(
+                            &mut std::io::stdout().lock(),
+                            data,
+                            None,
+                            &format,
+                        );
+                    };
+                    params.insert("work_request_id".into(), vec![id]);
+                    op = poll;
+                } else if let Some(poll) = op.delete_poll.as_deref() {
                     op = poll;
                 } else {
                     let Some(id) = data["id"].as_str() else {
@@ -383,6 +404,7 @@ pub fn execute<'a>(
                 }
                 waiter = Some(crate::waiter::Waiter::begin(
                     states,
+                    work,
                     data,
                     number("max_wait_seconds"),
                     number("wait_interval_seconds"),

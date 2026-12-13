@@ -45,10 +45,14 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body):
+def capture(argv, body, op):
     seen = []
     headers = {}
     waiting = "--wait-for-state" in argv and "--force" in argv
+    work = "work_poll" in op
+    if work:
+        wire = "status" if op["state_field"] == "status" else "lifecycleState"
+        result_body = {wire: argv[argv.index("--wait-for-state")+1]}
     pages = "--all" in argv
     second = json.loads(json.dumps(body)) if pages else None
     if pages:
@@ -63,6 +67,11 @@ def capture(argv, body):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if work and request.method == "GET":
+            response._content = json.dumps(result_body).encode()
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if waiting and request.method == "GET":
             response.status_code = 404
             response._content = b'{"code":"NotFound","message":"absent"}'
@@ -70,6 +79,8 @@ def capture(argv, body):
             response.url, response.request = request.url, request
             return response
         if request.method == "DELETE" and not request.body:
+            if work:
+                response.headers["opc-work-request-id"] = "work-example"
             response.status_code = 204
             response._content = b""
             response._content_consumed = True
@@ -95,6 +106,17 @@ def capture(argv, body):
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+    if waiting and op.get("unavailable_waiter"):
+        if result.exit_code or len(seen)!=1:
+            return None
+        return dict(argv=argv,request=dict(path=seen[0][1],method="DELETE",status=204,reply=None),
+                    stdout=result.stdout, stderr=result.stderr, exitCode=0)
+    if work:
+        if result.exit_code or len(seen)!=2 or [m for m,_ in seen] != ["DELETE","GET"]:
+            return None
+        request = dict(path=seen[0][1], reply=None, method="DELETE", status=204, work="work-example",
+                       pages=[dict(path=seen[1][1], reply=result_body, status=200)])
+        return dict(argv=argv,request=request,stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if waiting:
         if result.exit_code or len(seen) != 2 or seen[0][0] != "DELETE" or seen[1][0] != "GET":
             return None
@@ -154,10 +176,21 @@ def delete_waiter(command, row, client, op, wait):
     getter = call.args[1]
     method = getter.func.attr
     if not hasattr(client, method):
-        return "missing poll client"
+        op["unavailable_waiter"] = True
+        return None
     work = "opc-work-request-id" in ast.unparse(getter)
     if work:
-        return "work request waiter"
+        poll = operations.operation(client, method)
+        if poll["method"] != "GET" or poll["domain"] != op["domain"]:
+            return "external poll"
+        model = MODULE_TO_TYPE_MAPPINGS[row["spec"]][poll["response"]]
+        poll["model"] = fields(model)
+        poll["response"] = "Model"
+        poll["path_params"] = [(wire, "work_request_id") for wire, _ in poll["path_params"]]
+        poll.update(query=[], headers=[])
+        op["work_poll"] = poll
+        op["state_field"] = call.args[2].value.replace("_", "-")
+        return None
     if not any(k.arg == "succeed_on_not_found" for k in call.keywords):
         return "strict lifecycle waiter"
     poll = operations.operation(client, method)
@@ -288,11 +321,13 @@ def generate(row):
         rows.append(dict(rows[0], id="second"))
     if row["verb"] == "DELETE":
         argv.append("--force")
-    case = capture(argv, body)
+    case = capture(argv, body, op)
     if case is None:
         return "reference callback"
     case["id"] = "generated-" + "-".join(words)
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:
+        return op, case
+    if "work_poll" in op:
         return op, case
     if download or (response == "Empty" and not case["stdout"]):
         return op, case

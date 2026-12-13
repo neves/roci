@@ -19,6 +19,8 @@ pub struct Operation {
     #[serde(default)]
     pub unavailable_waiter: bool,
     pub delete_poll: Option<Box<Operation>>,
+    pub work_poll: Option<Box<Operation>>,
+    pub state_field: Option<&'static str>,
     #[serde(default)]
     pub paginate: bool,
     pub discriminator: Option<&'static str>,

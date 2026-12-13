@@ -653,3 +653,44 @@ fn deletion_poll_only_accepts_not_found_as_success() {
         .unwrap()
         .contains("Forbidden"));
 }
+
+#[test]
+fn a_missing_work_id_does_not_trigger_another_delete() {
+    let mut case = generated_case("adm knowledge-base delete");
+    let request = case.request.as_mut().unwrap();
+    request.work = None;
+    request.pages.clear();
+    case.stdout="Encountered error while waiting for work request to enter the specified state. Outputting last known resource state\n".into();
+    case.stderr.clear();
+    check(&case).unwrap();
+}
+
+#[test]
+fn work_request_timeout_uses_the_original_result() {
+    let mut case = generated_case("adm knowledge-base delete");
+    case.request.as_mut().unwrap().pages[0].reply["status"] = "IN_PROGRESS".into();
+    case.argv.extend(["--max-wait-seconds".into(), "0".into()]);
+    case.stderr.push_str("Failed to wait until the work request entered the specified state. Outputting last known resource state\n");
+    case.exit_code = 2;
+    case.stdout.clear();
+    check(&case).unwrap();
+}
+
+#[test]
+fn work_request_errors_show_the_poll_failure_and_stop() {
+    let mut case = generated_case("adm knowledge-base delete");
+    let request = case.request.as_mut().unwrap();
+    request.pages[0].status = Some(403);
+    request.pages[0].reply = serde_json::json!({"code":"Forbidden","message":"denied"});
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(case.argv);
+    let output = support::run(&mut command, request).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("Encountered error while waiting for work request"));
+    assert!(stderr.contains("Forbidden"));
+}
