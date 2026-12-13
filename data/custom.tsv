@@ -173,7 +173,6 @@ count	behavior	command	delegates
 1	callback:confirm,prompt,read	setup pkcs11-auth	[]
 1	callback:confirm,read,write	session export	[]
 1	callback:invoke,pop	network public-ip get	[]
-1	callback:pop	os object restore	[]
 1	callback:prompt	setup bootstrap	[]
 1	callback:prompt,read	session import	[]
 1	callback:read	session terminate	[]

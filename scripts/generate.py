@@ -147,7 +147,7 @@ def capture(argv, body, op):
         return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if result.exit_code or len(seen) != (2 if pages else 1):
         return None
-    if (result.stderr and op["response"] != "ObjectRestoreStatus"
+    if (result.stderr and op["response"] != "ObjectRestoreStatus" and op.get("name") != "restore_objects"
             and result.stderr != "Unable to wait for the work request to enter the specified state\n"):
         return None
     method, path = seen[0]
@@ -377,6 +377,7 @@ def generate(row):
     object_versions = path == "os object list-object-versions"
     object_list = path == "os object list"
     object_head = path in {"os object head", "os object restore-status"}
+    object_restore = path == "os object restore"
     words = path.split()
     command = cli
     for word in words:
@@ -470,14 +471,14 @@ def generate(row):
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["namespace_name"] = "namespace"
-    if object_head:
+    if object_head or object_restore:
         module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
-        command = module.head_object
+        command = module.restore_objects if object_restore else module.head_object
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename.update(namespace_name="namespace", object_name="name")
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route or object_list or object_head) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route or object_list or object_head or object_restore) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -565,7 +566,7 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
-    if (object_list or object_head) and not any(p["name"] == "namespace" for p in required):
+    if (object_list or object_head or object_restore) and not any(p["name"] == "namespace" for p in required):
         required.insert(0, next(p for p in options if p["name"] == "namespace"))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
@@ -601,7 +602,10 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if image_transfer:
+        if object_restore:
+            op["body"] = [("objectName", "name", "str"), ("hours", "hours", "int"),
+                          ("versionId", "version_id", "str")]
+        elif image_transfer:
             if action == "export":
                 op["body"] = image_fields
             else:

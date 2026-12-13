@@ -831,6 +831,7 @@ optimizer resource-action-summary filter-resource-actions
 os object head
 os object list
 os object list-object-versions
+os object restore
 os object restore-status
 os replication create-replication-policy
 os-management-hub event list

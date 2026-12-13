@@ -187,6 +187,7 @@ pub fn execute<'a>(
     let object_versions = op.service == "object_storage" && op.name == "list_object_versions";
     let object_names = op.service == "object_storage" && op.name == "list_objects";
     let object_listing = object_versions || object_names;
+    let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_metadata = matches!(
         op.response,
         crate::operation::Response::ObjectHead | crate::operation::Response::ObjectRestoreStatus
@@ -212,7 +213,7 @@ pub fn execute<'a>(
     let size = number("page_size")
         .filter(|n| *n != 0)
         .or(object_listing.then_some(100));
-    let object_request_id = (object_listing || object_metadata).then(|| {
+    let object_request_id = (object_listing || object_metadata || object_restore).then(|| {
         opts.request_id
             .clone()
             .filter(|id| !id.is_empty())
@@ -590,7 +591,7 @@ pub fn execute<'a>(
                         if let Some(parameter) = namespace_parameter {
                             return Err(crate::namespace::lookup_error(command, parameter).into());
                         }
-                        if object_metadata {
+                        if object_metadata || object_restore {
                             return Err(crate::output::StdoutError(err.to_string()).into());
                         }
                         if deleting {
@@ -616,12 +617,20 @@ pub fn execute<'a>(
             }
         };
         if !(response.status() == 200
+            || (object_restore && (200..300).contains(&response.status()))
             || (response.status() == 204
                 && (method == "DELETE"
                     || matches!(op.response, crate::operation::Response::Empty)))
             || (stream && !head && response.status() == 206))
         {
             return Err(format!("unexpected HTTP status {}", response.status()).into());
+        }
+        if object_restore && !lookup_namespace && response.status() == 200 {
+            eprintln!(
+                "This object will be available for download in about 1 hour. Use 'oci os object restore-status -ns {} -bn {} --name {}' command to check the status.",
+                params["namespace"][0], params["bucket_name"][0], params["name"][0]
+            );
+            return Ok(());
         }
         if head {
             object_probe = false;

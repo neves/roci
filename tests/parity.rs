@@ -3136,3 +3136,73 @@ fn object_restore_status_reports_the_archive_state() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn object_restore_sends_version_and_hours_and_reports_availability() {
+    for status in [200, 201, 202, 204] {
+        let mut case: Case = serde_json::from_value(serde_json::json!({
+            "id": format!("object-restore-http-{status}"),
+            "argv": ["os", "object", "restore", "-ns", "store", "-bn", "bucket", "--name", "obj"],
+            "request": {"method": "POST", "path": "/n/store/b/bucket/actions/restoreObjects", "reply": null,
+                "status": status, "body": r#"{"objectName": "obj"}"#},
+            "stdout": "",
+            "stderr": "",
+            "exitCode": 0,
+        })).unwrap();
+        if status == 200 {
+            case.argv.drain(3..5);
+            case.argv.extend([
+                "--hours".into(),
+                "24".into(),
+                "--version-id".into(),
+                "version".into(),
+                "--opc-request-id".into(),
+                "restore-case".into(),
+            ]);
+            let request = case.request.as_mut().unwrap();
+            request.namespace = Some("store".into());
+            request.body = r#"{"objectName": "obj", "hours": 24, "versionId": "version"}"#.into();
+            request
+                .headers
+                .insert("opc-client-request-id".into(), "restore-case".into());
+            case.stderr = "This object will be available for download in about 1 hour. Use 'oci os object restore-status -ns store -bn bucket --name obj' command to check the status.\n".into();
+        }
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn object_restore_reports_a_rejected_request() {
+    let exchange: support::Exchange = serde_json::from_value(serde_json::json!({
+        "method":"POST", "path":"/n/store/b/bucket/actions/restoreObjects", "status":400,
+        "body": r#"{"objectName": "obj", "hours": -1}"#,
+        "reply":{"code":"InvalidParameter","message":"invalid hours"},
+    }))
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .args([
+            "os",
+            "object",
+            "restore",
+            "-ns",
+            "store",
+            "-bn",
+            "bucket",
+            "--name",
+            "obj",
+            "--hours",
+            "-1",
+            "--no-retry",
+        ]);
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(stdout.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+    assert_eq!(json["operation_name"], "restore_objects");
+    assert_eq!(json["code"], "InvalidParameter");
+}
