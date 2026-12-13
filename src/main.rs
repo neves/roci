@@ -4,6 +4,7 @@ mod datetime;
 mod endpoint;
 mod help;
 mod index;
+mod input;
 mod namespace;
 mod operation;
 mod output;

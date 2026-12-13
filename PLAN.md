@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R26.** Take the first open item, split broad items into smaller
+**Start with R27.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -114,7 +114,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R25a** Query response envelopes with JMESPath and format raw string results.
 - [x] **R25b** Match incomplete expressions, invalid identifiers, unknown functions and argument counts.
 - [x] **R25c** Resolve named RC queries after the response arrives.
-- [ ] **R26** Read JSON arguments from `file://`, then stdin. Test malformed
+- [x] **R26** Read JSON arguments from `file://`, then stdin. Test malformed
   input before any request is sent.
 - [ ] **R27** Merge `--from-json` with flags. Cover generated JSON templates
   separately and assert they require no credentials.

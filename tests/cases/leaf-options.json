@@ -198,5 +198,44 @@
     "stdout": "Usage: oci dns zone list [OPTIONS]\n\nError: Invalid value for '--time-created-greater-than-or-equal-to': Value 0 is not a value Unix time. The following datetime formats are supported:\n\n    YYYY-MM-DDTHH:mm:ss.ssssssTZD (UTC) with microseconds, e.g. 2017-09-15T20:30:00.123456Z\n    YYYY-MM-DDTHH:mm:ss.sssTZD (UTC) with milliseconds, e.g. 2017-09-15T20:30:00.123Z\n    YYYY-MM-DDTHH:mm:ssTZD (UTC) without milliseconds, e.g. 2017-09-15T20:30:00Z\n    YYYY-MM-DDTHH:mmTZD (UTC) with minute precision, e.g. 2017-09-15T20:30Z\n    YYYY-MM-DDTHH:mm:ssTZD (timzone with offset) with microseconds, e.g. 2017-09-15T12:30:00.456789-08:00, 2017-09-15T12:30:00.456789-0800\n    YYYY-MM-DDTHH:mm:ssTZD (timzone with offset) with milliseconds, e.g. 2017-09-15T12:30:00.456-08:00, 2017-09-15T12:30:00.456-0800\n    YYYY-MM-DDTHH:mm:ssTZD (timezone with offset) without milliseconds, e.g. 2017-09-15T12:30:00-08:00, 2017-09-15T12:30:00-0800\n    YYYY-MM-DDTHH:mmTZD (timezone with offset) with minute precision, e.g. 2017-09-15T12:35-08:00, 2017-09-15T12:35-0800\n    YYYY-MM-DD HH:mm, e.g. 2017-09-15 17:25. The timezone for this date will be taken as UTC. (Needs to be surrounded by single or double quotes)\n    YYYY-MM-DD, e.g. 2017-09-15. This date will be taken as midnight UTC of that day\n    Unix time in seconds, e.g. 1412195400\n    \n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
     "stderr": "",
     "exitCode": 2
+  },
+  {
+    "id": "input-errors-1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "-"
+    ],
+    "stdout": "",
+    "stderr": "Parameter 'from-json' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+    "exitCode": 1
+  },
+  {
+    "id": "input-errors-2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "[1]"
+    ],
+    "stdout": "",
+    "stderr": "We expect a JSON object to be provided to --from-json\n",
+    "exitCode": 1
+  },
+  {
+    "id": "input-errors-3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "file://-"
+    ],
+    "stdout": "",
+    "stderr": "The specified file 'file://-' did not exist  (Resolved to path: '-')\n",
+    "exitCode": 1
   }
 ]

@@ -105,6 +105,20 @@ pub fn parse(
     if help {
         return Ok(values);
     }
+    if let Some(input) = values.get("from_json") {
+        let value = crate::input::json("from-json", &input[0])?;
+        if !(value.is_object()
+            || value.is_null()
+            || value == false
+            || value == 0
+            || value == ""
+            || value.as_array().is_some_and(Vec::is_empty))
+        {
+            return Err(Failure::Missing(
+                "We expect a JSON object to be provided to --from-json".into(),
+            ));
+        }
+    }
     let mut missing = vec![];
     for param in &params {
         if !values.contains_key(&param.name) {

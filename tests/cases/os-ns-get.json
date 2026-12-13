@@ -519,5 +519,49 @@
     "stdout": "demo\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "os-ns-get-fromjson1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "not-json"
+    ],
+    "stdout": "",
+    "stderr": "Parameter 'from-json' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+    "exitCode": 1
+  },
+  {
+    "id": "os-ns-get-fromjson2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "[]"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-fromjson5",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "file://unknown-mock.json"
+    ],
+    "stdout": "",
+    "stderr": "The specified file 'file://unknown-mock.json' did not exist  (Resolved to path: 'unknown-mock.json')\n",
+    "exitCode": 1
   }
 ]
