@@ -86,14 +86,35 @@ fn ca_bundle_priority_and_untrusted_server() {
     );
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
-    for mode in ["flag", "oci", "requests", "curl", "unknown"] {
+    for mode in [
+        "flag", "oci", "requests", "curl", "unknown", "proxy", "proxy-rc",
+    ] {
         let mut cmd = cli(home.path());
-        cmd.args([
-            "--endpoint",
-            &format!("https://{}", listener.local_addr().unwrap()),
-        ])
-        .env("CURL_CA_BUNDLE", "other");
+        let endpoint = if mode.starts_with("proxy") {
+            "https://127.0.0.1:1".into()
+        } else {
+            format!("https://{}", listener.local_addr().unwrap())
+        };
+        cmd.args(["--endpoint", &endpoint])
+            .env("CURL_CA_BUNDLE", "other");
         match mode {
+            "proxy" | "proxy-rc" => {
+                let proxy = format!("http://user:pass@{}/", listener.local_addr().unwrap());
+                let setting = if mode == "proxy" {
+                    "http://127.0.0.1:1"
+                } else {
+                    &proxy
+                };
+                fs::write(
+                    home.path().join("rc"),
+                    format!("[OCI_CLI_SETTINGS]\nproxy={setting}\n"),
+                )
+                .unwrap();
+                cmd.args(["--cli-rc-file", "rc", "--cert-bundle", "trusted"]);
+                if mode == "proxy" {
+                    cmd.args(["--proxy", &proxy]);
+                }
+            }
             "flag" => {
                 cmd.env("OCI_CLI_CERT_BUNDLE", "other")
                     .args(["--cert-bundle", "~/trusted"]);
@@ -126,6 +147,22 @@ fn ca_bundle_priority_and_untrusted_server() {
         socket
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
+        if mode.starts_with("proxy") {
+            let mut handshake = BufReader::new(&socket);
+            let mut text = String::new();
+            while !text.ends_with("\r\n\r\n") {
+                assert_ne!(handshake.read_line(&mut text).unwrap(), 0);
+            }
+            assert!(text.starts_with("CONNECT 127.0.0.1:1 HTTP/1.1"));
+            assert!(text
+                .to_lowercase()
+                .contains("proxy-authorization: basic dxnlcjpwyxnz"));
+            assert!(!text.contains("test/test/00"));
+            handshake
+                .get_mut()
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+        }
         let mut stream = BufReader::new(StreamOwned::new(
             ServerConnection::new(config.clone()).unwrap(),
             socket,
@@ -137,8 +174,17 @@ fn ca_bundle_priority_and_untrusted_server() {
             while !headers.ends_with("\r\n\r\n") {
                 assert_ne!(stream.read_line(&mut headers).unwrap(), 0);
             }
-            assert!(headers.starts_with("GET /20160918/regions HTTP/1.1"));
+            let target = if mode.starts_with("proxy") {
+                "https://127.0.0.1:1"
+            } else {
+                ""
+            };
+            assert_eq!(
+                headers.lines().next().unwrap(),
+                format!("GET {target}/20160918/regions HTTP/1.1")
+            );
             assert!(headers.contains("test/test/00"));
+            assert!(!headers.to_ascii_lowercase().contains("proxy-authorization"));
             stream
                 .get_mut()
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]")
@@ -149,4 +195,23 @@ fn ca_bundle_priority_and_untrusted_server() {
         let out = child.join().unwrap();
         assert_eq!(out.status.success(), mode != "unknown", "{out:?}");
     }
+}
+
+#[test]
+fn bad_proxy_does_not_leak_its_password() {
+    let home = tempfile::tempdir().unwrap();
+    profile(home.path());
+    let result = cli(home.path())
+        .args([
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--proxy",
+            "invalid://test:private@localhost:1",
+        ])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    let text = String::from_utf8_lossy(&result.stderr);
+    assert!(text.contains("Invalid proxy"), "{text}");
+    assert!(!text.contains("private"));
 }

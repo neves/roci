@@ -56,3 +56,12 @@ pub fn builder(
         tls(&path).map(|config| builder.tls_config(config))
     })
 }
+
+pub fn proxied(
+    timeouts: (Duration, Duration),
+    bundle: Option<String>,
+    address: &str,
+) -> Result<ureq::Agent> {
+    let proxy = ureq::Proxy::new(address).map_err(|_| "Invalid proxy URL")?;
+    builder(timeouts, bundle).map(|service| service.proxy(proxy).build())
+}

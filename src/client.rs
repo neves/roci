@@ -19,6 +19,7 @@ pub struct Options {
     endpoint: Option<String>,
     federation: Option<String>,
     cert_bundle: Option<String>,
+    proxy: Option<String>,
     region: Option<String>,
     connect: i64,
     read: i64,
@@ -44,6 +45,9 @@ impl Options {
                     .ok()
                     .or_else(|| default(name).map(str::to_owned));
             }
+        }
+        if self.proxy.is_none() {
+            self.proxy = rc.setting("proxy").map(str::to_owned);
         }
         if self.query.is_none() {
             self.query = default("query").map(str::to_owned);
@@ -91,6 +95,7 @@ impl Options {
                 "--region" => &mut opts.region,
                 "--query" => &mut opts.query,
                 "--output" => &mut opts.output,
+                "--proxy" => &mut opts.proxy,
                 "--cert-bundle" => &mut opts.cert_bundle,
                 "--federation-endpoint" => &mut opts.federation,
                 "--endpoint" => &mut opts.endpoint,
@@ -143,7 +148,8 @@ pub fn execute<'a>(
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
-    let agent = crate::transport::builder(timeouts, opts.cert_bundle)?.build();
+    // Metadata and credential exchange requests never go through a service proxy.
+    let agent = crate::transport::builder(timeouts, opts.cert_bundle.clone())?.build();
     let mut resolved_region = None;
     let principal_auth = matches!(
         opts.auth.as_deref(),
@@ -245,6 +251,10 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
+    let service = match opts.proxy {
+        Some(proxy) => crate::transport::proxied(timeouts, opts.cert_bundle, &proxy)?,
+        None => agent.clone(),
+    };
     let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
@@ -298,7 +308,7 @@ pub fn execute<'a>(
                 },
             )?;
             let request_id = propagated.clone().unwrap_or_else(crate::request_id::fresh);
-            let mut request = agent
+            let mut request = service
                 .request(method, url.as_str())
                 .set("date", &date)
                 .set("opc-request-id", &request_id)
