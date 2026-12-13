@@ -3,7 +3,7 @@
 See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure with two entry points, `--version` (also `-v`) and
-`iam region list`. The latter reads an OCI profile and an unencrypted RSA
+`iam region list`. The latter reads an OCI profile and an RSA
 PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
 and prints the region keys and names as JSON. An empty list produces no output.
 
@@ -14,7 +14,7 @@ default values. Use standard user, tenancy, fingerprint, region and key_file ent
 The default Identity URL assumes a commercial OCI region. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
-This subset lacks retries, encrypted keys, other authentication modes, general
+This subset lacks retries, other authentication modes, general
 OCI CLI options and exact error formatting. No live account was used.
 
 ## Development
@@ -106,3 +106,8 @@ unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 Tests run with only loopback networking, a temporary HOME and a clean
 environment. The runner checks file access traces for the original OCI
 configuration path and fails if any process tried to open it.
+
+Encrypted PKCS#8 keys use `OCI_CLI_PASSPHRASE`, then the profile's
+`pass_phrase`, then a hidden terminal prompt. The CLI uses RustCrypto for
+decryption and ring for signing. The RSA generator and HTTP server in Cargo's
+development dependencies are used only for local tests.

@@ -41,6 +41,13 @@ key_file=${keyFile}
       home,
       configFile,
       keyFile,
+      encryptedKey: (type: "pkcs8" | "pkcs1") =>
+        privateKey.export({
+          type,
+          format: "pem",
+          cipher: "aes-256-cbc",
+          passphrase: "ephemeral",
+        }) + "OCI_API_KEY\n",
       pkcs8: privateKey.export({ type: "pkcs8", format: "pem" }),
       env: {
         HOME: home,

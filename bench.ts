@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { createSandbox, startFakeEndpoint, validRequest } from "./sandbox.ts";
@@ -99,7 +100,7 @@ if (check) {
       "\n[TEST]\nkey_file = ~/.oci/key.pem\n",
   );
   await chmod(config, 0o600);
-  async function run(url?: string) {
+  async function run(url?: string, env: Record<string, string> = {}) {
     const proc = Bun.spawn(
       [
         join(import.meta.dir, roci),
@@ -112,7 +113,12 @@ if (check) {
         "--config-file",
         config,
       ],
-      { env: sandbox.env, stdout: "pipe", stderr: "pipe", timeout: 10000 },
+      {
+        env: { ...sandbox.env, ...env },
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 10000,
+      },
     );
     const [code, out, err] = await Promise.all([
       proc.exited,
@@ -156,6 +162,61 @@ if (check) {
   )
     throw new Error("PKCS#8 signing failed");
 
+  const base = await Bun.file(config).text();
+  for (const type of ["pkcs8"] as const) {
+    await Bun.write(sandbox.keyFile, sandbox.encryptedKey(type));
+    for (const [password, override, ok] of [
+      ["ephemeral", "", true],
+      ["wrong", "ephemeral", true],
+      ["wrong", "", false],
+    ] as const) {
+      await Bun.write(config, base + "pass_phrase=" + password + "\n");
+      const result = await run(
+        endpoint.url,
+        override ? { OCI_CLI_PASSPHRASE: override } : {},
+      );
+      const requests = endpoint.requests.splice(0);
+      if (
+        ok
+          ? result.code !== 0 ||
+            result.err ||
+            requests.length !== 1 ||
+            !validRequest(requests[0], endpoint.url)
+          : result.code !== 1 ||
+            requests.length ||
+            result.err !==
+              "The provided key is not a private key, or the provided passphrase is incorrect.\n"
+      )
+        throw new Error(type + " encrypted key mismatch: " + result.err);
+    }
+  }
+  const nonRsa = generateKeyPairSync("ec", {
+    namedCurve: "prime256v1",
+  }).privateKey;
+  for (const invalid of [
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMAA=\n-----END ENCRYPTED PRIVATE KEY-----",
+    nonRsa.export({
+      format: "pem",
+      type: "pkcs8",
+      cipher: "aes-256-cbc",
+      passphrase: "wrong",
+    }),
+  ]) {
+    await Bun.write(sandbox.keyFile, invalid);
+    const failed = await run(endpoint.url);
+    if (
+      failed.code !== 1 ||
+      !failed.err.includes("passphrase is incorrect") ||
+      endpoint.requests.length
+    )
+      throw new Error("Bad encrypted key accepted");
+  }
+  await Bun.write(config, base + "key_file=~/absent\n");
+  const missing = await run(endpoint.url);
+  if (missing.code !== 1 || !missing.err || endpoint.requests.length)
+    throw new Error("Missing key accepted");
+  await Bun.write(config, base);
   for (const [key, message] of [
     ["invalid key", "no items found"],
     [

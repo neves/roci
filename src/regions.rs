@@ -78,7 +78,16 @@ pub fn list(opts: Options) -> Result<()> {
         field("user")?,
         field("fingerprint")?
     );
-    let auth = crate::signer::sign_get(expand(field("key_file")?)?, &key_id, &date, host, PATH)?;
+    let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
+    let auth = crate::signer::sign_get(
+        expand(field("key_file")?)?,
+        pass.as_deref()
+            .or_else(|| values.get("pass_phrase").map(String::as_str)),
+        &key_id,
+        &date,
+        host,
+        PATH,
+    )?;
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout(Duration::from_secs(30))
