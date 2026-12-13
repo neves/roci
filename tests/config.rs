@@ -90,3 +90,45 @@ fn explicit_profile_and_config_override_environment_and_defaults() {
     .contains("missing config value tenancy"));
     assert_eq!(run(&[],"missing",file),format!("ERROR: Profile 'missing' not found in config file {file} For more info about config file and how to get required information, see https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm\n"));
 }
+
+#[test]
+fn config_path_fallbacks() {
+    let home = tempfile::tempdir().unwrap();
+    let run = |env: Option<&str>| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.args(["iam", "region", "list"])
+            .env("HOME", home.path())
+            .env_remove("OCI_CLI_CONFIG_FILE")
+            .env_remove("OCI_CLI_PROFILE")
+            .env_remove("OCI_CONFIG_FILE");
+        if let Some(value) = env {
+            cmd.env("OCI_CONFIG_FILE", value);
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let path = home.path().join(".oci/config");
+    let missing=(format!("ERROR: Could not find config file at {}\nDo you want to create a new config file? [Y/n]: ",path.display()),"Abort: \n".to_owned());
+    assert_eq!(run(None), missing);
+    fs::create_dir(home.path().join(".oraclebmc")).unwrap();
+    fs::write(home.path().join(".oraclebmc/config"), "[DEFAULT]\n").unwrap();
+    assert!(run(None).1.ends_with("missing config value region\n"));
+    assert_eq!(run(Some("~/missing")), missing);
+    assert_eq!(
+        run(Some(home.path().join("absent").to_str().unwrap())),
+        missing
+    );
+    let directory = run(Some(home.path().to_str().unwrap()));
+    assert!(directory.0.is_empty() && !directory.1.is_empty());
+    fs::write(home.path().join("env"), "[DEFAULT]\nregion=us-ashburn-1\n").unwrap();
+    assert!(run(Some("~/env"))
+        .1
+        .ends_with("missing config value tenancy\n"));
+    fs::create_dir(home.path().join(".oci")).unwrap();
+    fs::write(path, "[DEFAULT]\nregion=bad/region\n").unwrap();
+    assert!(run(Some("~/env")).1.ends_with("invalid region\n"));
+}

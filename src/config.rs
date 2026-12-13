@@ -46,7 +46,29 @@ pub fn load(
         .or_else(|| env::var("OCI_CLI_CONFIG_FILE").ok());
     let name = profile_name.or_else(|| env::var("OCI_CLI_PROFILE").ok());
     let path = expand(config.as_deref().unwrap_or(DEFAULT_PATH))?;
-    let text = fs::read_to_string(&path)?;
+    let mut selected = path.clone();
+    if config.is_none() && !path.is_file() {
+        let home = path.ancestors().nth(2).unwrap_or(&path);
+        if let Some(alternate) = env::var("OCI_CONFIG_FILE").ok().filter(|s| !s.is_empty()) {
+            selected = match alternate.strip_prefix("~/") {
+                Some(relative) => home.join(relative),
+                None => alternate.into(),
+            };
+        } else {
+            let legacy = home.join(".oraclebmc/config");
+            if legacy.is_file() {
+                selected = legacy;
+            }
+        }
+    }
+    let text = match fs::read_to_string(selected) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            print!("ERROR: Could not find config file at {}\nDo you want to create a new config file? [Y/n]: ",path.display());
+            return Err("Abort: ".into());
+        }
+        Err(error) => return Err(error.into()),
+    };
     profile(&text, name.as_deref().unwrap_or("DEFAULT"), &path)
 }
 
