@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "os bucket delete": (oci.object_storage.ObjectStorageClient, "delete_bucket"),
     "dns record zone patch": (oci.dns.DnsClient, "patch_zone_records"),
     "os ns update-metadata": (oci.object_storage.ObjectStorageClient, "update_namespace_metadata"),
     "os bucket create": (oci.object_storage.ObjectStorageClient, "create_bucket"),
@@ -27,7 +28,7 @@ def operation(client, method):
     settings = {key.value: val.value for node in nodes(client.__init__)
                 if isinstance(node, ast.Dict) for key, val in zip(node.keys, node.values)
                 if isinstance(key, ast.Constant) and isinstance(val, ast.Constant)}
-    fields = {}
+    fields = {"response":"Empty"}
     headers = []
     query = []
     path_params = []
@@ -57,7 +58,7 @@ def operation(client, method):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
             fields["response"] = ast.literal_eval(node.value)
-    assert fields["method"] in ("GET", "POST", "PUT", "PATCH")
+    assert fields["method"] in ("GET", "POST", "PUT", "PATCH", "DELETE")
     body = []
     inputs = {
         "patch_zone_records": oci.dns.models.PatchZoneRecordsDetails,

@@ -115,6 +115,20 @@ fn main() -> ExitCode {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);
     }
+    if op.method == "DELETE" {
+        if values.contains_key("empty") || values.contains_key("parallel_operations_count") {
+            eprintln!("roci: bulk bucket deletion is not implemented yet");
+            return ExitCode::from(3);
+        }
+        if values.contains_key("dry_run") {
+            eprintln!("UsageError: The option --dry-run is applicable only when the --empty option is specified");
+            return ExitCode::FAILURE;
+        }
+        if !values.contains_key("force") && !confirm_delete() {
+            eprintln!("Abort: ");
+            return ExitCode::FAILURE;
+        }
+    }
     match client::execute(op, options, &values) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -129,5 +143,22 @@ fn every_enabled_operation_has_an_index_entry() {
     let registry = operation::registry();
     for name in registry.keys() {
         assert_eq!(index::lookup(name), Some(*name));
+    }
+}
+
+fn confirm_delete() -> bool {
+    use std::io::Write;
+    loop {
+        print!("Are you sure you want to delete this bucket? [y/N]: ");
+        let _ = std::io::stdout().flush();
+        let mut input = String::new();
+        if std::io::stdin().read_line(&mut input).unwrap_or_default() == 0 {
+            return false;
+        }
+        match input.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => return true,
+            "n" | "no" | "" => return false,
+            _ => println!("Error: invalid input"),
+        }
     }
 }

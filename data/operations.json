@@ -1,4 +1,31 @@
 {
+  "os bucket delete": {
+    "method": "DELETE",
+    "body": [],
+    "headers": [
+      [
+        "if-match",
+        "if_match"
+      ]
+    ],
+    "model": [],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace_name"
+      ],
+      [
+        "bucketName",
+        "bucket_name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "delete_bucket",
+    "path": "/n/{namespaceName}/b/{bucketName}",
+    "response": "Empty",
+    "query": []
+  },
   "dns record zone patch": {
     "method": "PATCH",
     "body": [

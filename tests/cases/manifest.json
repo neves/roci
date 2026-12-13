@@ -63,5 +63,10 @@
     "key": "dns record zone patch",
     "kind": "leaf",
     "cases": "dns-record-zone-patch.json"
+  },
+  {
+    "key": "os bucket delete",
+    "kind": "leaf",
+    "cases": "os-bucket-delete.json"
   }
 ]

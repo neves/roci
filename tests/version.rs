@@ -118,3 +118,17 @@ fn valid_scalar_options_pass_conversion() {
         assert_eq!(result.status.code(), Some(3), "{result:?}");
     }
 }
+
+#[test]
+fn bulk_delete_does_not_fall_through_to_single_delete() {
+    let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args("os bucket delete -ns store -bn test --empty --force".split_whitespace())
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(3));
+    assert!(String::from_utf8(result.stderr)
+        .unwrap()
+        .contains("bulk bucket deletion"));
+}

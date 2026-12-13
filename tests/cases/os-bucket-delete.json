@@ -1,0 +1,117 @@
+[
+  {
+    "id": "os-bucket-delete-put1",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--force",
+      "--if-match",
+      "etag"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "DELETE",
+      "body": "",
+      "reply": {},
+      "status": 204,
+      "headers": {
+        "if-match": "etag"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-delete-put2",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo"
+    ],
+    "exitCode": 1,
+    "stdout": "Are you sure you want to delete this bucket? [y/N]: ",
+    "stderr": "Abort: \n"
+  },
+  {
+    "id": "os-bucket-delete-delete0",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo"
+    ],
+    "exitCode": 1,
+    "stdout": "Are you sure you want to delete this bucket? [y/N]: ",
+    "stderr": "Abort: \n",
+    "stdin": "n\n"
+  },
+  {
+    "id": "os-bucket-delete-delete1",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo"
+    ],
+    "exitCode": 0,
+    "stdout": "Are you sure you want to delete this bucket? [y/N]: ",
+    "stderr": "",
+    "stdin": "yes\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "DELETE",
+      "body": "",
+      "reply": {},
+      "status": 204,
+      "headers": {}
+    }
+  },
+  {
+    "id": "os-bucket-delete-delete2",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo"
+    ],
+    "exitCode": 1,
+    "stdout": "Are you sure you want to delete this bucket? [y/N]: Error: invalid input\nAre you sure you want to delete this bucket? [y/N]: ",
+    "stderr": "Abort: \n",
+    "stdin": "what\nn\n"
+  },
+  {
+    "id": "os-bucket-delete-delete3",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--dry-run"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "UsageError: The option --dry-run is applicable only when the --empty option is specified\n"
+  }
+]

@@ -237,7 +237,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 }
             }
         };
-        if response.status() != 200 {
+        if response.status() != 200 && !(op.method == "DELETE" && response.status() == 204) {
             return Err(format!("unexpected HTTP status {}", response.status()).into());
         }
         let next = response.header("opc-next-page").map(str::to_owned);

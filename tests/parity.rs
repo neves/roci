@@ -20,6 +20,7 @@ fn wrong_version_is_rejected() {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Case {
+    stdin: Option<String>,
     id: String,
     argv: Vec<String>,
     request: Option<support::Exchange>,
@@ -37,6 +38,13 @@ fn versions() -> Vec<Case> {
 fn check(case: &Case) -> Result<(), String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command.env_clear().args(&case.argv);
+    if let Some(input) = &case.stdin {
+        use std::io::{Seek, Write};
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(input.as_bytes()).unwrap();
+        file.rewind().unwrap();
+        command.stdin(file);
+    }
     if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
         command.env("LLVM_PROFILE_FILE", profile);
     }
