@@ -249,6 +249,44 @@ fn suggest<'a>(name: &str, params: &'a [Param]) -> Option<&'a str> {
         .map(|(_, s)| s)
 }
 
+pub fn deployment(create: bool, values: &mut Values) -> Result<(), &'static str> {
+    if create && !values.contains_key("deployment_name") {
+        return Err("Usage: oci goldengate deployment create [OPTIONS]\n\nError: Missing option(s) --deployment-name.");
+    }
+    let credentials = ["admin_username", "password_secret_id", "admin_password"];
+    match values.get("credential_store").map(|v| v[0].as_str()) {
+        None if !create => {
+            if values.contains_key("identity_domain_id")
+                || credentials.iter().any(|key| values.contains_key(*key))
+            {
+                return Err("UsageError: --credential-store is required if changing admin username, password secret ID, admin password or identity domain ID.");
+            }
+        }
+        Some("IAM") => {
+            if !values.contains_key("identity_domain_id") {
+                return Err(
+                    "UsageError: --identity-domain-id is required if using IAM credential store.",
+                );
+            }
+            for key in credentials {
+                values.remove(key);
+            }
+        }
+        _ => {
+            values.remove("identity_domain_id");
+            if !values.contains_key("admin_username") {
+                return Err("UsageError: --admin-username is required if using GOLDENGATE credential store.");
+            }
+            if values.contains_key("password_secret_id") {
+                values.remove("admin_password");
+            } else if !values.contains_key("admin_password") {
+                return Err("UsageError: Either --password-secret-id or --admin-password is required if using GOLDENGATE credential store.");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

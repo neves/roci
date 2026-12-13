@@ -382,6 +382,18 @@ def generate(row):
         nested = nested_fields(fn, options)
         if path.startswith("ce "):
             nested.update(cluster_options(fn, options))
+        elif path in {"goldengate deployment create", "goldengate deployment update"}:
+            # These objects are assembled from kwargs.get() and Click file inputs.
+            credentials = [("adminUsername", "admin_username"), ("passwordSecretId", "password_secret_id"),
+                           ("adminPassword", "admin_password"), ("identityDomainId", "identity_domain_id")]
+            if path.endswith(" create"):
+                credentials[:0] = [("deploymentName", "deployment_name"), ("credentialStore", "credential_store")]
+            nested["ogg_data"] = [(key, source, "str", False) for key, source in credentials]
+            nested["ogg_data"].extend([("certificate", "certificate_file", "file", False),
+                                       ("key", "private_key_file", "file", False),
+                                       ("oggVersion", "ogg_version", "str", False)])
+            nested["maintenance_window"] = [("day", "maintenance_window_day", "str", False),
+                                            ("startHour", "maintenance_window_start_hour", "str", False)]
         elif path == "mysql channel create-from-mysql":
             nested["target"].insert(3, ("filters", "target_filters", "json", False))
             nested["target"].append(("targetType", "DBSYSTEM", "literal", False))
@@ -503,7 +515,7 @@ def generate(row):
                     wire += ".publicKeyContent"
                 source, kind = files[source], "file"
             if source in nested:
-                if path.startswith("ce ") and source in {"node_config_details", "options"}:
+                if source == "ogg_data" or (path.startswith("ce ") and source in {"node_config_details", "options"}):
                     bindings.append((wire, "", "object"))
                 for key, arg, typ, include_null in nested[source]:
                     member = wire + "." + key
@@ -631,6 +643,8 @@ def generate(row):
     for param in options:
         if param["name"] in files.values() and param not in required:
             required.append(param)
+    if path == "goldengate deployment create":
+        required.extend(p for p in options if p["name"] in ("deployment_name", "admin_username", "password_secret_id") and p not in required)
     inputs = {}
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")

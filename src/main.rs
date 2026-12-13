@@ -136,6 +136,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if matches!(
+        path.as_str(),
+        "goldengate deployment create" | "goldengate deployment update"
+    ) {
+        if let Err(message) = parameters::deployment(path.ends_with(" create"), &mut values) {
+            eprintln!("{message}");
+            return ExitCode::FAILURE;
+        }
+    }
     if path == "iam user api-key upload" {
         let literal = values.get("key").is_some_and(|v| !v[0].is_empty());
         let file = values.get("key_file");

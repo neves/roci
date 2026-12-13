@@ -551,6 +551,8 @@ goldengate connection update-microsoft-fabric-connection
 goldengate connection update-object-storage-connection
 goldengate connection update-oracle-ai-data-platform-connection
 goldengate connection update-oracle-nosql-connection
+goldengate deployment create
+goldengate deployment update
 goldengate pipeline create-zero-etl-pipeline
 iam compartment create
 iam compartment list

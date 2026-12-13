@@ -1726,3 +1726,34 @@ fn api_key_upload_sources() {
     case.stderr = "Usage: oci iam user api-key upload [OPTIONS]\n\nError: Must specify either --key or --key-file.\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn deployment_credentials_and_maintenance() {
+    for (action, flags, expected) in [
+        ("create", "--deployment-name D --credential-store IAM --identity-domain-id id --ogg-version version --maintenance-window-day MONDAY --maintenance-window-start-hour 5", r#"{"displayName": "example0", "compartmentId": "example1", "subnetId": "example2", "oggData": {"deploymentName": "D", "credentialStore": "IAM", "identityDomainId": "id", "oggVersion": "version"}, "maintenanceWindow": {"day": "MONDAY", "startHour": "5"}}"#),
+        ("update", "--credential-store GOLDENGATE --admin-username me --admin-password test", r#"{"displayName": "example1", "oggData": {"adminUsername": "me", "adminPassword": "test"}}"#),
+        ("update", "--credential-store IAM --identity-domain-id id",r#"{"displayName": "example1", "oggData": {"identityDomainId": "id"}}"#),
+        ("update", "",r#"{"displayName": "example1", "oggData": {}}"#),
+        ("create", "", "Usage: oci goldengate deployment create [OPTIONS]\n\nError: Missing option(s) --deployment-name.\n"),
+        ("create", "--deployment-name D","UsageError: --admin-username is required if using GOLDENGATE credential store.\n"),
+        ("create", "--deployment-name D --admin-username me","UsageError: Either --password-secret-id or --admin-password is required if using GOLDENGATE credential store.\n"),
+        ("update","--credential-store IAM","UsageError: --identity-domain-id is required if using IAM credential store.\n"),
+        ("update","--admin-password test","UsageError: --credential-store is required if changing admin username, password secret ID, admin password or identity domain ID.\n"),
+    ] {
+        let mut case = generated_case(&format!("goldengate deployment {action}"));
+        case.files.clear();
+        let end = case.argv.iter().position(|a| a == "--certificate-file").unwrap();
+        case.argv.truncate(end);
+        case.argv.extend(flags.split_whitespace().map(str::to_owned));
+        if action == "update" { case.argv.push("--force".into()); }
+        if expected.starts_with('{') {
+            case.request.as_mut().unwrap().body = expected.into();
+        } else {
+            case.request = None;
+            case.exit_code = 1;
+            case.stdout.clear();
+            case.stderr = expected.into();
+        }
+        check(&case).unwrap();
+    }
+}
