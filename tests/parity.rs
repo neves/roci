@@ -211,3 +211,18 @@ fn manifest_status() {
     }
     assert_eq!(report.remaining, 0);
 }
+
+#[test]
+fn full_response_requires_trailing_newline() {
+    let mut cases: Vec<Case> =
+        serde_json::from_str(include_str!("cases/iam-region-list.json")).unwrap();
+    let case = cases
+        .iter_mut()
+        .find(|case| case.id == "iam-region-list-one")
+        .unwrap();
+    assert_eq!(case.stdout.pop(), Some('\n'));
+    assert_eq!(
+        check(case).unwrap_err(),
+        "iam-region-list-one: stdout mismatch"
+    );
+}

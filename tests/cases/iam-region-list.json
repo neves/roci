@@ -1,8 +1,73 @@
 [
   {
     "id": "generated-get-iam-region-list",
-    "argv": ["iam","region","list"],
-    "request": {"path": "/20160918/regions", "reply": []},
-    "requestOnly": true, "stdout": "", "stderr": "", "exitCode": 0
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": []
+    },
+    "requestOnly": true,
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-one",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "name": "us-ashburn-1",
+          "key": "IAD",
+          "extra": "ignore"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": \"IAD\",\n      \"name\": \"us-ashburn-1\"\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-empty",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-missing-key",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "name": "example"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": \"example\"\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]
