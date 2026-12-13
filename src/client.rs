@@ -165,7 +165,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
     if response.status() != 200 {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
-    let data = read_body(response.into_reader()).and_then(|text| op.response.decode(text))?;
+    let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
     crate::output::write(&mut std::io::stdout().lock(), data)
 }
 

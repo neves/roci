@@ -1,0 +1,145 @@
+[
+  {
+    "id": "os-bucket-get-buckets0",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "store",
+      "-bn",
+      "demo"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": \"mock\",\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": {\n      \"aB\": \"value\"\n    },\n    \"name\": \"demo\",\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": \"Standard\",\n    \"time-created\": \"2024-05-01T12:34:56+00:00\",\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/demo",
+      "reply": {
+        "name": "demo",
+        "compartmentId": "mock",
+        "timeCreated": "2024-05-01T12:34:56.000Z",
+        "storageTier": "Standard",
+        "metadata": {
+          "aB": "value"
+        },
+        "extra": "ignored"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-get-buckets1",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "my ns",
+      "--name",
+      "demo"
+    ],
+    "stdout": "Usage: oci os bucket get [OPTIONS]\n\nError: Invalid value for '--namespace-name' / '--namespace' / '-ns': must contain only letters, digits, underscores, hyphens, forward slashes and periods\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "os-bucket-get-buckets2",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "store",
+      "--name",
+      "a+b"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/a%2Bb",
+      "reply": {}
+    }
+  },
+  {
+    "id": "os-bucket-get-buckets3",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "store",
+      "--name",
+      "a/b"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/a%2Fb",
+      "reply": {}
+    }
+  },
+  {
+    "id": "os-bucket-get-bucketextra0",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "my-ns",
+      "--name",
+      "a b"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": \"2020-02-03T20:30:00.123000+00:00\",\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/my-ns/b/a%20b",
+      "reply": {
+        "timeCreated": "2020-02-03T20:30:00.123Z"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-get-bucketextra1",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "my-ns",
+      "--name",
+      "abc"
+    ],
+    "stdout": "",
+    "stderr": "Exception: Failed to parse `oops` into a datetime object\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n/my-ns/b/abc",
+      "reply": {
+        "timeCreated": "oops"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-get-malformed0",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "-ns",
+      "store",
+      "--name",
+      "demo"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/demo",
+      "reply": "oops",
+      "raw": true
+    }
+  }
+]

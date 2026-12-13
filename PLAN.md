@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R21b.** Take the first open item, split broad items into smaller
+**Start with R21c.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -97,7 +97,7 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
 - [x] **R20** Execute the two existing GETs from operation metadata. Remove
   their hard-coded routes once the same parity cases pass through dispatch.
 - [x] **R21a** Encode and sign optional query parameters on namespace GET.
-- [ ] **R21b** Interpolate validated bucket paths and decode bucket responses.
+- [x] **R21b** Interpolate validated bucket paths and decode bucket responses.
 - [ ] **R21c** Map conditional headers and repeated query values.
 
 ## 4. Expand by shared Engine feature

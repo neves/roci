@@ -38,5 +38,10 @@
     "key": "leaf-options",
     "kind": "engine",
     "cases": "leaf-options.json"
+  },
+  {
+    "key": "os bucket get",
+    "kind": "leaf",
+    "cases": "os-bucket-get.json"
   }
 ]

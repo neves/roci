@@ -1,5 +1,147 @@
 {
+  "os bucket get": {
+    "model": [
+      [
+        "namespace",
+        "namespace",
+        "str"
+      ],
+      [
+        "name",
+        "name",
+        "str"
+      ],
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "metadata",
+        "metadata",
+        "dict(str, str)"
+      ],
+      [
+        "createdBy",
+        "created-by",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "etag",
+        "etag",
+        "str"
+      ],
+      [
+        "publicAccessType",
+        "public-access-type",
+        "str"
+      ],
+      [
+        "storageTier",
+        "storage-tier",
+        "str"
+      ],
+      [
+        "objectEventsEnabled",
+        "object-events-enabled",
+        "bool"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "kmsKeyId",
+        "kms-key-id",
+        "str"
+      ],
+      [
+        "isBucketKeyEnabled",
+        "is-bucket-key-enabled",
+        "bool"
+      ],
+      [
+        "objectLifecyclePolicyEtag",
+        "object-lifecycle-policy-etag",
+        "str"
+      ],
+      [
+        "approximateCount",
+        "approximate-count",
+        "int"
+      ],
+      [
+        "approximateSize",
+        "approximate-size",
+        "int"
+      ],
+      [
+        "replicationEnabled",
+        "replication-enabled",
+        "bool"
+      ],
+      [
+        "isReadOnly",
+        "is-read-only",
+        "bool"
+      ],
+      [
+        "id",
+        "id",
+        "str"
+      ],
+      [
+        "versioning",
+        "versioning",
+        "str"
+      ],
+      [
+        "autoTiering",
+        "auto-tiering",
+        "str"
+      ],
+      [
+        "bucketScope",
+        "bucket-scope",
+        "str"
+      ]
+    ],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace_name"
+      ],
+      [
+        "bucketName",
+        "bucket_name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "get_bucket",
+    "path": "/n/{namespaceName}/b/{bucketName}",
+    "response": "Bucket",
+    "query": [
+      [
+        "fields",
+        "fields"
+      ]
+    ]
+  },
   "iam region list": {
+    "model": [],
+    "path_params": [],
     "service": "identity",
     "domain": "identity",
     "name": "list_regions",
@@ -8,6 +150,8 @@
     "query": []
   },
   "os ns get": {
+    "model": [],
+    "path_params": [],
     "service": "object_storage",
     "domain": "objectstorage",
     "name": "get_namespace",

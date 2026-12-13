@@ -7,23 +7,27 @@ pub struct Operation {
     pub domain: &'static str,
     pub name: &'static str,
     pub path: &'static str,
+    pub model: Vec<(&'static str, &'static str, &'static str)>,
+    pub path_params: Vec<(&'static str, &'static str)>,
     pub query: Vec<(&'static str, &'static str)>,
     pub response: Response,
 }
 
 #[derive(Deserialize)]
 pub enum Response {
+    Bucket,
     #[serde(rename = "list[Region]")]
     Regions,
     #[serde(rename = "str")]
     String,
 }
 
-impl Response {
+impl Operation {
     pub fn decode(&self, text: String) -> crate::Result<serde_json::Value> {
-        match self {
-            Self::Regions => crate::regions::decode(text),
-            Self::String => crate::namespace::decode(text),
+        match self.response {
+            Response::Bucket => self.model_value(&serde_json::from_str(&text).unwrap_or_default()),
+            Response::Regions => crate::regions::decode(text),
+            Response::String => crate::namespace::decode(text),
         }
     }
 }
@@ -33,8 +37,32 @@ pub fn registry() -> HashMap<&'static str, Operation> {
         .expect("validated operation metadata")
 }
 impl Operation {
+    fn model_value(&self, body: &serde_json::Value) -> crate::Result<serde_json::Value> {
+        use chrono::{DateTime, SecondsFormat};
+        let mut object = serde_json::Map::new();
+        for &(wire, field, kind) in &self.model {
+            let mut value = body[wire].clone();
+            if let ("datetime", Some(s)) = (kind, value.as_str()) {
+                let date = DateTime::parse_from_rfc3339(s).map_err(|_| {
+                    format!("Exception: Failed to parse `{s}` into a datetime object")
+                })?;
+                let precision = if date.timestamp_subsec_micros() == 0 {
+                    SecondsFormat::Secs
+                } else {
+                    SecondsFormat::Micros
+                };
+                value = date.to_rfc3339_opts(precision, false).into();
+            }
+            object.insert(field.to_owned(), value);
+        }
+        Ok(object.into())
+    }
     pub fn target(&self, args: &crate::parameters::Values) -> String {
         let mut path = self.path.to_owned();
+        for &(placeholder, source) in &self.path_params {
+            let encoded = encode(&args[source][0]).replace('+', "%20");
+            path = path.replace(&format!("{{{placeholder}}}"), &encoded);
+        }
         let mut separator = '?';
         for (key, source) in &self.query {
             if let Some(values) = args.get(*source) {
@@ -42,12 +70,15 @@ impl Operation {
                 separator = '&';
                 path.push_str(key);
                 path.push('=');
-                // Python's quote_plus keeps '~' and escapes '*', unlike form_urlencoded.
-                let encoded: String =
-                    url::form_urlencoded::byte_serialize(values.join(",").as_bytes()).collect();
-                path.push_str(&encoded.replace('*', "%2A").replace("%7E", "~"));
+                path.push_str(&encode(&values.join(",")));
             }
         }
         path
     }
+}
+
+// Python quote_plus keeps '~' and escapes '*', unlike form_urlencoded.
+fn encode(value: &str) -> String {
+    let encoded: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+    encoded.replace('*', "%2A").replace("%7E", "~")
 }

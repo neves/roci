@@ -124,6 +124,14 @@ pub fn parse(
             continue;
         };
         for value in items {
+            if param.name == "namespace_name"
+                && value
+                    .bytes()
+                    .any(|c| !(c.is_ascii_alphanumeric() || b"_-./".contains(&c)))
+            {
+                let names = param.flags.join("' / '");
+                return Err(Failure::Usage(format!("{usage} Invalid value for '{names}': must contain only letters, digits, underscores, hyphens, forward slashes and periods")));
+            }
             let invalid = |reason: String| {
                 Failure::Usage(format!(
                     "{usage} Invalid value for '{}': {reason}",
