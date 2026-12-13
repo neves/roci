@@ -78,3 +78,16 @@ Each run clears previous coverage data, runs Rust tests and exercises the
 instrumented CLI against the local server. The check requires zero uncovered
 Rust lines, functions and LLVM regions in `src/`. It does not measure branch
 coverage, TypeScript helpers or completeness of OCI command support.
+
+## Parity status
+
+```sh
+cargo test --locked --release --test parity manifest_status -- --nocapture
+```
+
+The [manifest](tests/cases/manifest.json) lists the current engine features
+and leaf commands. Omit the case file to mark an item untested. The runner
+reads every registered file and runs every case on each invocation. It rejects
+duplicate IDs, missing or orphaned files, empty suites and mismatches.
+Only entries with a passing full case and no failures count as verified.
+The report covers the current inventory, not the entire OCI command surface.

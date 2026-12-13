@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R02.** Take the first open item, split broad items into smaller
+**Start with R03.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -39,7 +39,7 @@ steps before implementation and commit one passing behavior at a time.
   `version`, `version-short` and `version-before-help` from
   [the version fixtures](tests/cases/version.json). Require three executed passes
   against `target/release/roci` and a failing check for a wrong version.
-- [ ] **R02** Add a Rust case manifest and status report. Track passing IDs,
+- [x] **R02** Add a Rust case manifest and status report. Track passing IDs,
   request-only coverage, fully verified leaves, Engine features and remaining
   cases separately. Derive counts from the current corpus. Report an untested
   leaf if it has no case. Invalidate stale results when fixtures change.

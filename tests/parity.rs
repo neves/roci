@@ -1,15 +1,12 @@
 use std::process::Command;
 
 #[test]
-fn version_goldens() {
+fn required_version_cases_are_present() {
     let cases = versions();
     assert_eq!(
         cases.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
         ["version", "version-short", "version-before-help"]
     );
-    for case in cases {
-        check(&case).unwrap();
-    }
 }
 
 #[test]
@@ -49,6 +46,151 @@ fn check(case: &Case) -> Result<(), String> {
             return Err(format!("{}: {field} mismatch", case.id));
         }
     }
-    println!("PASS {}", case.id);
     Ok(())
+}
+
+#[test]
+fn report_distinguishes_partial_and_untested_leaves() {
+    let mut report = Report::default();
+    report.record("empty", Kind::Leaf, &[]);
+    report.record("request", Kind::Leaf, &[Outcome::RequestOnly]);
+    report.record(
+        "complete",
+        Kind::Leaf,
+        &[Outcome::RequestOnly, Outcome::Full],
+    );
+    report.record("broken", Kind::Leaf, &[Outcome::Full, Outcome::Failed]);
+    report.record("feature", Kind::Engine, &[Outcome::Full]);
+    assert_eq!(report.untested, ["empty"]);
+    assert_eq!(report.request_only, ["request"]);
+    assert_eq!(report.verified, ["complete"]);
+    assert_eq!(report.engines, ["feature"]);
+    assert_eq!(report.remaining, 1);
+}
+
+#[test]
+fn changed_golden_cannot_reuse_a_prior_pass() {
+    let mut case = versions().remove(0);
+    check(&case).unwrap();
+    case.stderr = "changed".into();
+    assert_eq!(check(&case).unwrap_err(), "version: stderr mismatch");
+    case.exit_code = 1;
+    assert_eq!(check(&case).unwrap_err(), "version: exit code mismatch");
+}
+
+#[derive(serde::Deserialize, Copy, Clone)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Engine,
+    Leaf,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    key: String,
+    kind: Kind,
+    cases: Option<String>,
+}
+
+#[derive(PartialEq)]
+enum Outcome {
+    Full,
+    RequestOnly,
+    Failed,
+}
+
+#[derive(Default, Debug)]
+struct Report {
+    engines: Vec<String>,
+    verified: Vec<String>,
+    request_only: Vec<String>,
+    untested: Vec<String>,
+    remaining: usize,
+}
+
+impl Report {
+    fn record(&mut self, key: &str, kind: Kind, outcomes: &[Outcome]) {
+        let failures = outcomes.iter().filter(|o| **o == Outcome::Failed).count();
+        self.remaining += failures;
+        if failures > 0 {
+            return;
+        }
+        let bucket = if outcomes.is_empty() {
+            &mut self.untested
+        } else if !outcomes.contains(&Outcome::Full) {
+            &mut self.request_only
+        } else {
+            match kind {
+                Kind::Engine => &mut self.engines,
+                Kind::Leaf => &mut self.verified,
+            }
+        };
+        bucket.push(key.into());
+    }
+}
+
+#[test]
+fn manifest_status() {
+    use std::{collections::BTreeSet, fs, path::Path};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let entries: Vec<Entry> =
+        serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+    let mut files: BTreeSet<_> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.extension().is_some_and(|s| s == "json") && p.file_name().unwrap() != "manifest.json"
+        })
+        .collect();
+    let mut keys = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    let mut report = Report::default();
+    for entry in entries {
+        assert!(
+            keys.insert(entry.key.clone()),
+            "duplicate key {}",
+            entry.key
+        );
+        let mut outcomes = vec![];
+        if let Some(file) = entry.cases {
+            let path = dir.join(&file);
+            assert!(files.remove(&path), "missing or duplicate suite {file}");
+            let cases: Vec<Case> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert!(!cases.is_empty(), "empty suite {file}");
+            for case in cases {
+                assert!(ids.insert(case.id.clone()), "duplicate case {}", case.id);
+                match check(&case) {
+                    Ok(()) => {
+                        println!("PASS {}", case.id);
+                        outcomes.push(Outcome::Full);
+                    }
+                    Err(err) => {
+                        eprintln!("FAIL {err}");
+                        outcomes.push(Outcome::Failed);
+                    }
+                }
+            }
+        }
+        report.record(&entry.key, entry.kind, &outcomes);
+    }
+    assert!(files.is_empty(), "unregistered suites {files:?}");
+    assert!(!ids.is_empty(), "no cases executed");
+    println!(
+        "{} of {} cases passed, {} remaining",
+        ids.len() - report.remaining,
+        ids.len(),
+        report.remaining
+    );
+    println!(
+        "{} verified leaves, {} request-only, {} engine features, {} untested",
+        report.verified.len(),
+        report.request_only.len(),
+        report.engines.len(),
+        report.untested.len()
+    );
+    for key in &report.untested {
+        println!("UNTESTED {key}");
+    }
+    assert_eq!(report.remaining, 0);
 }
