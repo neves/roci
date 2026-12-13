@@ -566,6 +566,8 @@ def generate(row):
                         source = "key_details" if path.startswith("bastion ") else "public_key"
                     files[source] = name
         command = delegate(fn, ast.parse(ref, mode="eval").body)
+    if path == "db backup list":
+        rename["version"] = "db_version"
     if path == "resource-manager job create-import-tf-state-job":
         files["send_value"] = "tf_state_file"
     if file_input:
@@ -573,6 +575,8 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
+    if path == "db backup list":
+        required.append(next(p for p in options if p["name"] == "compartment_id"))
     if object_list or object_head or object_restore or object_reencrypt or object_copy:
         namespace = "namespace_name" if object_reencrypt or object_copy else "namespace"
         if not any(p["name"] == namespace for p in required):

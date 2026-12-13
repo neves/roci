@@ -198,6 +198,20 @@ fn main() -> ExitCode {
     if let Err(error) = firewall::prepare(&path, &mut values) {
         return error.report();
     }
+    if path == "db backup list" {
+        let supplied = |name| values.get(name).is_some_and(|values| !values[0].is_empty());
+        let message = match (supplied("compartment_id"), supplied("database_id")) {
+            (false, false) => Some("--compartment-id or --database-id must be provided"),
+            (true, true) => {
+                Some("You can only specify one of either --compartment-id or --database-id option")
+            }
+            _ => None,
+        };
+        if let Some(message) = message {
+            println!("UsageError: {message}");
+            return ExitCode::FAILURE;
+        }
+    }
     if path == "database-migration connection create-oracle-connection"
         && values.contains_key("sshkey_file")
         && values.get("ssh_key").is_some_and(|v| !v[0].is_empty())

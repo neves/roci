@@ -293,6 +293,7 @@ db autonomous-database update
 db autonomous-database-wallet get-metadata
 db autonomous-database-wallet rotate
 db backup create
+db backup list
 db backup update
 db cloud-exa-infra add-storage
 db cloud-exa-infra change-compartment

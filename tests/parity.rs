@@ -3456,3 +3456,62 @@ fn object_copy_reports_destination_namespace_denial_as_a_service_error() {
     assert_eq!(json["operation_name"], "get_namespace");
     assert_eq!(json["code"], "Forbidden");
 }
+
+#[test]
+fn database_backup_list_replays_scope_and_expiry_filters() {
+    for (flags, path) in [
+        (
+            vec![
+                "--compartment-id", "test-compartment",
+                "--time-expiry-start", "2020-01-01",
+                "--time-expiry-end", "2021-01-01",
+                "--db-version", "19c",
+            ],
+            "/20160918/backups?compartmentId=test-compartment&version=19c&timeExpiryScheduledGreaterThanOrEqualTo=2020-01-01T00%3A00%3A00.000000Z&timeExpiryScheduledLessThan=2021-01-01T00%3A00%3A00.000000Z",
+        ),
+        (
+            vec!["--database-id", "test-db"],
+            "/20160918/backups?databaseId=test-db",
+        ),
+        (
+            vec!["--database-id", "test-db", "--compartment-id", ""],
+            "/20160918/backups?databaseId=test-db&compartmentId=",
+        ),
+    ] {
+        let mut argv = vec!["db", "backup", "list", "--query", "data[0].id", "--raw-output"];
+        argv.extend(flags);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "database-backup-list-filters",
+            "argv": argv,
+            "request": { "path": path, "reply": [{"id": "backup-id"}] },
+            "stdout": "backup-id\n",
+            "stderr": "",
+            "exitCode": 0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn database_backup_list_requires_exactly_one_scope() {
+    for (flags, message) in [
+        (vec![], "--compartment-id or --database-id must be provided"),
+        (
+            vec!["--compartment-id", "c", "--database-id", "d"],
+            "You can only specify one of either --compartment-id or --database-id option",
+        ),
+    ] {
+        let mut argv = vec!["db", "backup", "list"];
+        argv.extend(flags);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "database-backup-list-invalid-scope",
+            "argv": argv,
+            "stdout": format!("UsageError: {message}\n"),
+            "stderr": "",
+            "exitCode": 1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
