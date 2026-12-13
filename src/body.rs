@@ -73,7 +73,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "str" => Value::String(raw.clone()),
                     "wallet" if !std::path::Path::new(raw).is_file() => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
-                    "file" | "wallet" => Value::String(read_field(kind, raw)?),
+                    "file" | "wallet" | "tf_state" => Value::String(read_field(kind, raw)?),
                     _ => parse(source, raw)?,
                 }
             }
@@ -87,9 +87,48 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
     Ok(Some(encode(&body)))
 }
 
+fn state_path(raw: &str) -> std::path::PathBuf {
+    let mut parts = raw.split('$');
+    let mut path = parts.next().unwrap().to_owned();
+    for part in parts {
+        let end = part
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .unwrap_or(part.len());
+        let (name, rest) = part
+            .strip_prefix('{')
+            .and_then(|s| s.split_once('}'))
+            .unwrap_or_else(|| part.split_at(end));
+        if let Ok(value) = std::env::var(name) {
+            path.push_str(&value);
+            path.push_str(rest);
+        } else {
+            path.push('$');
+            path.push_str(part);
+        }
+    }
+    crate::config::expand(&path).unwrap_or_else(|_| path.into())
+}
+
 fn read_field(kind: &str, raw: &str) -> std::io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     match kind {
+        "tf_state" => {
+            let path = state_path(raw);
+            let abort = |msg| std::io::Error::other(format!("{msg}\nAbort: "));
+            if !path.exists() {
+                return Err(abort("tf state file does not exist"));
+            }
+            if !path.is_file() {
+                return Err(abort("tf state must be a file."));
+            }
+            std::fs::read(path).and_then(|bytes| {
+                if bytes.is_empty() {
+                    Err(abort("Internal error: Unable to generate encoded tf state"))
+                } else {
+                    Ok(STANDARD.encode(bytes))
+                }
+            })
+        }
         "wallet" => std::fs::read(raw).map(|bytes| STANDARD.encode(bytes)),
         _ if raw == "-" => std::io::read_to_string(std::io::stdin()),
         _ => std::fs::read_to_string(raw),

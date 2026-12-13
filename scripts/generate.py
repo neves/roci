@@ -491,6 +491,8 @@ def generate(row):
                         source = "key_details" if path.startswith("bastion ") else "public_key"
                     files[source] = name
         command = delegate(fn, ast.parse(ref, mode="eval").body)
+    if path == "resource-manager job create-import-tf-state-job":
+        files["send_value"] = "tf_state_file"
     if file_input:
         files[file_input] = file_input
     elif upload:
@@ -590,6 +592,8 @@ def generate(row):
                 if source == "key_details":
                     wire += ".publicKeyContent"
                 source, kind = files[source], "file"
+                if source == "tf_state_file":
+                    kind = "tf_state"
             if source in nested:
                 if source == "ogg_data" or (path.startswith("ce ") and source in {"node_config_details", "options"}):
                     bindings.append((wire, "", "object"))

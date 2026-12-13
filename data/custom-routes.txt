@@ -870,6 +870,7 @@ queue queue-admin queue update
 resource-manager job create-apply-job
 resource-manager job create-apply-rollback-job
 resource-manager job create-destroy-job
+resource-manager job create-import-tf-state-job
 resource-manager job create-plan-job
 resource-manager stack create-from-template
 resource-manager template create

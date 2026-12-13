@@ -2156,3 +2156,47 @@ fn apm_literal_file_body() {
     case.request.as_mut().unwrap().body = text.into();
     check(&case).unwrap();
 }
+
+#[test]
+fn terraform_state_file_errors() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("empty"), []).unwrap();
+    for (raw, msg) in [
+        ("~/missing", "tf state file does not exist"),
+        ("${STATE_DIR}", "tf state must be a file."),
+        (
+            "$STATE_DIR/empty",
+            "Internal error: Unable to generate encoded tf state",
+        ),
+        ("~/${UNKNOWN}/$MISSING", "tf state file does not exist"),
+    ] {
+        let mut case = generated_case("resource-manager job create-import-tf-state-job");
+        *case.argv.last_mut().unwrap() = raw.into();
+        let out = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("HOME", home.path())
+            .env("STATE_DIR", home.path())
+            .args(case.argv)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            format!("{msg}\nAbort: \n")
+        );
+    }
+}
+
+#[test]
+fn terraform_state_without_home() {
+    let mut case = generated_case("resource-manager job create-import-tf-state-job");
+    case.files.clear();
+    *case.argv.last_mut().unwrap() = "~/absent\u{0024}UNSET".into();
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr = "tf state file does not exist\nAbort: \n".into();
+    check(&case).unwrap();
+}
