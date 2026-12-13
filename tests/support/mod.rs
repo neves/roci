@@ -17,6 +17,8 @@ use tiny_http::{Request, Response, Server};
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
     path: String,
+    #[serde(default)]
+    headers: std::collections::HashMap<String, String>,
     reply: serde_json::Value,
     status: Option<u16>,
     #[serde(default)]
@@ -133,6 +135,16 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     request_ids.insert(id.to_owned()),
                     "request ID reused across attempts"
                 );
+                for name in ["if-match", "if-none-match"] {
+                    let actual = req
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.equiv(name))
+                        .map(|h| h.value.as_str());
+                    if actual != exchange.headers.get(name).map(String::as_str) {
+                        observed.push(Err(format!("unexpected {name}")));
+                    }
+                }
                 let prior = exchange.prior.get(observed.len());
                 observed.push(verify(&req, &exchange.path, &host, no_retry));
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));

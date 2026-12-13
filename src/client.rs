@@ -145,6 +145,11 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             .set("authorization", &auth)
             .set("accept", "application/json")
             .set("content-type", "application/json");
+        for &(header, source) in &op.headers {
+            if let Some(items) = args.get(source) {
+                request = request.set(header, &items[0]);
+            }
+        }
         if !opts.no_retry {
             request = request.set("opc-client-retries", "true");
         }

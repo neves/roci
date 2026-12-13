@@ -1,5 +1,15 @@
 {
   "os bucket get": {
+    "headers": [
+      [
+        "if-match",
+        "if_match"
+      ],
+      [
+        "if-none-match",
+        "if_none_match"
+      ]
+    ],
     "model": [
       [
         "namespace",
@@ -140,6 +150,7 @@
     ]
   },
   "iam region list": {
+    "headers": [],
     "model": [],
     "path_params": [],
     "service": "identity",
@@ -150,6 +161,7 @@
     "query": []
   },
   "os ns get": {
+    "headers": [],
     "model": [],
     "path_params": [],
     "service": "object_storage",

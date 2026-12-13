@@ -9,6 +9,7 @@ pub struct Operation {
     pub path: &'static str,
     pub model: Vec<(&'static str, &'static str, &'static str)>,
     pub path_params: Vec<(&'static str, &'static str)>,
+    pub headers: Vec<(&'static str, &'static str)>,
     pub query: Vec<(&'static str, &'static str)>,
     pub response: Response,
 }

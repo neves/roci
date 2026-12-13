@@ -24,9 +24,15 @@ def operation(client, method):
                 if isinstance(node, ast.Dict) for key, val in zip(node.keys, node.values)
                 if isinstance(key, ast.Constant) and isinstance(val, ast.Constant)}
     fields = {}
+    headers = []
     query = []
     path_params = []
     for node in nodes(getattr(client, method)):
+        if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "header_params"
+                and isinstance(node.value, ast.Dict)):
+            for key, value in zip(node.value.keys, node.value.values):
+                if key.value in ("if-match", "if-none-match"):
+                    headers.append((key.value, ast.literal_eval(value.args[0])))
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "path_params"
                 and isinstance(node.value, ast.Dict)):
             path_params = [(k.value, v.id) for k, v in zip(node.value.keys, node.value.values)]
@@ -53,7 +59,7 @@ def operation(client, method):
         definition = oci.object_storage.models.Bucket()
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
-    return dict(model=model, path_params=path_params, service=client.__module__.split(".")[1],
+    return dict(headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],
                 domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
                 response=fields["response"], query=query)
