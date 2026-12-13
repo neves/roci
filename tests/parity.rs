@@ -205,6 +205,25 @@ fn manifest_status() {
         }
         report.record(&entry.key, entry.kind, &outcomes);
     }
+    let mut generated = BTreeSet::new();
+    for line in include_str!("generated.tsv").lines() {
+        let (name, record) = line.split_once('\t').unwrap();
+        let case: Case = serde_json::from_str(record).unwrap();
+        assert!(
+            keys.insert(name.into()) && ids.insert(case.id.clone()),
+            "duplicate {name}"
+        );
+        assert!(generated.insert(name));
+        assert!(case.request.is_some() && !case.request_only);
+        assert!(case.argv.join(" ").starts_with(name));
+        match check(&case) {
+            Ok(()) => report.record(name, Kind::Leaf, &[Outcome::Full]),
+            Err(err) => {
+                eprintln!("FAIL {err}");
+                report.record(name, Kind::Leaf, &[Outcome::Failed]);
+            }
+        }
+    }
     assert!(files.is_empty(), "unregistered suites {files:?}");
     assert!(!ids.is_empty(), "no cases executed");
     println!(
@@ -257,7 +276,15 @@ fn manifest_status() {
     );
     assert_eq!(
         covered,
-        operations.keys().map(String::as_str).collect(),
+        operations
+            .keys()
+            .map(String::as_str)
+            .chain(
+                include_str!("../data/generated.tsv")
+                    .lines()
+                    .map(|line| line.split_once('\t').unwrap().0)
+            )
+            .collect(),
         "enabled operations must have passing replay cases"
     );
     for key in &report.untested {

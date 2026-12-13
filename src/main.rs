@@ -88,7 +88,12 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
-    let operations = operation::registry();
+    let mut operations = operation::registry();
+    if let Some(known) = leaf {
+        if let Some(op) = operation::generated(known) {
+            operations.insert(known, op);
+        }
+    }
     let op = match leaf {
         Some(known) => match operations.get(known) {
             Some(op) => op,

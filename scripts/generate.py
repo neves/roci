@@ -1,0 +1,144 @@
+"""Record SDK requests from the pinned CLI with transport replaced in-process."""
+import csv
+import json
+import multiprocessing as mp
+import os
+from pathlib import Path
+import re
+import socket
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from importlib.metadata import version
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+from click.testing import CliRunner
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from oci._vendor import requests
+from oci_cli.cli import cli
+from oci_cli.cli_clients import CLIENT_MAP, MODULE_TO_TYPE_MAPPINGS
+from oci_cli.dynamic_loader import load_service
+
+import operations
+import parameters
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def setup(home):
+    os.environ["HOME"] = str(home)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    (home / ".oci").mkdir()
+    (home / "key").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                 serialization.NoEncryption()) + b"OCI_API_KEY\n")
+    (home / ".oci/config").write_text(
+        f"[DEFAULT]\nregion=us-ashburn-1\nuser=ocid1.user.oc1..example\ntenancy=ocid1.tenancy.oc1..example\n"
+        f"fingerprint={':'.join(['00'] * 16)}\nkey_file={home}/key\n")
+    for path in [home / "key", home / ".oci/config"]:
+        path.chmod(0o600)
+
+
+def capture(argv, body):
+    seen = []
+
+    def intercept(session, request, **kwargs):
+        url = urlsplit(request.url)
+        seen.append((request.method, url.path + ("?" + url.query if url.query else "")))
+        response = requests.Response()
+        response.status_code = 200
+        response.headers['content-type'] = 'application/json'
+        response._content = json.dumps(body).encode()
+        response._content_consumed = True
+        response.url, response.request = request.url, request
+        return response
+
+    with patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
+        result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+    if result.exit_code or result.stderr or len(seen) != 1:
+        return None
+    method, path = seen[0]
+    if method != "GET" or not result.stdout.startswith("{"):
+        return None
+    return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr="", exitCode=0)
+
+
+def generate(row):
+    path = row["command"]
+    words = path.split()
+    command = cli
+    for word in words:
+        command = command.commands[word]
+    options = [parameters.option(p) for p in command.params if p.name != "help"]
+    required = [p for p in options if p.get("required")]
+    if any(p["type"] != "text" for p in required):
+        return "typed inputs"
+    client = CLIENT_MAP[row["spec"]][row["client"]]
+    model = MODULE_TO_TYPE_MAPPINGS.get(row["spec"], {}).get(row["response"])
+    if not model:
+        return "unmapped model"
+    op = operations.operation(client, row["operation"])
+    if not re.fullmatch("[a-z0-9.-]+", op["domain"]):
+        return "dynamic endpoint"
+    if not op["path"].startswith("/"):
+        return "dynamic path"
+    names = {p["name"] for p in required}
+    if not {name for _, name in op["path_params"]} <= names:
+        return "path alias"
+    if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
+        return "parameter mapping"
+    if any(p["name"] == "wait_for_state" for p in options):
+        return "waiter"
+    definition = model()
+    op["model"] = [(wire, name.replace("_", "-"), definition.swagger_types[name])
+                   for name, wire in definition.attribute_map.items()]
+    op["response"] = "Model"
+    body = {wire: "example" for wire, _, kind in op["model"] if kind == "str" and wire in ("id", "name", "displayName")}
+    argv = words.copy()
+    for n, p in enumerate(required):
+        argv.extend([p["flags"][0], f"example{n}"])
+    case = capture(argv, body)
+    if case is None:
+        return "reference callback"
+    expected = {field: body.get(wire) for wire, field, _ in op["model"]}
+    if json.loads(case["stdout"]) != {"data": expected}:
+        return "response conversion"
+    case["id"] = "generated-" + "-".join(words)
+    return op, case
+
+
+def batch(entry):
+    service, rows = entry
+    load_service(service)
+    output = {}
+    for row in rows:
+        try:
+            result = generate(row)
+        except (KeyError, TypeError, IndexError, AttributeError, ValueError, AssertionError) as error:
+            result = "extractor " + type(error).__name__
+        output[row["command"]] = result
+    return output
+
+
+def main():
+    if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
+        raise SystemExit("Unexpected reference version")
+    tasks = defaultdict(list)
+    with (ROOT / "data/inventory.tsv").open() as file:
+        for row in csv.DictReader(file, delimiter="\t"):
+            if row["command"] in operations.ENABLED or row["verb"] != "GET" or not row["operation"].startswith("get_"):
+                continue
+            service = row["command"].split()[0]
+            if len(sys.argv) == 1 or service in sys.argv[1:]:
+                tasks[service].append(row)
+    with tempfile.TemporaryDirectory() as tmp:
+        setup(Path(tmp))
+        with mp.get_context("fork").Pool(3, maxtasksperchild=1) as pool:
+            results = {k:v for group in pool.imap_unordered(batch,tasks.items()) for k,v in group.items()}
+    print(Counter(value if isinstance(value,str) else "captured" for value in results.values()))
+    (ROOT / "target/generated.json").write_text(json.dumps(dict(sorted(results.items()))))
+
+
+if __name__ == "__main__":
+    main()

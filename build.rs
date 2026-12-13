@@ -15,6 +15,19 @@ fn main() {
     fs::write(dir.join("commands"), commands).unwrap();
     fs::write(dir.join("offsets.rs"), format!("&{offsets:?}")).unwrap();
 
+    println!("cargo:rerun-if-changed=data/generated.tsv");
+    let generated = fs::read_to_string("data/generated.tsv").unwrap();
+    let mut records = String::from("&[");
+    let mut previous = "";
+    for line in generated.lines() {
+        let (path, operation) = line.split_once('\t').unwrap();
+        assert!(previous < path, "duplicate or unordered operation {path}");
+        records.push_str(&format!("({path:?},{operation:?}),"));
+        previous = path;
+    }
+    records.push(']');
+    fs::write(dir.join("generated.rs"), records).unwrap();
+
     let mut services = std::collections::BTreeSet::new();
     for line in text.lines() {
         services.insert(line.split(' ').next().unwrap());

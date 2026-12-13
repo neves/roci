@@ -18,6 +18,7 @@ pub struct Operation {
 
 #[derive(Deserialize)]
 pub enum Response {
+    Model,
     RecordCollection,
     #[serde(rename = "stream")]
     Stream,
@@ -51,7 +52,7 @@ impl Operation {
                 let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
                 rows.iter().map(|row| self.model_value(row)).collect()
             }
-            Response::Drg | Response::NamespaceMetadata | Response::Bucket => {
+            Response::Model | Response::Drg | Response::NamespaceMetadata | Response::Bucket => {
                 self.model_value(&serde_json::from_str(&text).unwrap_or_default())
             }
             Response::Regions => crate::regions::decode(text),
@@ -109,4 +110,27 @@ impl Operation {
 fn encode(value: &str) -> String {
     let encoded: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
     encoded.replace('*', "%2A").replace("%7E", "~")
+}
+
+const GENERATED: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+
+pub fn generated(path: &str) -> Option<Operation> {
+    let index = GENERATED
+        .binary_search_by_key(&path, |(name, _)| *name)
+        .ok()?;
+    Some(serde_json::from_str(GENERATED[index].1).expect("validated generated operation"))
+}
+#[test]
+fn generated_routes_have_required_path_parameters() {
+    for &(path, record) in GENERATED {
+        assert_eq!(crate::index::lookup(path), Some(path));
+        let op: Operation = serde_json::from_str(record).unwrap();
+        let params = crate::parameters::for_leaf(path);
+        for (_, key) in op.path_params {
+            assert!(
+                params.iter().any(|p| p.name == key && p.required),
+                "{path}: {key}"
+            );
+        }
+    }
 }

@@ -1,0 +1,6 @@
+network cpe get-cpe-device-config-content	"typed inputs"
+network ip-sec-connection get-ipsec-cpe-device-config-content	"typed inputs"
+network networking-topology get	"reference callback"
+network subnet-topology get	"reference callback"
+network tunnel-cpe-device-config get-tunnel-cpe-device-config-content	"typed inputs"
+network vcn-topology get	"reference callback"
