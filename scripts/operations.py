@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "os ns update-metadata": (oci.object_storage.ObjectStorageClient, "update_namespace_metadata"),
     "os bucket create": (oci.object_storage.ObjectStorageClient, "create_bucket"),
     "os bucket list": (oci.object_storage.ObjectStorageClient, "list_buckets"),
     "os bucket get": (oci.object_storage.ObjectStorageClient, "get_bucket"),
@@ -55,14 +56,18 @@ def operation(client, method):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
             fields["response"] = ast.literal_eval(node.value)
-    assert fields["method"] in ("GET", "POST")
+    assert fields["method"] in ("GET", "POST", "PUT")
     body = []
-    if method == "create_bucket":
-        details = oci.object_storage.models.CreateBucketDetails()
+    inputs = {
+        "create_bucket": oci.object_storage.models.CreateBucketDetails,
+        "update_namespace_metadata": oci.object_storage.models.UpdateNamespaceMetadataDetails,
+    }
+    if method in inputs:
+        details = inputs[method]()
         body = [(wire, name, details.swagger_types[name]) for name, wire in details.attribute_map.items()]
     model = []
     model_name = fields["response"].removeprefix("list[").removesuffix("]")
-    if model_name in ("Bucket", "BucketSummary"):
+    if model_name in ("Bucket", "BucketSummary", "NamespaceMetadata"):
         definition = getattr(oci.object_storage.models, model_name)()
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]

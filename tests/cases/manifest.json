@@ -53,5 +53,10 @@
     "key": "os bucket create",
     "kind": "leaf",
     "cases": "os-bucket-create.json"
+  },
+  {
+    "key": "os ns update-metadata",
+    "kind": "leaf",
+    "cases": "os-ns-update-metadata.json"
   }
 ]

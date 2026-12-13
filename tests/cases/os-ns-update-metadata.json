@@ -1,0 +1,49 @@
+[
+  {
+    "id": "os-ns-update-metadata-other0",
+    "argv": [
+      "os",
+      "ns",
+      "update-metadata",
+      "-ns",
+      "store",
+      "--default-s3-compartment-id",
+      "example"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"default-s3-compartment-id\": \"example\",\n    \"default-swift-compartment-id\": null,\n    \"namespace\": \"store\"\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store",
+      "method": "PUT",
+      "body": "{\"defaultS3CompartmentId\": \"example\"}",
+      "reply": {
+        "namespace": "store",
+        "defaultS3CompartmentId": "example"
+      },
+      "status": 200,
+      "headers": {}
+    }
+  },
+  {
+    "id": "os-ns-update-metadata-other2",
+    "argv": [
+      "os",
+      "ns",
+      "update-metadata",
+      "-ns",
+      "store"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"default-s3-compartment-id\": null,\n    \"default-swift-compartment-id\": null,\n    \"namespace\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store",
+      "method": "PUT",
+      "body": "{}",
+      "reply": {},
+      "status": 200,
+      "headers": {}
+    }
+  }
+]

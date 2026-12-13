@@ -1,4 +1,49 @@
 {
+  "os ns update-metadata": {
+    "method": "PUT",
+    "body": [
+      [
+        "defaultS3CompartmentId",
+        "default_s3_compartment_id",
+        "str"
+      ],
+      [
+        "defaultSwiftCompartmentId",
+        "default_swift_compartment_id",
+        "str"
+      ]
+    ],
+    "headers": [],
+    "model": [
+      [
+        "namespace",
+        "namespace",
+        "str"
+      ],
+      [
+        "defaultS3CompartmentId",
+        "default-s3-compartment-id",
+        "str"
+      ],
+      [
+        "defaultSwiftCompartmentId",
+        "default-swift-compartment-id",
+        "str"
+      ]
+    ],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace_name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "update_namespace_metadata",
+    "path": "/n/{namespaceName}",
+    "response": "NamespaceMetadata",
+    "query": []
+  },
   "os bucket create": {
     "method": "POST",
     "body": [

@@ -18,6 +18,7 @@ pub struct Operation {
 
 #[derive(Deserialize)]
 pub enum Response {
+    NamespaceMetadata,
     Bucket,
     #[serde(rename = "list[BucketSummary]")]
     Buckets,
@@ -34,7 +35,9 @@ impl Operation {
                 let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
                 rows.iter().map(|row| self.model_value(row)).collect()
             }
-            Response::Bucket => self.model_value(&serde_json::from_str(&text).unwrap_or_default()),
+            Response::NamespaceMetadata | Response::Bucket => {
+                self.model_value(&serde_json::from_str(&text).unwrap_or_default())
+            }
             Response::Regions => crate::regions::decode(text),
             Response::String => crate::namespace::decode(text),
         }
