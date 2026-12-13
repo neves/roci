@@ -1,0 +1,25 @@
+[
+  {
+    "id": "network-drg-get-wait-1",
+    "argv": [
+      "network",
+      "drg",
+      "get",
+      "--drg-id",
+      "example"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"PROVISIONING\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/20160918/drgs/example",
+      "method": "GET",
+      "body": "",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": []
+    }
+  }
+]

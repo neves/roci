@@ -9,6 +9,8 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "network drg get": (oci.core.VirtualNetworkClient, "get_drg"),
+    "network drg create": (oci.core.VirtualNetworkClient, "create_drg"),
     "os object get": (oci.object_storage.ObjectStorageClient, "get_object"),
     "os bucket delete": (oci.object_storage.ObjectStorageClient, "delete_bucket"),
     "dns record zone patch": (oci.dns.DnsClient, "patch_zone_records"),
@@ -65,6 +67,7 @@ def operation(client, method):
     assert fields["method"] in ("GET", "POST", "PUT", "PATCH", "DELETE")
     body = []
     inputs = {
+        "create_drg": oci.core.models.CreateDrgDetails,
         "patch_zone_records": oci.dns.models.PatchZoneRecordsDetails,
         "create_bucket": oci.object_storage.models.CreateBucketDetails,
         "update_namespace_metadata": oci.object_storage.models.UpdateNamespaceMetadataDetails,
@@ -74,9 +77,12 @@ def operation(client, method):
         body = [(wire, name, details.swagger_types[name]) for name, wire in details.attribute_map.items()]
     model = []
     model_name = fields["response"].removeprefix("list[").removesuffix("]")
-    if model_name in ("Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
+    if model_name == "Drg":
+        definition=oci.core.models.Drg()
+    elif model_name in ("Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
         definition = (oci.dns.models.Record() if model_name == "RecordCollection"
                       else getattr(oci.object_storage.models, model_name)())
+    if model_name in ("Drg", "Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
     return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],

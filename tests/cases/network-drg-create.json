@@ -1,0 +1,27 @@
+[
+  {
+    "id": "network-drg-create-wait0",
+    "argv": [
+      "network",
+      "drg",
+      "create",
+      "--compartment-id",
+      "example",
+      "--wait-interval-seconds",
+      "0"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"compartment-id\": null,\n    \"default-drg-route-tables\": null,\n    \"default-export-drg-route-distribution-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": null,\n    \"freeform-tags\": null,\n    \"id\": \"example\",\n    \"lifecycle-state\": \"PROVISIONING\",\n    \"time-created\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/20160918/drgs",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"example\"}",
+      "reply": {
+        "id": "example",
+        "lifecycleState": "PROVISIONING"
+      },
+      "pages": []
+    }
+  }
+]

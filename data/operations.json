@@ -1,4 +1,148 @@
 {
+  "network drg get": {
+    "method": "GET",
+    "body": [],
+    "headers": [],
+    "model": [
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "displayName",
+        "display-name",
+        "str"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "id",
+        "id",
+        "str"
+      ],
+      [
+        "lifecycleState",
+        "lifecycle-state",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "defaultDrgRouteTables",
+        "default-drg-route-tables",
+        "DefaultDrgRouteTables"
+      ],
+      [
+        "defaultExportDrgRouteDistributionId",
+        "default-export-drg-route-distribution-id",
+        "str"
+      ]
+    ],
+    "path_params": [
+      [
+        "drgId",
+        "drg_id"
+      ]
+    ],
+    "service": "core",
+    "domain": "iaas",
+    "name": "get_drg",
+    "path": "/20160918/drgs/{drgId}",
+    "response": "Drg",
+    "query": []
+  },
+  "network drg create": {
+    "method": "POST",
+    "body": [
+      [
+        "compartmentId",
+        "compartment_id",
+        "str"
+      ],
+      [
+        "definedTags",
+        "defined_tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "displayName",
+        "display_name",
+        "str"
+      ],
+      [
+        "freeformTags",
+        "freeform_tags",
+        "dict(str, str)"
+      ]
+    ],
+    "headers": [],
+    "model": [
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "displayName",
+        "display-name",
+        "str"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "id",
+        "id",
+        "str"
+      ],
+      [
+        "lifecycleState",
+        "lifecycle-state",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "defaultDrgRouteTables",
+        "default-drg-route-tables",
+        "DefaultDrgRouteTables"
+      ],
+      [
+        "defaultExportDrgRouteDistributionId",
+        "default-export-drg-route-distribution-id",
+        "str"
+      ]
+    ],
+    "path_params": [],
+    "service": "core",
+    "domain": "iaas",
+    "name": "create_drg",
+    "path": "/20160918/drgs",
+    "response": "Drg",
+    "query": []
+  },
   "os object get": {
     "method": "GET",
     "body": [],

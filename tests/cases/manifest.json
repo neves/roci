@@ -68,5 +68,15 @@
     "key": "os bucket delete",
     "kind": "leaf",
     "cases": "os-bucket-delete.json"
+  },
+  {
+    "key": "network drg create",
+    "kind": "leaf",
+    "cases": "network-drg-create.json"
+  },
+  {
+    "key": "network drg get",
+    "kind": "leaf",
+    "cases": "network-drg-get.json"
   }
 ]
