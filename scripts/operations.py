@@ -58,7 +58,7 @@ def operation(client, method):
                 if isinstance(value, ast.Name):
                     source = value.id
                 else:
-                    # Collection parameters wrap kwargs.get in the SDK CSV formatter.
+                    # Collections wrap either required values or optional kwargs.
                     if value.func.attr == "generate_collection_format_param":
                         style = ast.literal_eval(value.args[1])
                         if style == "multi":
@@ -66,8 +66,11 @@ def operation(client, method):
                         elif style != "csv":
                             raise ValueError("unknown collection format")
                         value = value.args[0]
-                    assert value.func.attr == "get"
-                    source = ast.literal_eval(value.args[0])
+                    if isinstance(value, ast.Name):
+                        source = value.id
+                    else:
+                        assert value.func.attr == "get"
+                        source = ast.literal_eval(value.args[0])
                 query.append((key.value, source))
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
             fields[ast.unparse(node.targets[0])] = node.value.value

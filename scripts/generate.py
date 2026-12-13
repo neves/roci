@@ -72,7 +72,7 @@ def capture(argv, body):
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
-    if method != "GET" or not result.stdout.startswith("{"):
+    if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
     return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr="", exitCode=0)
 
@@ -80,7 +80,7 @@ def capture(argv, body):
 def fields(model):
     instance = model()
     return [(wire, name.replace("_", "-"), instance.swagger_types[name])
-            for name, wire in instance.attribute_map.items()]
+            for name, wire in instance.attribute_map.items() if hasattr(instance, name)]
 
 
 def variants(model, mapping):
@@ -110,8 +110,10 @@ def generate(row):
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename"} for p in required):
         return "typed inputs"
     client = CLIENT_MAP[row["spec"]][row["client"]]
-    model = MODULE_TO_TYPE_MAPPINGS.get(row["spec"], {}).get(row["response"])
-    if not model and not download:
+    response = row["response"]
+    array = response.startswith("list[")
+    model = MODULE_TO_TYPE_MAPPINGS.get(row["spec"], {}).get(response[5:-1] if array else response)
+    if not model and not download and response not in ("dict(str, object)", "str", "Empty"):
         return "unmapped model"
     op = operations.operation(client, row["operation"])
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
@@ -134,6 +136,10 @@ def generate(row):
     if download:
         op.update(model=[], response="Download")
         body = b"\x00example\xff\n"
+    elif response in ("dict(str, object)", "str", "Empty"):
+        op["response"] = {"dict(str, object)": "Json", "str": "str", "Empty": "Empty"}[response]
+        body = {"exampleKey": "example"} if response == "dict(str, object)" else "example"
+        expected = body
     else:
         op["model"] = fields(model)
         op.update(variants(model, MODULE_TO_TYPE_MAPPINGS[row["spec"]]))
@@ -143,6 +149,10 @@ def generate(row):
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
         if choice:
             body[op["discriminator"]] = choice
+        expected = {field: body.get(wire) for wire, field, _ in selected}
+        if array:
+            op["response"] = "Array"
+            body, expected = [body], [expected]
     argv = words.copy()
     for n, p in enumerate(required):
         value = {"filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -160,9 +170,8 @@ def generate(row):
     if case is None:
         return "reference callback"
     case["id"] = "generated-" + "-".join(words)
-    if download:
+    if download or (response == "Empty" and not case["stdout"]):
         return op, case
-    expected = {field: body.get(wire) for wire, field, _ in selected}
     if json.loads(case["stdout"]) != {"data": expected}:
         return "response conversion"
     return op, case
