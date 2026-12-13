@@ -30,8 +30,8 @@ fn main() -> ExitCode {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;
     }
-    let rc = rc::RcFile::load(invocation.rc_file);
-    if let Some(profile) = rc.profile(invocation.profile) {
+    let mut rc = rc::RcFile::load(invocation.rc_file);
+    if let Some(profile) = rc.select(invocation.profile) {
         invocation.global.extend(["--profile".into(), profile]);
     }
     let mut args = invocation.rest.into_iter().peekable();
@@ -48,7 +48,8 @@ fn main() -> ExitCode {
     let display = spelling.join(" ");
     let leaf = index::lookup(&path);
     if let Some(path) = leaf {
-        if let Err(failure) = parameters::parse(path, &display, args.by_ref(), invocation.help) {
+        if let Err(failure) = parameters::parse(path, &display, &rc, args.by_ref(), invocation.help)
+        {
             return failure.report();
         }
     }

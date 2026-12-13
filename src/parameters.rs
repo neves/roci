@@ -55,10 +55,14 @@ impl Failure {
 pub fn parse(
     path: &str,
     display: &str,
+    rc: &crate::rc::RcFile,
     mut args: impl Iterator<Item = String>,
     help: bool,
 ) -> Result<Values, Failure> {
-    let params = for_leaf(path);
+    let mut params = for_leaf(path);
+    for param in &mut params {
+        rc.aliases(&mut param.flags);
+    }
     let mut values = Values::new();
     let usage = format!("Usage: oci {display} [OPTIONS]\n\nError:");
     while let Some(arg) = args.next() {
@@ -103,6 +107,16 @@ pub fn parse(
     }
     let mut missing = vec![];
     for param in &params {
+        if !values.contains_key(&param.name) {
+            if let Some(raw) = rc.value(display, &param.flags) {
+                let items = if param.multiple {
+                    raw.lines().map(str::to_owned).collect()
+                } else {
+                    vec![raw.to_owned()]
+                };
+                values.insert(param.name.clone(), items);
+            }
+        }
         let Some(items) = values.get_mut(&param.name) else {
             if param.required {
                 missing.push(param.flags[0].as_str());

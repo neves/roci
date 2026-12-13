@@ -2,6 +2,7 @@ use std::{collections::HashMap, env, fs};
 
 #[derive(Default)]
 pub struct RcFile {
+    defaults: HashMap<String, String>,
     sections: HashMap<String, HashMap<String, String>>,
 }
 
@@ -21,13 +22,26 @@ impl RcFile {
             .find_map(|file| fs::read_to_string(crate::config::expand(&file).ok()?).ok())
         {
             let mut section = String::new();
-            for line in text.lines().map(str::trim) {
+            let mut previous = None;
+            for raw in text.lines() {
+                let line = raw.trim();
                 if line.is_empty() || line.starts_with(['#', ';']) {
                     continue;
                 }
+                if raw.starts_with(char::is_whitespace) {
+                    if let Some(value) = previous.as_ref().and_then(|key: &String| {
+                        rc.sections.get_mut(&section).unwrap().get_mut(key)
+                    }) {
+                        value.push('\n');
+                        value.push_str(line);
+                        continue;
+                    }
+                }
+                previous = None;
                 if let Some(header) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
                     section = header.to_owned();
                 } else if let Some((key, value)) = line.split_once(['=', ':']) {
+                    previous = Some(key.trim().to_lowercase());
                     rc.sections
                         .entry(section.clone())
                         .or_default()
@@ -37,7 +51,46 @@ impl RcFile {
         }
         rc
     }
-    pub fn profile(&self, explicit: Option<String>) -> Option<String> {
+    pub fn select(&mut self, explicit: Option<String>) -> Option<String> {
+        let profile = self.profile(explicit);
+        let name = profile.as_deref().unwrap_or("DEFAULT");
+        if self.sections.contains_key(name) {
+            self.defaults = self.sections.get("DEFAULT").cloned().unwrap_or_default();
+            self.defaults.extend(self.sections[name].clone());
+        }
+        profile
+    }
+    pub fn value(&self, path: &str, flags: &[String]) -> Option<&str> {
+        if self.defaults.is_empty() {
+            return None;
+        }
+        let mut parts: Vec<_> = path.split_whitespace().collect();
+        loop {
+            let prefix = parts.join(".");
+            for flag in flags {
+                let name = flag.trim_start_matches('-');
+                let key = if prefix.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{prefix}.{name}")
+                };
+                if let Some(value) = self.defaults.get(&key) {
+                    return Some(value);
+                }
+            }
+            parts.pop()?;
+        }
+    }
+    pub fn aliases(&self, flags: &mut Vec<String>) {
+        if let Some(map) = self.sections.get("OCI_CLI_PARAM_ALIASES") {
+            for (alias, canonical) in map {
+                if alias.starts_with('-') && flags.contains(canonical) {
+                    flags.push(alias.clone());
+                }
+            }
+        }
+    }
+    fn profile(&self, explicit: Option<String>) -> Option<String> {
         explicit
             .or_else(|| env::var("OCI_CLI_PROFILE").ok())
             .or_else(|| {

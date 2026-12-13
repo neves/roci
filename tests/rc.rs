@@ -17,7 +17,7 @@ fn profile_and_file_precedence() {
     for name in ["cli-defaults", "environment", "oci_cli_rc", "explicit"] {
         fs::write(
             dir.join(name),
-            format!("# test\n\n[OCI_CLI_SETTINGS]\ndefault_profile = {name}\n[OCI_CLI_CANNED_QUERIES]\nexample=data\n    | [0]\n"),
+            format!("# test\n\n[OCI_CLI_SETTINGS]\n  default_profile = {name}\n[OCI_CLI_CANNED_QUERIES]\nexample=data\n    | [0]\n"),
         )
         .unwrap();
     }
@@ -90,4 +90,46 @@ fn scoped_and_global_aliases_preserve_usage_and_real_commands() {
         .output()
         .unwrap();
     assert_eq!(other.status.code(), Some(2));
+}
+
+#[test]
+fn leaf_defaults_use_profile_and_most_specific_name() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("aliases");
+    fs::write(&path,"[OCI_CLI_PARAM_ALIASES]\n--cid=--compartment-id\n-f=--fields\n[DEFAULT]\nos.namespace=mock\nlimit=bad\nos.bucket.limit=7\n[TEAM]\nos.bucket.list.cid=example\nos.bucket.list.fields=tags\n  tags\n[INVALID]\nns=mock\ncompartment-id=test\nos.bucket.list.limit=wrong\n").unwrap();
+    for (args, code) in [
+        ("--profile TEAM", 3),
+        ("--profile INVALID", 2),
+        ("--profile INVALID --limit 4", 3),
+        ("--cid example -f tags", 3),
+        ("--profile UNKNOWN", 1),
+    ] {
+        let result = cli(home.path())
+            .arg("--cli-rc-file")
+            .arg(&path)
+            .args(["os", "bucket", "list"])
+            .args(args.split_whitespace())
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{args} {result:?}");
+        if code == 2 {
+            assert!(String::from_utf8(result.stdout)
+                .unwrap()
+                .contains("'wrong' is not a valid integer"));
+        }
+    }
+}
+
+#[test]
+fn incomplete_rc_entries_cannot_set_a_profile() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("incomplete");
+    fs::write(&file, "[OCI_CLI_SETTINGS]\ndefault_profile\n").unwrap();
+    let result = cli(home.path())
+        .arg("--cli-rc-file")
+        .arg(file)
+        .args(["iam", "region", "list", "--help"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
 }
