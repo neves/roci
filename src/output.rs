@@ -23,6 +23,7 @@ pub fn write(
         envelope["data"] = data;
     }
     if envelope != json!({}) {
+        envelope.sort_all_objects();
         if let Some(expression) = &format.query {
             let result = jmespath::compile(expression.as_deref().map_err(String::clone)?)
                 .and_then(|expr| expr.search(&envelope))

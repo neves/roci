@@ -7,6 +7,14 @@ use serde_json::Value;
 
 fn format_value(value: &Value) -> String {
     match value {
+        Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(format_value)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         Value::Object(map) => format!(
             "{{{}}}",
             map.iter()
@@ -37,5 +45,15 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         };
         fields.push(format!("\"{wire}\": {}", format_value(&value)));
     }
-    Ok(Some(format!("{{{}}}", fields.join(", "))))
+    let text = format!("{{{}}}", fields.join(", "));
+    let mut wire = String::with_capacity(text.len());
+    for unit in text.encode_utf16() {
+        if unit < 127 {
+            wire.push(unit as u8 as char);
+        } else {
+            use std::fmt::Write;
+            write!(wire, "\\u{unit:04x}").unwrap();
+        }
+    }
+    Ok(Some(wire))
 }

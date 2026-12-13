@@ -134,5 +134,86 @@
       "status": 400,
       "headers": {}
     }
+  },
+  {
+    "id": "os-bucket-create-moreposts0",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "-ns",
+      "store",
+      "--name",
+      "caf\u00e9",
+      "--compartment-id",
+      "example",
+      "--metadata",
+      "{\"z\":\"\u00e9\",\"b\":\"a b\",\"a\":\"\ud83d\ude01\"}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b",
+      "method": "POST",
+      "body": "{\"name\": \"caf\\u00e9\", \"compartmentId\": \"example\", \"metadata\": {\"z\": \"\\u00e9\", \"b\": \"a b\", \"a\": \"\\ud83d\\ude01\"}}",
+      "reply": {},
+      "status": 200,
+      "headers": {}
+    }
+  },
+  {
+    "id": "os-bucket-create-moreposts2",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "-ns",
+      "store",
+      "--name",
+      "abc",
+      "--compartment-id",
+      "example",
+      "--defined-tags",
+      "{\"Group\":{\"Key\":\"Value\"}}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b",
+      "method": "POST",
+      "body": "{\"name\": \"abc\", \"compartmentId\": \"example\", \"definedTags\": {\"Group\": {\"Key\": \"Value\"}}}",
+      "reply": {},
+      "status": 200,
+      "headers": {}
+    }
+  },
+  {
+    "id": "os-bucket-create-extra0",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "-ns",
+      "store",
+      "--name",
+      "demo",
+      "--compartment-id",
+      "example",
+      "--defined-tags",
+      "{\"group\":{\"labels\":[\"a\",\"b\"]}}"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b",
+      "method": "POST",
+      "body": "{\"name\": \"demo\", \"compartmentId\": \"example\", \"definedTags\": {\"group\": {\"labels\": [\"a\", \"b\"]}}}",
+      "reply": {},
+      "status": 200,
+      "headers": {}
+    }
   }
 ]
