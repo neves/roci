@@ -205,7 +205,7 @@ fn manifest_status() {
         }
         report.record(&entry.key, entry.kind, &outcomes);
     }
-    let mut generated = BTreeSet::new();
+    let mut generated = Vec::new();
     for line in include_str!("generated.tsv").lines() {
         let (name, record) = line.split_once('\t').unwrap();
         let case: Case = serde_json::from_str(record).unwrap();
@@ -213,17 +213,38 @@ fn manifest_status() {
             keys.insert(name.into()) && ids.insert(case.id.clone()),
             "duplicate {name}"
         );
-        assert!(generated.insert(name));
+
         assert!(case.request.is_some() && !case.request_only);
         assert!(case.argv.join(" ").starts_with(name));
-        match check(&case) {
-            Ok(()) => report.record(name, Kind::Leaf, &[Outcome::Full]),
-            Err(err) => {
-                eprintln!("FAIL {err}");
-                report.record(name, Kind::Leaf, &[Outcome::Failed]);
+        generated.push((name, case));
+    }
+    std::thread::scope(|scope| {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(4);
+        let chunks = generated.chunks(generated.len().div_ceil(workers).max(1));
+        let handles: Vec<_> = chunks
+            .map(|chunk| {
+                scope.spawn(|| {
+                    chunk
+                        .iter()
+                        .map(|(name, case)| (*name, check(case)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for handle in handles {
+            for (name, result) in handle.join().unwrap() {
+                match result {
+                    Ok(()) => report.record(name, Kind::Leaf, &[Outcome::Full]),
+                    Err(err) => {
+                        eprintln!("FAIL {err}");
+                        report.record(name, Kind::Leaf, &[Outcome::Failed]);
+                    }
+                }
             }
         }
-    }
+    });
     assert!(files.is_empty(), "unregistered suites {files:?}");
     assert!(!ids.is_empty(), "no cases executed");
     println!(

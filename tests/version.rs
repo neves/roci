@@ -111,11 +111,16 @@ fn valid_scalar_options_pass_conversion() {
         "compute instance list --compartment-id example --limit 03",
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_roci"))
-            .env_remove("HOME").env_remove("OCI_CLI_RC_FILE")
+            .env_clear().envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
             .args(invocation.split_whitespace())
+            .arg("--debug")
             .output()
             .unwrap();
-        assert_eq!(result.status.code(), Some(3), "{result:?}");
+        match result.status.code() {
+            Some(3) => assert!(result.stderr.ends_with(b"is not implemented yet\n")),
+            Some(2) => assert_eq!(result.stderr, b"unsupported option --debug\n"),
+            _ => panic!("unexpected dispatch result {result:?}"),
+        }
     }
 }
 

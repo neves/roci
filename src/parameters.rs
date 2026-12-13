@@ -259,6 +259,14 @@ mod tests {
         for (_, data) in SERVICES {
             for (path, options) in load(data) {
                 assert!(paths.remove(path.as_str()));
+                if let Some(op) = crate::operation::generated(&path) {
+                    for (_, key) in op.path_params {
+                        assert!(
+                            options.iter().any(|p| p.name == key && p.required),
+                            "{path}: {key}"
+                        );
+                    }
+                }
                 for param in options {
                     assert!(!param.flags.is_empty(), "{path}");
                 }
