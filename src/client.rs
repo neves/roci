@@ -7,6 +7,8 @@ use crate::{config::expand, Result};
 #[derive(Default)]
 pub struct Options {
     pub auth: Option<String>,
+    pub propagation: Option<String>,
+    request_id: Option<String>,
     pub pkcs11: crate::pkcs11::Settings,
     output: Option<String>,
     query: Option<String>,
@@ -79,6 +81,10 @@ impl Options {
             }
             let slot = match flag.as_str() {
                 "--profile" => &mut opts.profile,
+                "--opc-request-id" | "--opc-client-request-id" | "--request-id" => {
+                    &mut opts.request_id
+                }
+                "--enable-propagation" => &mut opts.propagation,
                 "--auth" => &mut opts.auth,
                 "--config-file" => &mut opts.config,
                 "--region" => &mut opts.region,
@@ -241,6 +247,7 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
+    let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut head = object;
@@ -292,10 +299,7 @@ pub fn execute<'a>(
                     body: body.as_deref(),
                 },
             )?;
-            let request_id = uuid::Uuid::new_v4()
-                .simple()
-                .to_string()
-                .to_ascii_uppercase();
+            let request_id = propagated.clone().unwrap_or_else(crate::request_id::fresh);
             let mut request = agent
                 .request(method, url.as_str())
                 .set("date", &date)

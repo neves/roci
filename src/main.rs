@@ -27,6 +27,7 @@ mod waiter;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 mod renew;
+mod request_id;
 
 use std::{env, process::ExitCode};
 
@@ -123,6 +124,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(value) = options.propagation.as_deref() {
+        if !matches!(value, "True" | "False") {
+            return parameters::Failure::Usage(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': '{value}' is not one of 'True', 'False'.")).report();
+        }
+    }
     options.apply_defaults(&rc, &display);
     options.auth = match auth::select(options.auth, &rc, &display) {
         Ok(mode) => Some(mode),
