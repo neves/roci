@@ -38,6 +38,7 @@ pub fn select(
             | "instance_principal"
             | "instance_obo_user"
             | "resource_principal"
+            | "oke_workload_identity"
     ) {
         eprintln!("roci: authentication mode {mode} is not implemented yet");
         return Err(ExitCode::from(3));
@@ -65,27 +66,12 @@ pub fn session(config: &std::collections::HashMap<String, String>) -> crate::Res
 }
 
 pub fn token_id(token: &str) -> crate::Result<String> {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let segments: Vec<_> = token.split('.').collect();
-    let [_, payload, _] = segments.as_slice() else {
-        return Err("DecodeError: Not enough segments".into());
-    };
-    let bytes = URL_SAFE_NO_PAD
-        .decode(payload)
-        .map_err(|_| "DecodeError: Invalid payload padding")?;
-    let claims: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| "DecodeError: Invalid payload string")?;
+    let claims = claims(token)?;
     let exp = claims["exp"].as_i64().ok_or("KeyError: 'exp'")?;
     let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
     if now.timestamp() > exp {
         print!("ERROR: This CLI session has expired, so it cannot currently be used to run commands\nDo you want to re-authenticate your CLI session profile? [Y/n]: ");
         return Err("Abort: ".into());
-    }
-    if !token
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-    {
-        return Err("DecodeError: Invalid token encoding".into());
     }
     Ok(format!("ST${token}"))
 }
@@ -114,4 +100,24 @@ pub fn delegation(
         }
         Ok(token)
     })
+}
+
+pub fn claims(token: &str) -> crate::Result<serde_json::Value> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let segments: Vec<_> = token.split('.').collect();
+    let [_, payload, _] = segments.as_slice() else {
+        return Err("DecodeError: Not enough segments".into());
+    };
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload)
+        .map_err(|_| "DecodeError: Invalid payload padding")?;
+    let claims: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| "DecodeError: Invalid payload string")?;
+    if !token
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    {
+        return Err("DecodeError: Invalid token encoding".into());
+    }
+    Ok(claims)
 }
