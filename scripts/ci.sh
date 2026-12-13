@@ -8,6 +8,7 @@ scripts/offline.sh bash -ec '
   cargo build --locked --release
   cargo test --locked --release --test parity -- --nocapture
   bun check
+  bun test sandbox.test.ts
   bun bench.ts --check
   scripts/coverage.sh
 '

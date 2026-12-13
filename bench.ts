@@ -43,7 +43,14 @@ async function measure(name: string, network: boolean) {
   ) {
     throw new Error(`${path} request or signature mismatch`);
   }
-  return ms;
+  const arrival = requests.length
+    ? endpoint.receivedAt.get(requests[0])
+    : undefined;
+  const requestMs = arrival === undefined ? undefined : (arrival - start) / 1e6;
+  if (network && (requestMs === undefined || requestMs < 0 || requestMs > ms)) {
+    throw new Error("Missing or invalid first-request timestamp");
+  }
+  return { ms, requestMs };
 }
 
 for (const network of [true, false]) {
@@ -51,29 +58,35 @@ for (const network of [true, false]) {
     !network && Bun.argv.includes("--bun-control")
       ? ["target/bun-version", roci]
       : [roci]
-  ).map((name) => ({ name, samples: [] as number[] }));
+  ).map((name) => ({ name, exit: [] as number[], request: [] as number[] }));
   console.log(network ? "iam region list" : "--version");
   for (let round = 0; round <= (check ? 0 : 100); round++) {
     for (let i = 0; i < binaries.length; i++) {
       const binary = binaries[(i + round) % binaries.length]!;
-      binary.samples.push(await measure(binary.name, network));
+      const { ms, requestMs } = await measure(binary.name, network);
+      binary.exit.push(ms);
+      if (requestMs !== undefined) binary.request.push(requestMs);
     }
   }
   if (check) continue;
-  console.log("binary | bytes | first (ms) | median (ms) | p95 (ms)");
-  for (const { name, samples } of binaries) {
-    const first = samples.shift()!;
-    samples.sort((a, b) => a - b);
-    const median = (samples[49]! + samples[50]!) / 2;
-    console.log(
-      [
-        name,
-        Bun.file(join(import.meta.dir, name)).size,
-        first.toFixed(3),
-        median.toFixed(3),
-        samples[94]!.toFixed(3),
-      ].join(" | "),
-    );
+  console.log("binary | bytes | event | first (ms) | median (ms) | p95 (ms)");
+  for (const binary of binaries) {
+    for (const event of ["request", "exit"] as const) {
+      const [first, ...samples] = binary[event];
+      if (first === undefined) continue;
+      samples.sort((a, b) => a - b);
+      const median = (samples[49] + samples[50]) / 2;
+      console.log(
+        [
+          binary.name,
+          Bun.file(join(import.meta.dir, binary.name)).size,
+          event,
+          first.toFixed(3),
+          median.toFixed(3),
+          samples[94].toFixed(3),
+        ].join(" | "),
+      );
+    }
   }
 }
 

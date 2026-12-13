@@ -52,14 +52,16 @@ bun bench.ts --bun-control
 
 ## Local benchmark
 
-Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 2,170,232 bytes.
+Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 2,176,088 bytes.
 
 | Command | First (ms) | Median (ms) | p95 (ms) |
 | --- | ---: | ---: | ---: |
-| iam region list | 2.174 | 1.895 | 2.552 |
-| --version | 0.878 | 0.882 | 1.419 |
+| iam region list, first request received | 3.647 | 2.341 | 8.282 |
+| iam region list, process exit | 5.321 | 3.348 | 11.547 |
+| --version, process exit | 1.042 | 0.829 | 1.243 |
 
-Each measurement starts a fresh process and includes output capture through
+Timing starts just before spawn. The request timestamp is taken when the local
+server receives the GET. Exit timing includes output capture through
 exit. The first observation is separate from the next 100 samples. The OS page
 cache remains enabled. The region workload returns 45 synthetic regions over
 loopback HTTP and excludes external network latency and TLS handshakes.

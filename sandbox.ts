@@ -55,11 +55,15 @@ key_file=${keyFile}
 
 export function startFakeEndpoint(reply: { body: unknown; status?: number }) {
   const requests: Request[] = [];
+  const receivedAt = new WeakMap<Request, number>();
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
-      requests.push(request.clone());
+      const timestamp = Bun.nanoseconds();
+      const captured = request.clone();
+      receivedAt.set(captured, timestamp);
+      requests.push(captured);
       const body =
         typeof reply.body === "string"
           ? reply.body
@@ -73,6 +77,7 @@ export function startFakeEndpoint(reply: { body: unknown; status?: number }) {
   return {
     url: `http://127.0.0.1:${server.port}`,
     requests,
+    receivedAt,
     [Symbol.dispose]() {
       server.stop(true);
     },

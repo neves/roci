@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R04.** Take the first open item, split broad items into smaller
+**Start with R05.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -46,7 +46,7 @@ steps before implementation and commit one passing behavior at a time.
 - [x] **R03** Add an offline CI job that builds with Cargo.lock and runs the
   manifest on Linux. Disable fallback, isolate HOME, deny external requests
   and fail if the process tries to use real configuration.
-- [ ] **R04** Capture size, version startup and signed list latency with
+- [x] **R04** Capture size, version startup and signed list latency with
   [bench.ts](bench.ts). Add a first-request timestamp at the fake endpoint.
   Record it separately from process exit and rerun at each phase boundary.
 
