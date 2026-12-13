@@ -188,6 +188,7 @@ pub fn execute<'a>(
     let object_names = op.service == "object_storage" && op.name == "list_objects";
     let object_listing = object_versions || object_names;
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
+    let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
     let object_metadata = matches!(
         op.response,
         crate::operation::Response::ObjectHead | crate::operation::Response::ObjectRestoreStatus
@@ -213,12 +214,13 @@ pub fn execute<'a>(
     let size = number("page_size")
         .filter(|n| *n != 0)
         .or(object_listing.then_some(100));
-    let object_request_id = (object_listing || object_metadata || object_restore).then(|| {
-        opts.request_id
-            .clone()
-            .filter(|id| !id.is_empty())
-            .unwrap_or_else(crate::request_id::fresh)
-    });
+    let object_request_id =
+        (object_listing || object_metadata || object_restore || object_reencrypt).then(|| {
+            opts.request_id
+                .clone()
+                .filter(|id| !id.is_empty())
+                .unwrap_or_else(crate::request_id::fresh)
+        });
     let customer_key = if matches!(
         op.response,
         crate::operation::Response::Stream | crate::operation::Response::ObjectHead
@@ -591,7 +593,7 @@ pub fn execute<'a>(
                         if let Some(parameter) = namespace_parameter {
                             return Err(crate::namespace::lookup_error(command, parameter).into());
                         }
-                        if object_metadata || object_restore {
+                        if object_metadata || object_restore || object_reencrypt {
                             return Err(crate::output::StdoutError(err.to_string()).into());
                         }
                         if deleting {
@@ -617,13 +619,20 @@ pub fn execute<'a>(
             }
         };
         if !(response.status() == 200
-            || (object_restore && (200..300).contains(&response.status()))
+            || ((object_restore || object_reencrypt) && (200..300).contains(&response.status()))
             || (response.status() == 204
                 && (method == "DELETE"
                     || matches!(op.response, crate::operation::Response::Empty)))
             || (stream && !head && response.status() == 206))
         {
             return Err(format!("unexpected HTTP status {}", response.status()).into());
+        }
+        if object_reencrypt && !lookup_namespace {
+            return crate::output::write_envelope(
+                &mut std::io::stdout().lock(),
+                crate::object_storage::mutation_metadata(&response),
+                &format,
+            );
         }
         if object_restore && !lookup_namespace && response.status() == 200 {
             eprintln!(

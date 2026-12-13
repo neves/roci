@@ -155,7 +155,10 @@ pub fn parse(
         };
         for value in items {
             if param.name == "namespace_name"
-                && path != "os object list-object-versions"
+                && !matches!(
+                    path,
+                    "os object list-object-versions" | "os object reencrypt"
+                )
                 && value
                     .bytes()
                     .any(|c| !(c.is_ascii_alphanumeric() || b"_-./".contains(&c)))

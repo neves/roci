@@ -23,18 +23,94 @@ pub struct CustomerKey {
 }
 
 impl CustomerKey {
-    pub fn load(path: &str) -> crate::Result<Self> {
+    fn read(path: &str) -> crate::Result<zeroize::Zeroizing<String>> {
+        let encoded = if path == "-" {
+            std::io::read_to_string(std::io::stdin())
+        } else {
+            std::fs::read_to_string(path)
+        };
+        encoded.map(zeroize::Zeroizing::new).map_err(Into::into)
+    }
+
+    fn from_decoded(encoded: zeroize::Zeroizing<String>, bytes: &[u8]) -> Self {
         use base64::{engine::general_purpose::STANDARD, Engine};
         use ring::digest::{digest, SHA256};
+        let checksum = STANDARD.encode(digest(&SHA256, bytes));
+        Self { encoded, checksum }
+    }
+
+    pub fn load(path: &str) -> crate::Result<Self> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
         use zeroize::Zeroizing;
-        let encoded = Zeroizing::new(std::fs::read_to_string(path)?);
+        let encoded = Self::read(path)?;
         let bytes = Zeroizing::new(
             STANDARD
                 .decode(encoded.trim())
                 .map_err(|_| "invalid base64 customer encryption key")?,
         );
-        let checksum = STANDARD.encode(digest(&SHA256, &bytes));
-        Ok(Self { encoded, checksum })
+        Ok(Self::from_decoded(encoded, &bytes))
+    }
+
+    pub fn load_reencrypt(path: &str) -> crate::Result<Self> {
+        Self::read(path).and_then(Self::decode_reencrypt)
+    }
+
+    fn decode_reencrypt(encoded: zeroize::Zeroizing<String>) -> crate::Result<Self> {
+        use crate::output::StdoutError;
+        use base64::{
+            alphabet, engine::general_purpose::GeneralPurpose, engine::GeneralPurposeConfig, Engine,
+        };
+        use zeroize::Zeroizing;
+        if !encoded.is_ascii() {
+            return Err(StdoutError(
+                "ValueError: string argument should contain only ASCII characters".into(),
+            )
+            .into());
+        }
+        // The Python CLI ignores non-base64 characters and stops at complete padding.
+        let mut digits = Zeroizing::new(Vec::new());
+        let mut padding = 0;
+        for byte in encoded.bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/') {
+                digits.push(byte);
+                padding = 0;
+            } else if byte == b'=' && digits.len() % 4 >= 2 {
+                padding += 1;
+                if digits.len() % 4 + padding == 4 {
+                    break;
+                }
+            }
+        }
+        let remainder = digits.len() % 4;
+        if remainder == 1 {
+            return Err(StdoutError(format!(
+                "Error: Invalid base64-encoded string: number of data characters ({}) cannot be 1 more than a multiple of 4",
+                digits.len()
+            )).into());
+        }
+        if remainder != 0 && remainder + padding < 4 {
+            return Err(StdoutError("Error: Incorrect padding".into()).into());
+        }
+        let decoder = GeneralPurpose::new(
+            &alphabet::STANDARD,
+            GeneralPurposeConfig::new()
+                .with_decode_padding_mode(base64::engine::DecodePaddingMode::RequireNone)
+                .with_decode_allow_trailing_bits(true),
+        );
+        let bytes = Zeroizing::new(
+            decoder
+                .decode(digits.as_slice())
+                .expect("validated base64 digits"),
+        );
+        Ok(Self::from_decoded(encoded, &bytes))
+    }
+
+    pub fn details(&self) -> serde_json::Value {
+        serde_json::json!({
+            "algorithm": "AES256",
+            "key": self.encoded.trim(),
+            "keySha256": self.checksum,
+        })
     }
 
     pub fn apply(&self, request: ureq::Request) -> ureq::Request {

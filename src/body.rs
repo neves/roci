@@ -83,6 +83,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "external_key" => {
                         serde_json::json!({"hsmPassword":raw,"providerType":"EXTERNAL"})
                     }
+                    "customer_key" => crate::download::CustomerKey::load_reencrypt(raw)?.details(),
                     "secret" => serde_json::json!({"valueType":"SECRETID","secretId":raw}),
                     "str" => Value::String(raw.clone()),
                     "wallet" if !std::path::Path::new(raw).is_file() => Value::String(raw.clone()),

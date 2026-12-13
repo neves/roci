@@ -3206,3 +3206,59 @@ fn object_restore_reports_a_rejected_request() {
     assert_eq!(json["operation_name"], "restore_objects");
     assert_eq!(json["code"], "InvalidParameter");
 }
+
+#[test]
+fn object_reencrypt_binds_source_and_destination_key_files() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "object-reencrypt-customer-keys",
+        "argv": ["os","object","reencrypt","--namespace-name","store","--bucket-name","bucket","--object-name","obj",
+                 "--kms-key-id","key","--encryption-key-file","destination.key","--source-encryption-key-file","source.key",
+                 "--version-id","v1","--opc-request-id","caller-id"],
+        "files": {"destination.key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n",
+                  "source.key":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\n"},
+        "request": {"method":"POST","path":"/n/store/b/bucket/actions/reencrypt/obj?versionId=v1","reply":null,
+                    "status":204,"headers":{"opc-client-request-id":"caller-id"},
+                    "etag":"result-etag","responseHeaders":{"opc-work-request-id":"work-id"},
+                    "body":r#"{"kmsKeyId": "key", "sseCustomerKey": {"algorithm": "AES256", "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "keySha256": "Zmh6rfhivXdsj8GLjp+OIAiXFIVu4jOzkCpZHQ1fKSU="}, "sourceSseCustomerKey": {"algorithm": "AES256", "key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", "keySha256": "cs1uhCLEB/ttCYaQ8RMLfe1+wvf14dML2dUh8BU2N5M="}}"#},
+        "stdout":"{\n  \"etag\": \"result-etag\",\n  \"opc-work-request-id\": \"work-id\"\n}\n",
+        "stderr":"",
+        "exitCode":0,
+    })).unwrap();
+    check(&case).unwrap();
+
+    let mut case: Case = serde_json::from_value(serde_json::json!({
+        "id":"object-reencrypt-stdin",
+        "argv":["os","object","reencrypt","--namespace-name","store","--bucket-name","bucket","--object-name","obj",
+                "--encryption-key-file","-"],
+        "stdin":"Zm?9v\n",
+        "request":{"method":"POST","path":"/n/store/b/bucket/actions/reencrypt/obj","reply":null,
+                   "body":r#"{"sseCustomerKey": {"algorithm": "AES256", "key": "Zm?9v", "keySha256": "LCa0a2j/xo/5m0U8HTBBNBNCLXBkg7+g+YpeiGJm564="}}"#},
+        "stdout":"",
+        "stderr":"",
+        "exitCode":0,
+    })).unwrap();
+    check(&case).unwrap();
+    case.stdin = Some("Zg==\n".into());
+    case.request.as_mut().unwrap().body = r#"{"sseCustomerKey": {"algorithm": "AES256", "key": "Zg==", "keySha256": "JS8QyDYQ68oaBZwLroJV66L5W+TR17z6idckioLZ8RE="}}"#.into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_reencrypt_rejects_invalid_key_data_before_transport() {
+    for (file, stdout) in [
+        ("a===", "Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4\n"),
+        ("ab", "Error: Incorrect padding\n"),
+        ("é", "ValueError: string argument should contain only ASCII characters\n"),
+    ] {
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"object-reencrypt-invalid-key",
+            "argv":["os","object","reencrypt","--namespace-name","store","--bucket-name","bucket","--object-name","obj",
+                    "--source-encryption-key-file","bad.key"],
+            "files":{"bad.key":file},
+            "stdout":stdout,
+            "stderr":"",
+            "exitCode":1,
+        })).unwrap();
+        check(&case).unwrap();
+    }
+}

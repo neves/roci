@@ -378,6 +378,7 @@ def generate(row):
     object_list = path == "os object list"
     object_head = path in {"os object head", "os object restore-status"}
     object_restore = path == "os object restore"
+    object_reencrypt = path == "os object reencrypt"
     words = path.split()
     command = cli
     for word in words:
@@ -471,6 +472,11 @@ def generate(row):
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["namespace_name"] = "namespace"
+    if object_reencrypt:
+        module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
+        command = module.reencrypt_object
+        info = classify(command)
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
     if object_head or object_restore:
         module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
         command = module.restore_objects if object_restore else module.head_object
@@ -478,7 +484,7 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename.update(namespace_name="namespace", object_name="name")
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route or object_list or object_head or object_restore) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -566,8 +572,10 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
-    if (object_list or object_head or object_restore) and not any(p["name"] == "namespace" for p in required):
-        required.insert(0, next(p for p in options if p["name"] == "namespace"))
+    if object_list or object_head or object_restore or object_reencrypt:
+        namespace = "namespace_name" if object_reencrypt else "namespace"
+        if not any(p["name"] == namespace for p in required):
+            required.insert(0, next(p for p in options if p["name"] == namespace))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
     write = row["verb"] in ("POST", "PUT", "PATCH")
@@ -602,7 +610,12 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if object_restore:
+        if object_reencrypt:
+            nonblank.extend(["namespace_name", "bucket_name", "object_name"])
+            op["body"] = [("kmsKeyId", "kms_key_id", "str"),
+                          ("sseCustomerKey", "encryption_key_file", "customer_key"),
+                          ("sourceSseCustomerKey", "source_encryption_key_file", "customer_key")]
+        elif object_restore:
             op["body"] = [("objectName", "name", "str"), ("hours", "hours", "int"),
                           ("versionId", "version_id", "str")]
         elif image_transfer:
