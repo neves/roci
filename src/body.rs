@@ -90,7 +90,12 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "bool" => Value::Bool(raw == "true"),
                     "file" | "wallet" | "tf_state" => Value::String(read_field(kind, raw)?),
                     "json"
-                        if matches!(op.name, "copy_object" | "update_log_analytics_log_group") =>
+                        if matches!(op.name, "copy_object" | "update_log_analytics_log_group")
+                            || (op.service == "data_flow"
+                                && matches!(
+                                    op.name,
+                                    "create_application" | "update_application" | "create_run"
+                                )) =>
                     {
                         parse_named(source, raw)
                             .map_err(|error| crate::output::StdoutError(error.to_string()))?

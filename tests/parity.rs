@@ -3775,3 +3775,120 @@ fn log_analytics_group_mutations_respect_confirmation_order() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn data_flow_replays_plain_text_and_json_options() {
+    for (command, flags, method, path, body) in [
+        (
+            vec![
+                "application",
+                "update",
+                "--application-id",
+                "app",
+                "--force",
+            ],
+            vec![
+                "--arguments",
+                r#"one "two words"tag 'single value'"#,
+                "--parameters",
+                r#"z='last value' a="first=value" "#,
+                "--configuration",
+                r#"z=old a="two words" z=new"#,
+            ],
+            "PUT",
+            "/20200129/applications/app",
+            r#"{"arguments": ["one", "two words", "tag", "single value"], "configuration": {"a": "two words", "z": "new"}, "parameters": [{"name": "z", "value": "last value"}, {"name": "a", "value": "first=value"}]}"#,
+        ),
+        (
+            vec![
+                "run",
+                "create",
+                "--compartment-id",
+                "comp",
+                "--application-id",
+                "app",
+                "--display-name",
+                "sample",
+            ],
+            vec![
+                "--arguments",
+                r#"["keep","two words"]"#,
+                "--parameters",
+                r#"[{"name":"one","value":"v"}]"#,
+                "--configuration",
+                r#"{"b":"2","a":"1"}"#,
+            ],
+            "POST",
+            "/20200129/runs",
+            r#"{"compartmentId": "comp", "applicationId": "app", "arguments": ["keep", "two words"], "configuration": {"b": "2", "a": "1"}, "displayName": "sample", "parameters": [{"name": "one", "value": "v"}]}"#,
+        ),
+        (
+            vec![
+                "run",
+                "create",
+                "--compartment-id",
+                "comp",
+                "--application-id",
+                "app",
+                "--display-name",
+                "sample",
+            ],
+            vec!["--arguments", "first 'unclosed\nsecond\tpart"],
+            "POST",
+            "/20200129/runs",
+            r#"{"compartmentId": "comp", "applicationId": "app", "arguments": ["first", "unclosed\nsecond\tpart"], "displayName": "sample"}"#,
+        ),
+    ] {
+        let mut argv = vec!["data-flow"];
+        argv.extend(command);
+        argv.extend(flags);
+        argv.extend(["--query", "data.id", "--raw-output"]);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"data-flow-option-formats",
+            "argv": argv,
+            "request": {"method":method, "path":path, "body":body, "reply":{"id":"sample-id"}},
+            "stdout": "sample-id\n",
+            "stderr": "",
+            "exitCode": 0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn data_flow_rejects_malformed_assignments_and_empty_json() {
+    for (command, flag, value, stdout) in [
+        (
+            vec!["run","submit","--compartment-id","comp","--execute","job"],
+            "--configuration",
+            "a=one b",
+            "Exception: Incorrect 'configuration' value, cannot proceed. Configuration should be either in a plain text format of 'param_name_1=value_1 param_name_2=value_2 ...' or a json format of '{ \"param_name_1\": \"value_1\", \"param_name_2\": \"value_2\", }, ...'\n",
+        ),
+        (
+            vec!["application","update","--application-id","app","--force"],
+            "--parameters",
+            "one two three",
+            "Exception: Incorrect 'parameters' value, cannot proceed. Parameters should be either in a plain text format of 'param_name_1=value_1 param_name_2=value_2 ...' or a json format of '[ { \"name\": \"param_name_1\", \"value\": \"value_1\"}, { \"name\": \"param_name_2\", \"value\": \"value_2\"}, ...]'\n",
+        ),
+        (
+            vec!["application","update","--application-id","app","--force"],
+            "--configuration",
+            "",
+            "Parameter 'configuration' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+        ),
+    ] {
+        let mut argv=vec!["data-flow"];
+        argv.extend(command);
+        argv.extend([flag,value]);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"data-flow-invalid-option",
+            "argv": argv,
+            "stdout": stdout,
+            "stderr": "",
+            "exitCode": 1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}

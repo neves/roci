@@ -153,7 +153,11 @@ compute-management instance-pool lb-attachment attach
 compute-management instance-pool lb-attachment detach
 compute-management instance-pool lb-attachment get
 data-catalog search query
+data-flow application create
+data-flow application update
+data-flow run create
 data-flow run list-logs
+data-flow run submit
 data-integration connection-validation delete
 data-integration connection-validation get
 data-integration data-flow-validation delete

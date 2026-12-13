@@ -2,6 +2,7 @@ mod auth;
 mod body;
 mod client;
 mod config;
+mod data_flow;
 mod datetime;
 mod download;
 mod endpoint;
@@ -198,6 +199,18 @@ fn main() -> ExitCode {
     }
     if let Err(error) = firewall::prepare(&path, &mut values) {
         return error.report();
+    }
+    if matches!(
+        path.as_str(),
+        "data-flow application create"
+            | "data-flow application update"
+            | "data-flow run create"
+            | "data-flow run submit"
+    ) {
+        if let Err(message) = data_flow::prepare(&mut values) {
+            println!("{message}");
+            return ExitCode::FAILURE;
+        }
     }
     if path == "db backup list" {
         let supplied = |name| values.get(name).is_some_and(|values| !values[0].is_empty());
