@@ -1,0 +1,198 @@
+use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap};
+pub type Values = BTreeMap<String, Vec<String>>;
+const SERVICES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/parameters.rs"));
+const TIP:&str="For OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.";
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Param {
+    pub name: String,
+    pub flags: Vec<String>,
+    pub flag: bool,
+    pub required: bool,
+    pub multiple: bool,
+    pub choices: Vec<String>,
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+fn load(data: &[u8]) -> HashMap<String, Vec<Param>> {
+    let decoded = miniz_oxide::inflate::decompress_to_vec_zlib(data).expect("parameter archive");
+    serde_json::from_slice(&decoded).expect("embedded option metadata")
+}
+
+pub fn for_leaf(path: &str) -> Vec<Param> {
+    let root = path.split(' ').next().unwrap();
+    let i = SERVICES
+        .binary_search_by_key(&root, |(name, _)| *name)
+        .unwrap();
+    load(SERVICES[i].1).remove(path).unwrap()
+}
+
+pub enum Failure {
+    Usage(String),
+    Missing(String),
+}
+impl Failure {
+    pub fn report(self) -> std::process::ExitCode {
+        match self {
+            Self::Usage(message) => {
+                println!("{message}\n\n{TIP}");
+                std::process::ExitCode::from(2)
+            }
+            Self::Missing(message) => {
+                eprintln!("{message}");
+                std::process::ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+pub fn parse(
+    path: &str,
+    mut args: impl Iterator<Item = String>,
+    help: bool,
+) -> Result<Values, Failure> {
+    let params = for_leaf(path);
+    let mut values = Values::new();
+    let usage = format!("Usage: oci {path} [OPTIONS]\n\nError:");
+    while let Some(arg) = args.next() {
+        let mut parts = arg.splitn(2, '=');
+        let flag = parts.next().unwrap();
+        let inline = parts.next();
+        let Some(param) = params.iter().find(|p| p.flags.iter().any(|s| s == flag)) else {
+            if !flag.starts_with('-') {
+                return Err(Failure::Usage(format!(
+                    "{usage} Got unexpected extra argument ({arg})"
+                )));
+            }
+            let mut msg = format!("{usage} No such option '{flag}'.");
+            if let Some(tip) = suggest(flag, &params) {
+                msg.push_str(&format!(" Did you mean '{tip}'?"));
+            }
+            return Err(Failure::Usage(msg));
+        };
+        let raw = if param.flag {
+            if inline.is_some() {
+                return Err(Failure::Usage(format!(
+                    "Error: Option '{flag}' does not take a value."
+                )));
+            }
+            "true".to_owned()
+        } else {
+            inline
+                .map(str::to_owned)
+                .or_else(|| args.next())
+                .ok_or_else(|| {
+                    Failure::Usage(format!("Error: Option '{flag}' requires an argument."))
+                })?
+        };
+        let bucket = values.entry(param.name.clone()).or_default();
+        if !param.multiple {
+            bucket.clear();
+        }
+        bucket.push(raw);
+    }
+    if help {
+        return Ok(values);
+    }
+    let mut missing = vec![];
+    for param in &params {
+        let Some(items) = values.get_mut(&param.name) else {
+            if param.required {
+                missing.push(param.flags[0].as_str());
+            }
+            continue;
+        };
+        for value in items {
+            let invalid = |reason: String| {
+                Failure::Usage(format!(
+                    "{usage} Invalid value for '{}': {reason}",
+                    param.flags[0]
+                ))
+            };
+            if param.kind == "integer" && value.parse::<i64>().is_err() {
+                return Err(invalid(format!("'{value}' is not a valid integer.")));
+            }
+            if !param.choices.is_empty() {
+                *value = param
+                    .choices
+                    .iter()
+                    .find(|c| c.eq_ignore_ascii_case(value))
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "invalid choice: {value}. (choose from {})",
+                            param.choices.join(", ")
+                        ))
+                    })?
+                    .clone();
+            }
+        }
+    }
+    if !missing.is_empty() {
+        return Err(Failure::Missing(format!(
+            "{usage} Missing option(s) {}.",
+            missing.join(", ")
+        )));
+    }
+    Ok(values)
+}
+
+// Click suggests close names. Count matching contiguous blocks recursively.
+fn matches(a: &[u8], b: &[u8]) -> usize {
+    let mut best = (0, 0, 0);
+    for (i, x) in a.iter().enumerate() {
+        for (j, y) in b.iter().enumerate() {
+            if x != y {
+                continue;
+            }
+            let n = a[i..]
+                .iter()
+                .zip(&b[j..])
+                .take_while(|(l, r)| l == r)
+                .count();
+            if n > best.0 {
+                best = (n, i, j);
+            }
+        }
+    }
+    let (n, i, j) = best;
+    if n == 0 {
+        0
+    } else {
+        n + matches(&a[..i], &b[..j]) + matches(&a[i + n..], &b[j + n..])
+    }
+}
+
+fn suggest<'a>(name: &str, params: &'a [Param]) -> Option<&'a str> {
+    params
+        .iter()
+        .flat_map(|p| &p.flags)
+        .map(|flag| {
+            let score = 200 * matches(name.as_bytes(), flag.as_bytes()) / (name.len() + flag.len());
+            (score, flag.as_str())
+        })
+        .filter(|(score, _)| *score >= 60)
+        .max()
+        .map(|(_, s)| s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_leaves_have_option_metadata() {
+        let mut paths: std::collections::HashSet<_> =
+            include_str!("../data/commands.txt").lines().collect();
+        for (_, data) in SERVICES {
+            for (path, options) in load(data) {
+                assert!(paths.remove(path.as_str()));
+                for param in options {
+                    assert!(!param.flags.is_empty(), "{path}");
+                }
+            }
+        }
+        assert!(paths.is_empty());
+    }
+}

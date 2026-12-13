@@ -33,5 +33,10 @@
     "key": "root-options",
     "kind": "engine",
     "cases": "root-options.json"
+  },
+  {
+    "key": "leaf-options",
+    "kind": "engine",
+    "cases": "leaf-options.json"
   }
 ]

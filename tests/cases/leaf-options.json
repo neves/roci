@@ -1,0 +1,137 @@
+[
+  {
+    "id": "parse-cases-1",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "-ns",
+      "ns",
+      "--fields",
+      "invalid"
+    ],
+    "stdout": "Usage: oci os bucket list [OPTIONS]\n\nError: Invalid value for '--fields': invalid choice: invalid. (choose from tags)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "parse-cases-2",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "--limit",
+      "bad"
+    ],
+    "stdout": "Usage: oci os bucket list [OPTIONS]\n\nError: Invalid value for '--limit': 'bad' is not a valid integer.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "parse-cases-3",
+    "argv": [
+      "iam",
+      "user",
+      "get"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci iam user get [OPTIONS]\n\nError: Missing option(s) --user-id.\n",
+    "exitCode": 1
+  },
+  {
+    "id": "parse-cases-4",
+    "argv": [
+      "iam",
+      "user",
+      "get",
+      "--user-id"
+    ],
+    "stdout": "Error: Option '--user-id' requires an argument.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "parse-cases-6",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--compartment-id"
+    ],
+    "stdout": "Error: Option '--compartment-id' requires an argument.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "parse-cases-7",
+    "argv": [
+      "compute",
+      "instance",
+      "list"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci compute instance list [OPTIONS]\n\nError: Missing option(s) --compartment-id.\n",
+    "exitCode": 1
+  },
+  {
+    "id": "parse-cases-9",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "hello"
+    ],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\nError: Got unexpected extra argument (hello)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "parse-cases-10",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--bad"
+    ],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\nError: No such option '--bad'. Did you mean '--all'?\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "more-cases-13",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--q"
+    ],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\nError: No such option '--q'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "more-cases-14",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--all",
+      "--help"
+    ],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\n  Lists all the regions offered by Oracle Cloud Infrastructure.  [Command\n  Reference](listRegions)\n\nOptions:\n  --all             Fetches all pages of results.\n  --from-json TEXT  Provide input to this command as a JSON document from a\n                    file using the file://path-to/file syntax.\n                    \n                    The --generate-full-command-json-input option can be used\n                    to generate a sample json file to be used with this\n                    command option. The key names are pre-populated and match\n                    the command option names (converted to camelCase format,\n                    e.g. compartment-id --> compartmentId), while the values\n                    of the keys need to be populated by the user before using\n                    the sample file as an input to this command. For any\n                    command option that accepts multiple values, the value of\n                    the key can be a JSON array.\n                    \n                    Options can still be provided on the command line. If an\n                    option exists in both the JSON document and the command\n                    line then the command line specified value will be used.\n                    \n                    For examples on usage of this option, please see our\n                    \"using CLI with advanced JSON options\" link: https://docs.\n                    cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#Adv\n                    ancedJSONOptions\n  -?, -h, --help    For detailed help on any of these individual commands,\n                    enter <command> --help.\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "more-cases-15",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--all=foo"
+    ],
+    "stdout": "Error: Option '--all' does not take a value.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  }
+]

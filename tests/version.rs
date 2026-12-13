@@ -16,10 +16,13 @@ fn unsupported_invocations_do_not_report_success() {
 #[test]
 fn region_option_errors() {
     for (flag, expected) in [
-        ("--bad", "unsupported option --bad\n"),
         (
             "--profile",
             "Error: Option '--profile' requires an argument.\n",
+        ),
+        (
+            "--region",
+            "Error: Option '--region' requires an argument.\n",
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
@@ -36,7 +39,7 @@ fn region_option_errors() {
 fn known_unimplemented_commands_fail_without_config() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
         .env_remove("HOME")
-        .args(["compute", "instance", "list"])
+        .args(["compute", "instance", "list", "--compartment-id=test"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
@@ -62,4 +65,26 @@ fn root_help_aliases_and_no_arguments() {
         assert_eq!(result.stdout, expected.as_bytes());
         assert!(result.stderr.is_empty());
     }
+}
+
+#[test]
+fn accepted_leaf_arguments_reach_dispatch() {
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .args(
+            "os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all"
+                .split_whitespace(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn unavailable_global_options_are_reported() {
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .args(["iam", "region", "list", "--debug"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.stderr, b"unsupported option --debug\n");
 }

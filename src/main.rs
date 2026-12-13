@@ -5,6 +5,7 @@ mod help;
 mod index;
 mod namespace;
 mod output;
+mod parameters;
 mod parser;
 mod service_error;
 mod signer;
@@ -31,9 +32,17 @@ fn main() -> ExitCode {
     let mut parts = Vec::new();
     while let Some(arg) = args.next_if(|s| !s.starts_with('-')) {
         parts.push(arg);
+        if index::lookup(&parts.join(" ")).is_some() {
+            break;
+        }
     }
     let path = parts.join(" ");
     let leaf = index::lookup(&path);
+    if let Some(path) = leaf {
+        if let Err(failure) = parameters::parse(path, args.by_ref(), invocation.help) {
+            return failure.report();
+        }
+    }
     if invocation.help || (leaf.is_none() && args.peek().is_none()) {
         if let Some(text) = help::lookup(&path) {
             if !path.is_empty() && leaf.is_none() {
