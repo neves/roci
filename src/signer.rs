@@ -112,6 +112,7 @@ fn encode_signature(
 pub struct Request<'a> {
     pub date: &'a str,
     pub host: Option<&'a str>,
+    pub delegated: Option<&'a str>,
     pub target: &'a str,
     pub method: &'a str,
     pub content_type: &'a str,
@@ -129,6 +130,7 @@ pub fn sign_request(
     let Request {
         date,
         host,
+        delegated,
         target,
         method,
         body,
@@ -140,6 +142,10 @@ pub fn sign_request(
     if let Some(host) = host {
         message.push_str(&format!("\nhost: {host}"));
         headers.push_str(" host");
+    }
+    if let Some(token) = delegated {
+        message.push_str(&format!("\nopc-obo-token: {token}"));
+        headers.push_str(" opc-obo-token");
     }
     let digest = body.map(|body| {
         let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
@@ -212,6 +218,7 @@ mod federation_tests {
                     content_type: "application/json",
                     body: None,
                     host: Some("localhost"),
+                    delegated: None,
                 },
             );
             assert_eq!(signed.is_ok(), id == "valid");
@@ -220,6 +227,7 @@ mod federation_tests {
             date: "test",
             target: "/v1/x509",
             host: None,
+            delegated: None,
             method: "POST",
             content_type: "application/json",
             body: Some("{}"),

@@ -142,8 +142,17 @@ pub fn execute<'a>(
     let mut resolved_region = None;
     let principal_auth = matches!(
         opts.auth.as_deref(),
-        Some("instance_principal" | "resource_principal")
+        Some("instance_principal" | "instance_obo_user" | "resource_principal")
     );
+    let delegation = if opts.auth.as_deref() == Some("instance_obo_user") {
+        Some(crate::auth::delegation(
+            opts.config.clone(),
+            opts.profile.clone(),
+        )?)
+    } else {
+        None
+    };
+    let delegated = delegation.as_ref().map(|token| token.trim());
     let acquire = || {
         if opts.auth.as_deref() == Some("resource_principal") {
             crate::resource::acquire(&agent, opts.federation.clone())
@@ -250,6 +259,7 @@ pub fn execute<'a>(
                 crate::signer::Request {
                     date: &date,
                     host: Some(host),
+                    delegated,
                     target: &url[Position::BeforePath..],
                     method,
                     content_type,
@@ -267,6 +277,9 @@ pub fn execute<'a>(
                 .set("authorization", &auth)
                 .set("accept", "application/json")
                 .set("content-type", content_type);
+            if let Some(token) = delegated {
+                request = request.set("opc-obo-token", token);
+            }
             for &(header, source) in &op.headers {
                 if head && header == "range" {
                     continue;

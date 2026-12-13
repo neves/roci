@@ -33,7 +33,11 @@ pub fn select(
     };
     if !matches!(
         mode.as_str(),
-        "api_key" | "security_token" | "instance_principal" | "resource_principal"
+        "api_key"
+            | "security_token"
+            | "instance_principal"
+            | "instance_obo_user"
+            | "resource_principal"
     ) {
         eprintln!("roci: authentication mode {mode} is not implemented yet");
         return Err(ExitCode::from(3));
@@ -84,4 +88,30 @@ pub fn token_id(token: &str) -> crate::Result<String> {
         return Err("DecodeError: Invalid token encoding".into());
     }
     Ok(format!("ST${token}"))
+}
+
+pub fn delegation(
+    config: Option<String>,
+    profile: Option<String>,
+) -> crate::Result<zeroize::Zeroizing<String>> {
+    let values = crate::config::load(config, profile)?;
+    let path = values
+        .get("delegation_token_file")
+        .ok_or("ERROR: Please specify the location of the delegation_token_file in the config.")?;
+    crate::config::expand(path).and_then(|file| {
+        if !file.exists() {
+            return Err(format!(
+                "ERROR: delegation_token_file not found at {}",
+                file.display()
+            )
+            .into());
+        }
+        let token = zeroize::Zeroizing::new(
+            std::fs::read_to_string(file).map_err(|e| format!("ERROR: {e}"))?,
+        );
+        if token.trim().contains(['\r', '\n']) {
+            return Err("ERROR: invalid delegation token".into());
+        }
+        Ok(token)
+    })
 }

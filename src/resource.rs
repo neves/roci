@@ -72,6 +72,7 @@ fn signed_json(
             date: &date,
             method,
             target: &url[Position::BeforePath..],
+            delegated: None,
             host: Some(&url[Position::BeforeHost..Position::AfterPort]),
             content_type: "application/json",
             body,

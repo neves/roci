@@ -207,7 +207,12 @@ fn auth_flag_overrides_environment_and_profile_defaults() {
     fs::write(&path, "[DEFAULT]\nauth=pkcs11\n").unwrap();
     for (env, flag, code, expected) in [
         (None, None, 3, "pkcs11"),
-        (Some("instance_obo_user"), None, 3, "instance_obo_user"),
+        (
+            Some("instance_obo_user"),
+            None,
+            1,
+            "Could not find config file",
+        ),
         (Some("invalid"), None, 2, "Invalid value for OCI_CLI_AUTH"),
         (
             Some("invalid"),

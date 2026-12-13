@@ -20,21 +20,25 @@ fn authenticated(mode: &str) -> Command {
 
 #[test]
 fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
-    exchange(false, None);
+    exchange(false, None, false);
 }
 
 #[test]
 fn resource_v11_uses_instance_credentials_then_a_new_session() {
-    exchange(true, None);
+    exchange(true, None, false);
 }
 
 #[test]
 fn resource_v11_rejects_missing_metadata_and_invalid_token_endpoints() {
     for failure in ["id", "url", "instance", "session", "token"] {
-        exchange(true, Some(failure));
+        exchange(true, Some(failure), false);
     }
 }
-fn exchange(resource: bool, failure: Option<&str>) {
+#[test]
+fn delegated_requests_sign_the_token_and_keep_it_out_of_federation() {
+    exchange(false, None, true);
+}
+fn exchange(resource: bool, failure: Option<&str>, delegated: bool) {
     let server = Server::http("127.0.0.1:0").unwrap();
     let host = server.server_addr().to_string();
     let key = rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
@@ -47,7 +51,20 @@ fn exchange(resource: bool, failure: Option<&str>) {
     let cert = params.self_signed(&pair).unwrap().pem();
     let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
     let base = format!("http://{host}");
-    let mut cmd = if resource {
+    let home = tempfile::tempdir().unwrap();
+    let mut cmd = if delegated {
+        let config = home.path().join("config");
+        let file = home.path().join("token");
+        std::fs::write(&file, "  delegation-token\n").unwrap();
+        std::fs::write(
+            &config,
+            format!("[DEFAULT]\ndelegation_token_file={}\n", file.display()),
+        )
+        .unwrap();
+        let mut c = authenticated("instance_obo_user");
+        c.arg("--config-file").arg(config);
+        c
+    } else if resource {
         let mut c = authenticated("resource_principal");
         c.env("OCI_RESOURCE_PRINCIPAL_VERSION", "1.1")
             .env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", &base)
@@ -121,6 +138,15 @@ fn exchange(resource: bool, failure: Option<&str>) {
                     .to_owned()
             };
             let auth = header("authorization");
+            let obo = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("opc-obo-token"))
+                .map(|h| h.value.as_str());
+            assert_eq!(
+                obo,
+                (delegated && path == "/20160918/regions").then_some("delegation-token")
+            );
             if path.starts_with("/opc/") {
                 assert_eq!(auth, "Bearer Oracle");
             }
@@ -174,10 +200,14 @@ fn exchange(resource: bool, failure: Option<&str>) {
                                 .trim_end_matches('"'),
                         )
                         .unwrap();
-                    let message = format!(
+                    let mut message = format!(
                         "date: {}\n(request-target): get {path}\nhost: {host}",
                         header("date")
                     );
+                    if delegated {
+                        assert!(auth.contains("host opc-obo-token"));
+                        message.push_str("\nopc-obo-token: delegation-token");
+                    }
                     let public = session.as_ref().unwrap().to_pkcs1_der().unwrap();
                     UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
                         .verify(message.as_bytes(), &signature)
@@ -337,4 +367,36 @@ fn resource_v11_requires_an_endpoint_even_with_explicit_path() {
             .contains("resource_principal_token_endpoint must be provided"),
         "{result:?}"
     );
+}
+
+#[test]
+fn delegation_errors_precede_metadata_access() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config");
+    for (value, reason) in [
+        (
+            "",
+            "Please specify the location of the delegation_token_file",
+        ),
+        (
+            "delegation_token_file=~/missing",
+            "delegation_token_file not found at",
+        ),
+        ("delegation_token_file=~/", "ERROR"),
+        ("delegation_token_file=~/token", "invalid delegation token"),
+    ] {
+        std::fs::write(home.path().join("token"), "bad\nheader").unwrap();
+        std::fs::write(&config, format!("[DEFAULT]\n{value}\n")).unwrap();
+        let result = authenticated("instance_obo_user")
+            .env("HOME", home.path())
+            .arg("--config-file")
+            .arg(&config)
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+    }
 }
