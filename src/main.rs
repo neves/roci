@@ -3,6 +3,7 @@ mod body;
 mod client;
 mod config;
 mod data_flow;
+mod data_integration;
 mod datetime;
 mod download;
 mod endpoint;

@@ -8,6 +8,14 @@ pub struct Format {
     pub raw: bool,
 }
 
+pub fn normalize_enum(value: Value, allowed: &[&str]) -> Value {
+    if value.as_str().is_some_and(|name| !allowed.contains(&name)) {
+        "UNKNOWN_ENUM_VALUE".into()
+    } else {
+        value
+    }
+}
+
 pub fn write(
     output: &mut dyn std::io::Write,
     data: Value,

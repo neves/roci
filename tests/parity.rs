@@ -4082,3 +4082,78 @@ fn data_integration_weekly_schedules_report_the_reference_days_field() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn data_integration_schedule_projects_frequency_variants() {
+    use serde_json::json;
+
+    for (wire, expected) in [
+        (
+            json!({"modelType":"WEEKLY","frequency":"FUTURE_FREQ","days":["MONDAY","FUTURE_DAY"],"time":{"hour":3}}),
+            json!({"days":["MONDAY","UNKNOWN_ENUM_VALUE"],"frequency":"UNKNOWN_ENUM_VALUE","model-type":"WEEKLY",
+                   "time":{"hour":3,"minute":null,"second":null}}),
+        ),
+        (
+            json!({"modelType":"WEEKLY"}),
+            json!({"days":null,"frequency":null,"model-type":"WEEKLY","time":null}),
+        ),
+        (
+            json!({"modelType":"HOURLY","frequency":"HOURLY","interval":2}),
+            json!({"frequency":"HOURLY","interval":2,"model-type":"HOURLY","time":null}),
+        ),
+        (
+            json!({"modelType":"DAILY","frequency":"DAILY","interval":2,"time":{"hour":7,"second":4}}),
+            json!({"frequency":"DAILY","interval":2,"model-type":"DAILY","time":{"hour":7,"minute":null,"second":4}}),
+        ),
+        (
+            json!({"modelType":"MONTHLY","frequency":"MONTHLY","interval":3,"days":[5,17]}),
+            json!({"days":[5,17],"frequency":"MONTHLY","interval":3,"model-type":"MONTHLY","time":null}),
+        ),
+        (
+            json!({"modelType":"MONTHLY_RULE","frequency":"MONTHLY","interval":1,
+                   "dayOfWeek":"SUNDAY","weekOfMonth":"FUTURE_WEEK","time":{}}),
+            json!({"day-of-week":"SUNDAY","frequency":"MONTHLY","interval":1,"model-type":"MONTHLY_RULE",
+                   "time":{"hour":null,"minute":null,"second":null},"week-of-month":"UNKNOWN_ENUM_VALUE"}),
+        ),
+        (
+            json!({"modelType":"CUSTOM","frequency":"CUSTOM","customExpression":"0 0 3 * * ?"}),
+            json!({"custom-expression":"0 0 3 * * ?","frequency":"CUSTOM","model-type":"CUSTOM"}),
+        ),
+        (
+            json!({"modelType":"FUTURE_TYPE","frequency":"DAILY","time":{"hour":16}}),
+            json!({"frequency":"DAILY","model-type":"UNKNOWN_ENUM_VALUE"}),
+        ),
+        (
+            json!({"modelType":null,"frequency":"CUSTOM"}),
+            json!({"frequency":"CUSTOM","model-type":null}),
+        ),
+    ] {
+        let case: Case = serde_json::from_value(json!({
+            "id":"data-integration-frequency-projection",
+            "argv":["data-integration","schedule","get","--workspace-id","ws","--application-key","app",
+                    "--schedule-key","sched","--query",r#"data."frequency-details""#],
+            "request":{"path":"/20200430/workspaces/ws/applications/app/schedules/sched",
+                       "reply":{"frequencyDetails":wire}},
+            "stdout":format!("{}\n",serde_json::to_string_pretty(&expected).unwrap()),
+            "stderr":"",
+            "exitCode":0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn data_integration_schedule_requires_the_frequency_discriminator() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"data-integration-frequency-discriminator",
+        "argv":["data-integration","schedule","get","--workspace-id","ws","--application-key","app","--schedule-key","sched"],
+        "request":{"path":"/20200430/workspaces/ws/applications/app/schedules/sched",
+                   "reply":{"frequencyDetails":{"frequency":"DAILY"}}},
+        "stdout":"KeyError: 'modelType'\n",
+        "stderr":"",
+        "exitCode":1,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
