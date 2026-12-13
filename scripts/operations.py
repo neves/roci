@@ -7,6 +7,10 @@ import textwrap
 from importlib.metadata import version
 
 import oci
+import oci.core
+import oci.dns
+import oci.identity
+import oci.object_storage
 
 ENABLED = {
     "network drg get": (oci.core.VirtualNetworkClient, "get_drg"),

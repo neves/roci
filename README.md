@@ -132,8 +132,16 @@ environment with Python 3.12 and the pinned reference CLI.
 uv venv --python 3.12 target/reference
 uv pip install --python target/reference/bin/python oci-cli==3.98.0 oci==2.194.0
 target/reference/bin/python scripts/extract.py
+target/reference/bin/python scripts/inventory.py
 target/reference/bin/python scripts/extract-regions.py
 ```
 
 The extracted data comes from Oracle's OCI CLI and Python SDK. See
 [the upstream notice](data/NOTICE).
+
+The [callback inventory](data/inventory.tsv) records the final callback,
+service, SDK operation and response type for the pinned command paths.
+A generated callback can still require custom handling. A direct mapping
+identifies the primary SDK method and does not establish runtime support.
+The initial audit found 7,983 direct mappings, 225 callbacks with multiple
+clients, one client registered lazily, and 1,188 custom callbacks.
