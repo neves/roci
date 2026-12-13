@@ -31,9 +31,54 @@ pub fn select(
             .unwrap_or("api_key")
             .to_owned()
     };
-    if mode != "api_key" {
+    if !matches!(mode.as_str(), "api_key" | "security_token") {
         eprintln!("roci: authentication mode {mode} is not implemented yet");
         return Err(ExitCode::from(3));
     }
     Ok(mode)
+}
+
+pub fn session(config: &std::collections::HashMap<String, String>) -> crate::Result<String> {
+    let Some(file) = config.get("security_token_file").filter(|s| !s.is_empty()) else {
+        return Err("ERROR: Config value for 'security_token_file' must be specified when using --auth security_token".into());
+    };
+    crate::config::expand(file).and_then(|path| {
+        if !path.exists() {
+            return Err(format!(
+                "ERROR: File specified by 'security_token_file' does not exist: {}",
+                path.display()
+            )
+            .into());
+        }
+        crate::config::warn_permissions(&path);
+        std::fs::read_to_string(path)
+            .map_err(Into::into)
+            .and_then(|token| token_id(token.trim()))
+    })
+}
+
+pub fn token_id(token: &str) -> crate::Result<String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let segments: Vec<_> = token.split('.').collect();
+    let [_, payload, _] = segments.as_slice() else {
+        return Err("DecodeError: Not enough segments".into());
+    };
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload)
+        .map_err(|_| "DecodeError: Invalid payload padding")?;
+    let claims: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| "DecodeError: Invalid payload string")?;
+    let exp = claims["exp"].as_i64().ok_or("KeyError: 'exp'")?;
+    let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
+    if now.timestamp() > exp {
+        print!("ERROR: This CLI session has expired, so it cannot currently be used to run commands\nDo you want to re-authenticate your CLI session profile? [Y/n]: ");
+        return Err("Abort: ".into());
+    }
+    if !token
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    {
+        return Err("DecodeError: Invalid token encoding".into());
+    }
+    Ok(format!("ST${token}"))
 }

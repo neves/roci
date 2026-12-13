@@ -165,12 +165,16 @@ pub fn execute<'a>(
         let target = op.target(&params);
         let url = crate::endpoint::endpoint(&origin, &target)?;
         let host = &url[Position::BeforeHost..Position::AfterPort];
-        let key_id = format!(
-            "{}/{}/{}",
-            field("tenancy")?,
-            field("user")?,
-            field("fingerprint")?
-        );
+        let key_id = if opts.auth.as_deref() == Some("security_token") {
+            crate::auth::session(&values)?
+        } else {
+            format!(
+                "{}/{}/{}",
+                field("tenancy")?,
+                field("user")?,
+                field("fingerprint")?
+            )
+        };
         let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
         let agent = ureq::AgentBuilder::new()
             .redirects(0)

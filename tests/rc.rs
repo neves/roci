@@ -236,3 +236,48 @@ fn auth_flag_overrides_environment_and_profile_defaults() {
         assert!(text.contains(expected), "{text}");
     }
 }
+
+#[test]
+fn missing_and_expired_tokens_do_not_send_requests() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("config");
+    for (file, text, expected) in [
+        (false, None, "must be specified"),
+        (true, None, "does not exist"),
+        (true, Some("bad"), "DecodeError: Not enough segments"),
+        (
+            true,
+            Some("abc.eyJleHAiOjQxMDI0NDQ4MDB9.bad!"),
+            "Invalid token encoding",
+        ),
+        (true, Some("abc.!.abc"), "Invalid payload padding"),
+        (true, Some("abc.YQ.abc"), "Invalid payload string"),
+        (true, Some("abc.e30.abc"), "KeyError: 'exp'"),
+        (true, Some("abc.eyJleHAiOjF9.abc"), "Abort: "),
+    ] {
+        let config = if file {
+            "security_token_file=~/token"
+        } else {
+            ""
+        };
+        fs::write(&path, format!("[DEFAULT]\nregion=IAD\n{config}\n")).unwrap();
+        if let Some(value) = text {
+            fs::write(home.path().join("token"), value).unwrap();
+        }
+        let result = cli(home.path())
+            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", "True")
+            .env("OCI_CLI_AUTH", "security_token")
+            .args(["iam", "region", "list", "--config-file"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(expected),
+            "{result:?}"
+        );
+        if expected == "Abort: " {
+            assert!(result.stdout.ends_with(b"profile? [Y/n]: "));
+        }
+    }
+}

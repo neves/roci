@@ -292,3 +292,16 @@ fn waiter_without_id_cannot_repeat_a_create() {
     })).unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn security_token_signatures_use_the_session_id() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(["iam", "region", "list", "--auth", "security_token"]);
+    let exchange=serde_json::from_value(serde_json::json!({"path":"/20160918/regions","reply":[],"token":"eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj"})).unwrap();
+    let result = support::run(&mut command, &exchange).unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty());
+}

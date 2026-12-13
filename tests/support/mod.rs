@@ -25,6 +25,7 @@ struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    token: Option<String>,
     binary: Option<Vec<u8>>,
     method: Option<String>,
     #[serde(default)]
@@ -98,6 +99,11 @@ fn verify(
     let auth = header("authorization")
         .strip_prefix("Signature ")
         .ok_or("missing Signature")?;
+    let key_id = exchange
+        .token
+        .as_ref()
+        .map(|s| format!("ST${s}"))
+        .unwrap_or_else(|| "test-tenancy/test-user/test-fingerprint".into());
     let mut fields = std::collections::HashMap::new();
     for pair in auth.split(',') {
         let (name, value) = pair.trim().split_once('=').ok_or("invalid authorization")?;
@@ -120,7 +126,7 @@ fn verify(
                 "date (request-target) host content-length content-type x-content-sha256"
             },
         ),
-        ("keyId", "test-tenancy/test-user/test-fingerprint"),
+        ("keyId", key_id.as_str()),
     ] {
         if fields.get(name) != Some(&value) {
             return Err(format!("incorrect {name}"));
@@ -161,6 +167,15 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
     };
     fs::write(dir.join("key.pem"), pem.as_bytes()).unwrap();
     fs::write(dir.join("config"),"[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\n").unwrap();
+    if let Some(token) = &exchange.token {
+        fs::write(dir.join("token"), token).unwrap();
+        fs::write(dir.join("config"),"[DEFAULT]\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\nsecurity_token_file=~/.oci/token\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dir.join("token"), fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    }
     #[cfg(unix)]
     for file in ["key.pem", "config"] {
         use std::os::unix::fs::PermissionsExt;
