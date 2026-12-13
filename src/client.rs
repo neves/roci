@@ -20,6 +20,7 @@ pub struct Options {
     federation: Option<String>,
     cert_bundle: Option<String>,
     proxy: Option<String>,
+    routing: crate::endpoint::Routing,
     purpose: Option<String>,
     region: Option<String>,
     connect: i64,
@@ -47,6 +48,22 @@ impl Options {
                     .or_else(|| default(name).map(str::to_owned));
             }
         }
+        for (slot, name, key) in [
+            (
+                &mut self.routing.dual,
+                "enable-dual-stack",
+                "OCI_DUAL_STACK_ENDPOINT_ENABLED",
+            ),
+            (
+                &mut self.routing.realm,
+                "realm-specific-endpoint",
+                "OCI_REALM_SPECIFIC_SERVICE_ENDPOINT_TEMPLATE_ENABLED",
+            ),
+        ] {
+            *slot |= default(name).map(truthy).unwrap_or_else(|| {
+                std::env::var(key).is_ok_and(|v| v.eq_ignore_ascii_case("true"))
+            });
+        }
         if self.proxy.is_none() {
             self.proxy = rc.setting("proxy").map(str::to_owned);
         }
@@ -64,6 +81,14 @@ impl Options {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
         while let Some(flag) = args.next() {
+            if flag == "--enable-dual-stack" {
+                opts.routing.dual = true;
+                continue;
+            }
+            if flag == "--realm-specific-endpoint" {
+                opts.routing.realm = true;
+                continue;
+            }
             if flag == "--raw-output" {
                 opts.raw = true;
                 continue;
@@ -184,6 +209,11 @@ pub fn execute<'a>(
             )
         }
     };
+    let namespace = args
+        .get("namespace_name")
+        .or_else(|| args.get("namespace"))
+        .and_then(|values| values.first())
+        .map(String::as_str);
     let (mut url, mut key_id, mut key): (_, _, Box<dyn crate::signer::SigningKey>) =
         if principal_auth {
             let principal = acquire()?;
@@ -192,7 +222,8 @@ pub fn execute<'a>(
                 None => {
                     let region = opts.region.as_deref().unwrap_or(&principal.region);
                     resolved_region = Some(region.to_owned());
-                    crate::endpoint::origin(op.domain, region)?
+                    opts.routing
+                        .service(op.service, op.domain, region, namespace)?
                 }
             };
             (
@@ -223,7 +254,8 @@ pub fn execute<'a>(
                         None => field("region")?,
                     };
                     resolved_region = Some(region.to_owned());
-                    crate::endpoint::origin(op.domain, region)?
+                    opts.routing
+                        .service(op.service, op.domain, region, namespace)?
                 }
             };
             let url = crate::endpoint::endpoint(&origin, "/")?;
@@ -473,7 +505,13 @@ pub fn execute<'a>(
                             &format,
                         );
                     };
-                    url = crate::endpoint::for_poll(url, poll.domain, resolved_region.as_deref());
+                    url = crate::endpoint::for_poll(
+                        url,
+                        poll.domain,
+                        resolved_region.as_deref(),
+                        opts.routing,
+                        poll.service,
+                    );
                     params.insert("work_request_id".into(), vec![id]);
                     op = poll;
                 } else if let Some(poll) = op.delete_poll.as_deref() {

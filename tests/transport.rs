@@ -215,3 +215,98 @@ fn bad_proxy_does_not_leak_its_password() {
     assert!(text.contains("Invalid proxy"), "{text}");
     assert!(!text.contains("private"));
 }
+
+#[test]
+fn proxy_observes_selected_service_hosts_without_external_dns() {
+    let home = tempfile::tempdir().unwrap();
+    profile(home.path());
+    fs::write(
+        home.path().join("rc"),
+        "[DEFAULT]\nenable-dual-stack=true\nrealm-specific-endpoint=true\n",
+    )
+    .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    for (args, env, host) in [
+        (
+            "os ns get --realm-specific-endpoint --enable-dual-stack",
+            false,
+            "objectstorage.us-ashburn-1.ds.oci.customer-oci.com",
+        ),
+        (
+            "os bucket get --namespace space --bucket-name bucket",
+            true,
+            "space.objectstorage.us-ashburn-1.ds.oci.customer-oci.com",
+        ),
+        (
+            "os ns get --cli-rc-file rc",
+            false,
+            "objectstorage.us-ashburn-1.ds.oci.customer-oci.com",
+        ),
+        (
+            "os ns get --region us-gov-ashburn-1",
+            true,
+            "objectstorage.us-gov-ashburn-1.ds.oci.oraclegovcloud.com",
+        ),
+        (
+            "network drg get --drg-id example --enable-dual-stack",
+            false,
+            "iaas.us-ashburn-1.ds.oci.oraclecloud.com",
+        ),
+        (
+            "iam region list",
+            true,
+            "identity.us-ashburn-1.oci.oraclecloud.com",
+        ),
+        (
+            "os ns get --endpoint https://override.invalid",
+            true,
+            "override.invalid",
+        ),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .current_dir(home.path())
+            .env("HOME", home.path())
+            .env(
+                "OCI_REALM_SPECIFIC_SERVICE_ENDPOINT_TEMPLATE_ENABLED",
+                env.to_string(),
+            )
+            .env("OCI_DUAL_STACK_ENDPOINT_ENABLED", env.to_string())
+            .args(args.split_whitespace())
+            .args([
+                "--config-file",
+                "config",
+                "--no-retry",
+                "--proxy",
+                &format!("http://{}", listener.local_addr().unwrap()),
+            ]);
+        let child = std::thread::spawn(move || cmd.output().unwrap());
+        let start = std::time::Instant::now();
+        let mut socket = loop {
+            if let Ok((socket, _)) = listener.accept() {
+                break socket;
+            }
+            if child.is_finished() {
+                panic!("{args} {:?}", child.join().unwrap())
+            }
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        socket.set_nonblocking(false).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&socket).read_line(&mut line).unwrap();
+        socket.write_all(b"HTTP/1.1 403 Denied\r\n\r\n").unwrap();
+        drop(socket);
+        assert!(!child.join().unwrap().status.success());
+        assert_eq!(
+            line.trim(),
+            format!("CONNECT {host}:443 HTTP/1.1"),
+            "{args}"
+        );
+    }
+}

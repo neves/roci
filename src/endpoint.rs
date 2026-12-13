@@ -29,12 +29,83 @@ pub fn origin(template: &str, region: &str) -> Result<String> {
     Ok(expand(&region, "oraclecloud.com"))
 }
 
-pub fn for_poll(current: Url, template: &str, region: Option<&str>) -> Url {
+#[derive(Default, Clone, Copy)]
+pub struct Routing {
+    pub dual: bool,
+    pub realm: bool,
+}
+
+impl Routing {
+    pub fn service(
+        self,
+        service: &str,
+        template: &str,
+        region: &str,
+        namespace: Option<&str>,
+    ) -> Result<String> {
+        let base = origin(template, region)?;
+        if self.realm && base.ends_with(".oraclecloud.com") && service == "object_storage" {
+            let prefix = namespace.unwrap_or_default();
+            if !prefix
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Err("invalid namespace for realm-specific endpoint".into());
+            }
+            let dot = if prefix.is_empty() { "" } else { "." };
+            let host = base
+                .trim_start_matches("https://")
+                .trim_end_matches("oraclecloud.com");
+            let label = if self.dual { "ds." } else { "" };
+            return Ok(format!(
+                "https://{prefix}{dot}{host}{label}oci.customer-oci.com"
+            ));
+        }
+        if self.realm && service == "model_deployment" && base.ends_with(".oraclecloud.com") {
+            return Ok(base.replace("oraclecloud.com", "customer-oci.com"));
+        }
+        if !self.dual {
+            return Ok(base);
+        }
+        // Only these SDK clients declare a dual-stack template. Other clients
+        // can share the same IPv4 hostname, notably iaas and generativeai.
+        let dual = match service {
+            "compute" | "blockstorage" | "virtual_network" | "compute_management"
+            | "object_storage" => template.replace("{region}.", "{region}.ds.oci."),
+            "java_download" => "download.javamanagement.{region}.ds.oci.{domain}".into(),
+            "compute_instance_agent"
+            | "plugin"
+            | "pluginconfig"
+            | "events"
+            | "file_storage"
+            | "generative_ai"
+            | "generative_ai_inference"
+            | "java_management_service"
+            | "jms_utils"
+            | "log_search"
+            | "logging"
+            | "logging_management"
+            | "management_agent" => template.replace("{region}.", "{region}.ds."),
+            _ => return Ok(base),
+        };
+        origin(&dual, region)
+    }
+}
+
+pub fn for_poll(
+    current: Url,
+    template: &str,
+    region: Option<&str>,
+    routing: Routing,
+    client: &str,
+) -> Url {
     let Some(region) = region else {
         // Explicit endpoints also receive the work-request calls.
         return current;
     };
-    let service = origin(template, region).expect("region validated for the original request");
+    let service = routing
+        .service(client, template, region, None)
+        .expect("region validated for the original request");
     endpoint(&service, "/").expect("embedded work-request origin")
 }
 
@@ -64,6 +135,74 @@ pub fn set_target(url: &mut Url, path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn service_endpoints_use_the_sdk_client_template() {
+        let dual = Routing {
+            dual: true,
+            realm: false,
+        };
+        for (client, template, expected) in [
+            (
+                "events",
+                "events.{region}.oci.{domain}",
+                "events.us-ashburn-1.ds.oci.oraclecloud.com",
+            ),
+            (
+                "java_download",
+                "javamanagementservice-download.{region}.oci.{domain}",
+                "download.javamanagement.us-ashburn-1.ds.oci.oraclecloud.com",
+            ),
+            (
+                "work_request",
+                "iaas.{region}.{domain}",
+                "iaas.us-ashburn-1.oraclecloud.com",
+            ),
+        ] {
+            assert_eq!(
+                dual.service(client, template, "iad", None).unwrap(),
+                format!("https://{expected}")
+            );
+        }
+        let realm = Routing {
+            dual: false,
+            realm: true,
+        };
+        let os = "objectstorage.{region}.{domain}";
+        let both = Routing {
+            dual: true,
+            realm: true,
+        };
+        assert_eq!(
+            both.service("object_storage", os, "phx", Some("a-b_1"))
+                .unwrap(),
+            "https://a-b_1.objectstorage.us-phoenix-1.ds.oci.customer-oci.com"
+        );
+        assert_eq!(
+            dual.service("object_storage", os, "phx", None).unwrap(),
+            "https://objectstorage.us-phoenix-1.ds.oci.oraclecloud.com"
+        );
+        assert_eq!(
+            realm.service("object_storage", os, "iad", None).unwrap(),
+            "https://objectstorage.us-ashburn-1.oci.customer-oci.com"
+        );
+        assert!(realm
+            .service("object_storage", os, "iad", Some("bad/path"))
+            .is_err());
+        assert!(realm
+            .service("object_storage", os, "bad region", None)
+            .is_err());
+        assert_eq!(
+            realm
+                .service(
+                    "model_deployment",
+                    "modeldeployment.{region}.oci.{domain}",
+                    "iad",
+                    None
+                )
+                .unwrap(),
+            "https://modeldeployment.us-ashburn-1.oci.customer-oci.com"
+        );
+    }
 
     #[test]
     fn resolves_regions_without_network_access() {
@@ -109,11 +248,27 @@ mod tests {
         let template = "iaas.{region}.{domain}";
         let base = Url::parse("https://database.us-ashburn-1.oraclecloud.com/").unwrap();
         assert_eq!(
-            for_poll(base, template, Some("iad")).host_str(),
+            for_poll(
+                base,
+                template,
+                Some("iad"),
+                Routing::default(),
+                "work_request"
+            )
+            .host_str(),
             Some("iaas.us-ashburn-1.oraclecloud.com")
         );
         let explicit = Url::parse("http://127.0.0.1:9999/").unwrap();
-        assert_eq!(for_poll(explicit.clone(), template, None), explicit);
+        assert_eq!(
+            for_poll(
+                explicit.clone(),
+                template,
+                None,
+                Routing::default(),
+                "work_request"
+            ),
+            explicit
+        );
     }
 
     #[test]
