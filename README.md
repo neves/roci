@@ -63,3 +63,18 @@ Each measurement starts a fresh process and includes output capture through
 exit. The first observation is separate from the next 100 samples. The OS page
 cache remains enabled. The region workload returns 45 synthetic regions over
 loopback HTTP and excludes external network latency and TLS handshakes.
+
+## Rust coverage
+
+Use stable Rust with the matching LLVM tools and Bun for the signed HTTP tests.
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+./scripts/coverage.sh
+```
+
+Each run clears previous coverage data, runs Rust tests and exercises the
+instrumented CLI against the local server. The check requires zero uncovered
+Rust lines, functions and LLVM regions in `src/`. It does not measure branch
+coverage, TypeScript helpers or completeness of OCI command support.

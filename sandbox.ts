@@ -39,7 +39,12 @@ key_file=${keyFile}
       home,
       configFile,
       keyFile,
-      env: { HOME: home, USERPROFILE: home },
+      pkcs8: privateKey.export({ type: "pkcs8", format: "pem" }),
+      env: {
+        HOME: home,
+        USERPROFILE: home,
+        LLVM_PROFILE_FILE: Bun.env.LLVM_PROFILE_FILE,
+      },
       [Symbol.asyncDispose]: cleanup,
     };
   } catch (error) {

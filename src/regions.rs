@@ -85,14 +85,22 @@ fn sign(path: PathBuf, message: &str) -> Result<String> {
         _ => return Err("expected an RSA private key".into()),
     }
     .map_err(|_| "invalid RSA private key")?;
-    let mut signature = vec![0; key.public().modulus_len()];
-    key.sign(
-        &RSA_PKCS1_SHA256,
-        &SystemRandom::new(),
-        message.as_bytes(),
-        &mut signature,
-    )
-    .map_err(|_| "RSA signing failed")?;
+    encode_signature(key.public().modulus_len(), &|signature| {
+        key.sign(
+            &RSA_PKCS1_SHA256,
+            &SystemRandom::new(),
+            message.as_bytes(),
+            signature,
+        )
+    })
+}
+
+fn encode_signature(
+    length: usize,
+    sign: &dyn Fn(&mut [u8]) -> std::result::Result<(), ring::error::Unspecified>,
+) -> Result<String> {
+    let mut signature = vec![0; length];
+    sign(&mut signature).map_err(|_| "RSA signing failed")?;
     Ok(STANDARD.encode(signature))
 }
 
@@ -168,11 +176,13 @@ pub fn list(opts: Options) -> Result<()> {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
     let regions: Vec<Region> = serde_json::from_reader(response.into_reader())?;
+    write_regions(&mut std::io::stdout().lock(), regions)
+}
+
+fn write_regions(output: &mut dyn std::io::Write, regions: Vec<Region>) -> Result<()> {
     if !regions.is_empty() {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&RegionList { data: regions })?
-        );
+        serde_json::to_writer_pretty(&mut *output, &RegionList { data: regions })?;
+        writeln!(output)?;
     }
     Ok(())
 }
@@ -193,8 +203,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn signature_is_base64_encoded() {
+        let encoded = encode_signature(3, &|buf| {
+            buf.copy_from_slice(b"abc");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(encoded, "YWJj");
+    }
+
+    #[test]
+    fn failed_signer_never_returns_a_partial_signature() {
+        let error = encode_signature(256, &|buffer| {
+            buffer[0] = 1;
+            Err(ring::error::Unspecified)
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "RSA signing failed");
+    }
+
+    #[test]
+    fn failed_output_is_reported() {
+        let mut empty = Vec::new();
+        write_regions(&mut empty, vec![]).unwrap();
+        assert!(empty.is_empty());
+        let sample = || {
+            vec![Region {
+                key: None,
+                name: None,
+            }]
+        };
+        let mut expected = Vec::new();
+        write_regions(&mut expected, sample()).unwrap();
+        assert_eq!(expected.last(), Some(&b'\n'));
+        // Fail both during JSON encoding and on the final newline.
+        for capacity in [0, expected.len() - 1] {
+            let mut storage = vec![0u8; capacity];
+            assert!(write_regions(&mut storage.as_mut_slice(), sample()).is_err());
+        }
+    }
+
+    #[test]
+    fn invalid_profile_and_url_are_rejected() {
+        assert!(profile("[DEFAULT]\ninvalid", "DEFAULT").is_err());
+        assert!(endpoint("bad url").is_err());
+    }
+
+    #[test]
     fn inherits_default_config_and_overrides_values() {
-        let text = "[DEFAULT]\nuser = first\nregion = us-ashburn-1\n[other]\nuser=second\nkey_file=~/a=b\n";
+        let text = "# profile\n[DEFAULT]\nuser = first\nregion = us-ashburn-1\n[other]\nuser=second\nkey_file=~/a=b\n";
         let config = profile(text, "other").unwrap();
         assert_eq!(config["region"], "us-ashburn-1");
         assert_eq!(config["user"], "second");

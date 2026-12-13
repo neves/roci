@@ -7,7 +7,7 @@ const regions = Array.from({ length: 45 }, (_, i) => ({
 }));
 await using sandbox = await createSandbox();
 using endpoint = startFakeEndpoint({ body: regions });
-const roci = "target/release/roci";
+const roci = Bun.env.ROCI_TEST_BIN ?? "target/release/roci";
 const check = Bun.argv.includes("--check");
 
 async function measure(name: string, network: boolean) {
@@ -84,15 +84,14 @@ if (check) {
     (await Bun.file(sandbox.configFile).text()) +
       "\n[TEST]\nkey_file = ~/.oci/key.pem\n",
   );
-  async function run(url: string) {
+  async function run(url?: string) {
     const proc = Bun.spawn(
       [
         join(import.meta.dir, roci),
         "iam",
         "region",
         "list",
-        "--endpoint",
-        url,
+        ...(url ? ["--endpoint", url] : []),
         "--profile",
         "TEST",
         "--config-file",
@@ -118,6 +117,7 @@ if (check) {
   )
     throw new Error("Empty list or profile mismatch");
   for (const reply of [
+    { status: 302, body: "redirect" },
     { status: 403, body: { message: "denied" } },
     { body: "invalid JSON" },
   ]) {
@@ -131,14 +131,48 @@ if (check) {
     )
       throw new Error("Expected a request and a failure");
   }
-  await Bun.write(sandbox.keyFile, "invalid key");
-  const failed = await run(endpoint.url);
+  await Bun.write(sandbox.keyFile, sandbox.pkcs8);
+  empty.requests.splice(0);
+  const pkcs8 = await run(empty.url);
   if (
-    failed.code !== 1 ||
-    failed.out ||
-    !failed.err ||
-    endpoint.requests.length
+    pkcs8.code !== 0 ||
+    empty.requests.length !== 1 ||
+    !validRequest(empty.requests[0]!, empty.url)
   )
-    throw new Error("Expected signing to fail before sending a request");
+    throw new Error("PKCS#8 signing failed");
+
+  for (const [key, message] of [
+    ["invalid key", "roci:"],
+    [
+      "-----BEGIN EC PRIVATE KEY-----\nAQID\n-----END EC PRIVATE KEY-----\n",
+      "expected an RSA private key",
+    ],
+    [
+      "-----BEGIN RSA PRIVATE KEY-----\nAQID\n-----END RSA PRIVATE KEY-----\n",
+      "invalid RSA private key",
+    ],
+  ] as const) {
+    await Bun.write(sandbox.keyFile, key);
+    const failed = await run(endpoint.url);
+    if (
+      failed.code !== 1 ||
+      failed.out ||
+      !failed.err.includes(message) ||
+      endpoint.requests.length
+    )
+      throw new Error(
+        "Expected key failure before sending a request: " + failed.err,
+      );
+  }
+  // No credentials in these profiles, so neither invocation can reach the network.
+  for (const [region, error] of [
+    ["bad/region", "invalid region"],
+    ["us-ashburn-1", "missing config value tenancy"],
+  ] as const) {
+    await Bun.write(config, `[TEST]\nregion=${region}\n`);
+    const failed = await run();
+    if (failed.code !== 1 || failed.out || !failed.err.includes(error))
+      throw new Error("Unexpected region validation: " + failed.err);
+  }
   console.log("All checks passed");
 }

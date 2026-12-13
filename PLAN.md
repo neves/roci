@@ -29,7 +29,7 @@ steps before implementation and commit one passing behavior at a time.
    just to match Rust. Named cases below are targets to create here.
 2. Check success and a relevant error. Compare all recorded behavior.
    Distinguish request-only coverage from full response coverage.
-3. Run the [verification commands](README.md#development) and all previously
+3. Require 100% Rust line, function and region coverage with `./scripts/coverage.sh`. Run the [verification commands](README.md#development) and all previously
    passing cases. Fail on unexpected skips and regressions.
 4. Record evidence and tick the item. Leave blocked items open with a reproducer.
 
