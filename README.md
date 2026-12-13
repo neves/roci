@@ -91,3 +91,16 @@ reads every registered file and runs every case on each invocation. It rejects
 duplicate IDs, missing or orphaned files, empty suites and mismatches.
 Only entries with a passing full case and no failures count as verified.
 The report covers the current inventory, not the entire OCI command surface.
+
+## Offline Linux checks
+
+After installing the [CI prerequisites](.github/workflows/check.yml), run the
+same checks on Linux with user namespaces enabled, iproute2 and strace.
+
+```sh
+unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
+```
+
+Tests run with only loopback networking, a temporary HOME and a clean
+environment. The runner checks file access traces for the original OCI
+configuration path and fails if any process tried to open it.
