@@ -1529,3 +1529,36 @@ fn custom_queue_matches_all_unregistered_leaves() {
     assert!(pending.is_empty(), "{} missing entries", pending.len());
     assert!(groups.values().all(|(expected, actual)| expected == actual));
 }
+
+#[test]
+fn delegated_operations_bind_the_public_options() {
+    let delegates: std::collections::BTreeSet<_> =
+        include_str!("../data/delegates.txt").lines().collect();
+    let registry: std::collections::BTreeSet<_> = include_str!("../data/generated.tsv")
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().0)
+        .collect();
+    let custom: std::collections::BTreeSet<_> = include_str!("../data/inventory.tsv")
+        .lines()
+        .filter_map(|line| {
+            let (name, metadata) = line.split_once('\t').unwrap();
+            (metadata.starts_with("custom\t") && registry.contains(name)).then_some(name)
+        })
+        .collect();
+    assert_eq!(custom, delegates);
+    let name = "apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack";
+    assert!(delegates.contains(name));
+    let (_, record) = include_str!("../data/generated.tsv")
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(key, _)| *key == name)
+        .unwrap();
+    let op: serde_json::Value = serde_json::from_str(record).unwrap();
+    let fields = op["body"].as_array().unwrap();
+    assert!(fields.contains(&serde_json::json!(["region", "dvp_region", "str"])));
+    assert!(fields.contains(&serde_json::json!([
+        "dvpStackDetails.dvpStackType",
+        "ORACLE_RM_STACK",
+        "literal"
+    ])));
+}

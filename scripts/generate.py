@@ -13,6 +13,7 @@ import re
 import socket
 import sys
 import tempfile
+import warnings
 from collections import Counter, defaultdict
 from importlib.metadata import version
 from unittest.mock import patch
@@ -27,6 +28,7 @@ from oci_cli.cli_clients import CLIENT_MAP, MODULE_TO_TYPE_MAPPINGS
 from oci_cli.dynamic_loader import load_service, load_service_dir
 
 import operations
+from custom import analyze, delegate
 import parameters
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -198,7 +200,7 @@ def variants(model, mapping):
     return {"discriminator": key, "variants": choices}
 
 
-def bind_waiter(command, row, client, op):
+def bind_waiter(command, row, client, op, rename):
     calls = [node for node in operations.nodes(inspect.unwrap(command.callback))
              if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "wait_until"]
     if not calls:
@@ -260,6 +262,7 @@ def bind_waiter(command, row, client, op):
     names = list(inspect.signature(getattr(client, method)).parameters)[1:]
     bind = {name: arg.id for name, arg in zip(names, getter.args) if isinstance(arg, ast.Name)}
     bind.update({arg.arg: arg.value.id for arg in getter.keywords if isinstance(arg.value, ast.Name)})
+    bind = {key: rename.get(name, name) for key, name in bind.items()}
     poll["path_params"] = [(key, bind[name]) for key, name in poll["path_params"]]
     poll["query"] = [(key, bind[name]) for key, name in poll["query"] if name in bind]
     poll["headers"] = []
@@ -309,6 +312,24 @@ def generate(row):
     for word in words:
         command = command.commands[word]
     options = [parameters.option(p) for p in command.params if p.name != "help"]
+    # Capture the public command but derive wire fields from the generated
+    # operation it invokes. Translate the wrapper's kwargs back to CLI names.
+    rename = {}
+    if row["kind"] == "custom":
+        targets, actions = analyze(command)
+        if len(targets) != 1 or actions != ["invoke", "pop"]:
+            return "callback"
+        ref, *metadata = targets[0]
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
+        fn = inspect.unwrap(command.callback)
+        for node in operations.nodes(fn):
+            if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Subscript):
+                continue
+            dest = node.targets[0]
+            if (isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant)
+                    and isinstance(node.value.slice, ast.Constant)):
+                rename[dest.slice.value] = node.value.slice.value
+        command = delegate(fn, ast.parse(ref, mode="eval").body)
     required = [p for p in options if p.get("required")]
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
@@ -343,11 +364,20 @@ def generate(row):
             return "custom confirmation"
         op["confirmation"] = tests
     if write:
-        op["body"] = write_fields(command, options)
+        inner = [parameters.option(p) for p in command.params if p.name != "help"]
+        op["body"] = write_fields(command, inner)
         if op["body"] is None:
             return "complex request"
     if not op["path"].startswith("/"):
         return "dynamic path"
+    if rename:
+        for key in ("path_params", "query", "headers"):
+            op[key] = [(wire, rename.get(name, name)) for wire, name in op[key]]
+        op["body"] = [(wire, name if kind == "literal" else rename.get(name, name), kind)
+                      for wire, name, kind in op["body"]]
+        if "confirmation" in op:
+            op["confirmation"] = [([rename.get(n, n) for n in names], msg)
+                                  for names, msg in op["confirmation"]]
     names = {p["name"] for p in required if p["name"] != "file"}
     names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}
     names -= {p["name"] for p in required if any(kind=="literal" and wire.lower() == p["name"].replace("_","").lower() for wire, _,kind in op["body"])}
@@ -386,7 +416,7 @@ def generate(row):
             op["path_params"].remove((placeholder, source))
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
     if (write or row["verb"] == "DELETE") and wait:
-        gap = bind_waiter(command, row, client, op)
+        gap = bind_waiter(command, row, client, op, rename)
         if gap:
             return gap
     elif wait:
@@ -509,6 +539,10 @@ def generate(row):
 def batch(entry):
     service, rows = entry
     load_service(service)
+    # Click reports duplicate wrapper options once per Python process. These
+    # warnings expose the local installation path and depend on capture order.
+    warnings.filterwarnings("ignore", message=r"The parameter .* is used more than once\.",
+                            category=UserWarning, module=r"click\.core")
     output = {}
     for row in rows:
         try:
@@ -523,17 +557,23 @@ def main():
     if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
         raise SystemExit("Unexpected reference version")
     tasks = defaultdict(list)
+    custom = set((ROOT / "data/delegates.txt").read_text().splitlines())
     previous = ROOT / "target/generated.json"
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["kind"] != "generated" or row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
+            if row["command"] in operations.ENABLED:
+                continue
+            if row["kind"] == "custom" and row["command"] not in custom:
+                continue
+            if row["kind"] == "generated" and row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:
                 tasks[service].append(row)
     with tempfile.TemporaryDirectory() as tmp:
         setup(Path(tmp))
+        os.environ["OCI_PYSDK_PROPAGATION_REQUEST_ID_FILE"] = str(Path(tmp) / "request-id")
         with mp.get_context("fork").Pool(3, maxtasksperchild=1) as pool:
             results.update({k:v for group in pool.imap_unordered(batch,tasks.items()) for k,v in group.items()})
     requested = {row["command"] for rows in tasks.values() for row in rows}

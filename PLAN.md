@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37.** Take the first open item, split broad items into smaller
+**Start with R37b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -199,6 +199,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R36** Inventory remaining Custom leaves by shared behavior using
   the extracted inventory and recorded cases.
   Emit an ordered queue with affected IDs and counts. Reconcile it with status.
+- [x] **R37a** Bind renamed wrapper arguments to generated requests and waiters.
+- [ ] **R37b** Replay simple single-delegate wrappers with unchanged parameter names.
+- [ ] **R37c** Resolve wrapper defaults and constants used in bodies and queries.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.
