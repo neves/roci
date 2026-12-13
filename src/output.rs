@@ -1,11 +1,18 @@
 use crate::Result;
 use serde_json::{json, Value};
 
+#[derive(Default)]
+pub struct Format {
+    pub table: bool,
+    pub query: Option<String>,
+    pub raw: bool,
+}
+
 pub fn write(
     output: &mut dyn std::io::Write,
     data: Value,
     next: Option<String>,
-    table: bool,
+    format: &Format,
 ) -> Result<()> {
     let mut envelope = json!({});
     if let Some(token) = next {
@@ -13,14 +20,29 @@ pub fn write(
         envelope["opc-next-page"] = token.into();
     }
     if !data.is_null() && !data.as_array().is_some_and(Vec::is_empty) {
-        if table {
-            return output
-                .write_all(crate::table::render(&data).as_bytes())
-                .map_err(Into::into);
-        }
         envelope["data"] = data;
     }
     if envelope != json!({}) {
+        if let Some(expression) = &format.query {
+            let result = jmespath::compile(expression)
+                .and_then(|expr| expr.search(&envelope))
+                .map_err(|e| e.to_string())?;
+            envelope = serde_json::to_value(result.as_ref()).expect("JMESPath result");
+            if envelope.is_null() {
+                eprintln!("Query returned empty result, no output to show.");
+                return Ok(());
+            }
+        } else if format.table {
+            envelope = envelope["data"].take();
+        }
+        if format.table {
+            return output
+                .write_all(crate::table::render(&envelope).as_bytes())
+                .map_err(Into::into);
+        }
+        if let (true, Some(text)) = (format.raw, envelope.as_str()) {
+            return writeln!(output, "{text}").map_err(Into::into);
+        }
         serde_json::to_writer_pretty(&mut *output, &envelope)?;
         writeln!(output)?;
     }
@@ -31,26 +53,66 @@ pub fn write(
 mod tests {
     use super::*;
     #[test]
+    fn query_strings_and_missing_results() {
+        for (expression, expected) in [("data", "demo\n"), ("missing", "")] {
+            let mut out = Vec::new();
+            let format = Format {
+                query: Some(expression.to_owned()),
+                raw: true,
+                ..Format::default()
+            };
+            write(&mut out, json!("demo"), None, &format).unwrap();
+            assert_eq!(out, expected.as_bytes());
+        }
+    }
+
+    #[test]
     fn failed_output_is_reported() {
+        let bad = Format {
+            query: Some("data[".into()),
+            ..Format::default()
+        };
+        assert!(write(&mut Vec::new(), json!("demo"), None, &bad).is_err());
         let mut empty = Vec::new();
-        write(&mut empty, Value::Null, None, false).unwrap();
+        write(&mut empty, Value::Null, None, &Format::default()).unwrap();
         assert!(empty.is_empty());
-        write(&mut empty, json!([]), Some("next".to_owned()), false).unwrap();
+        write(
+            &mut empty,
+            json!([]),
+            Some("next".to_owned()),
+            &Format::default(),
+        )
+        .unwrap();
         assert_eq!(
             serde_json::from_slice::<Value>(&empty).unwrap(),
             json!({"opc-next-page":"next"})
         );
         let sample = || json!([{"key":null,"name":null}]);
         let mut expected = Vec::new();
-        write(&mut expected, sample(), None, false).unwrap();
+        write(&mut expected, sample(), None, &Format::default()).unwrap();
         let mut table = Vec::new();
-        write(&mut table, sample(), None, true).unwrap();
+        write(
+            &mut table,
+            sample(),
+            None,
+            &Format {
+                table: true,
+                ..Format::default()
+            },
+        )
+        .unwrap();
         assert!(table.starts_with(b"+"));
         assert_eq!(expected.last(), Some(&b'\n'));
         // Fail both during JSON encoding and on the final newline.
         for capacity in [0, expected.len() - 1] {
             let mut storage = vec![0u8; capacity];
-            assert!(write(&mut storage.as_mut_slice(), sample(), None, false).is_err());
+            assert!(write(
+                &mut storage.as_mut_slice(),
+                sample(),
+                None,
+                &Format::default()
+            )
+            .is_err());
         }
     }
 }

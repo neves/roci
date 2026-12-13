@@ -194,5 +194,115 @@
       "reply": "long\nvalue",
       "raw": true
     }
+  },
+  {
+    "id": "os-ns-get-querycases0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data"
+    ],
+    "stdout": "\"demo\"\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-querycases1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data",
+      "--raw-output"
+    ],
+    "stdout": "demo\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-querycases2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "missing"
+    ],
+    "stdout": "",
+    "stderr": "Query returned empty result, no output to show.\n",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-querycases4",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--raw-output"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-morequery0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data",
+      "--output",
+      "table"
+    ],
+    "stdout": "+---------+\n| Column1 |\n+---------+\n| demo    |\n+---------+\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-morequery3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "data.does_not_exist"
+    ],
+    "stdout": "",
+    "stderr": "Query returned empty result, no output to show.\n",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
   }
 ]

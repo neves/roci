@@ -7,6 +7,8 @@ use crate::{config::expand, Result};
 #[derive(Default)]
 pub struct Options {
     output: Option<String>,
+    query: Option<String>,
+    raw: bool,
     config: Option<String>,
     profile: Option<String>,
     endpoint: Option<String>,
@@ -17,6 +19,12 @@ pub struct Options {
     pub max_retries: i64,
 }
 
+fn truthy(v: &str) -> bool {
+    matches!(
+        v.to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "y" | "on" | "t"
+    )
+}
 impl Options {
     pub fn apply_defaults(&mut self, rc: &crate::rc::RcFile, path: &str) {
         let default = |name: &str| rc.value(path, &[name.to_owned()]);
@@ -30,20 +38,23 @@ impl Options {
                     .or_else(|| default(name).map(str::to_owned));
             }
         }
+        if self.query.is_none() {
+            self.query = default("query").map(str::to_owned);
+        }
+        self.raw |= default("raw_output").is_some_and(truthy);
         if self.output.is_none() {
             self.output = default("output").map(str::to_owned);
         }
-        self.no_retry |= default("no_retry").is_some_and(|v| {
-            matches!(
-                v.to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes" | "y" | "on" | "t"
-            )
-        });
+        self.no_retry |= default("no_retry").is_some_and(truthy);
     }
 
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
         while let Some(flag) = args.next() {
+            if flag == "--raw-output" {
+                opts.raw = true;
+                continue;
+            }
             if flag == "--no-retry" {
                 opts.no_retry = true;
                 continue;
@@ -65,6 +76,7 @@ impl Options {
                 "--profile" => &mut opts.profile,
                 "--config-file" => &mut opts.config,
                 "--region" => &mut opts.region,
+                "--query" => &mut opts.query,
                 "--output" => &mut opts.output,
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
@@ -88,7 +100,11 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 .into(),
         );
     }
-    let table = opts.output.as_deref() == Some("table");
+    let format = crate::output::Format {
+        table: opts.output.as_deref() == Some("table"),
+        query: opts.query,
+        raw: opts.raw,
+    };
     let all = args.get("all_pages").is_some_and(|v| v[0] == "true");
     let number = |key: &str| args.get(key).map(|v| v[0].parse::<i64>().unwrap());
     let total = number("limit");
@@ -206,7 +222,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         let next = response.header("opc-next-page").map(str::to_owned);
         let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if !matches!(op.response, crate::operation::Response::Buckets) {
-            return crate::output::write(&mut std::io::stdout().lock(), data, None, table);
+            return crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
         }
         rows.extend(data.as_array().unwrap().iter().cloned());
         if let Some(limit) = total {
@@ -221,7 +237,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 continue;
             }
         }
-        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next, table);
+        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next, &format);
     }
 }
 

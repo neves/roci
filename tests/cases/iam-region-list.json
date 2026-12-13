@@ -376,5 +376,68 @@
       "path": "/20160918/regions",
       "reply": []
     }
+  },
+  {
+    "id": "iam-region-list-querycases5",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--query",
+      "data[].name"
+    ],
+    "stdout": "[\n  \"us-test-1\",\n  \"us-test-2\"\n]\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "name": "us-test-1"
+        },
+        {
+          "name": "us-test-2"
+        }
+      ]
+    }
+  },
+  {
+    "id": "iam-region-list-querycases6",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--query",
+      "length(data)",
+      "--raw-output"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "name": "a"
+        }
+      ]
+    }
+  },
+  {
+    "id": "iam-region-list-morequery1",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--query",
+      "data[].key"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/20160918/regions",
+      "reply": []
+    }
   }
 ]

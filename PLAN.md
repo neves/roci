@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R25.** Take the first open item, split broad items into smaller
+**Start with R25b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -111,8 +111,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
   order, aggregation, termination and an empty last page.
 - [x] **R23** Apply list limits and page size across page boundaries.
 - [x] **R24** Match table output using `os-ns-get-output-table`.
-- [ ] **R25** Add JMESPath using `os-ns-get-jmespath-query`, then raw output
-  and invalid expression handling.
+- [x] **R25a** Query response envelopes with JMESPath and format raw string results.
+- [ ] **R25b** Match invalid expressions, missing keys and named RC queries.
 - [ ] **R26** Read JSON arguments from `file://`, then stdin. Test malformed
   input before any request is sent.
 - [ ] **R27** Merge `--from-json` with flags. Cover generated JSON templates
