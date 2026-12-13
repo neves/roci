@@ -1988,3 +1988,55 @@ fn rover_export_rejects_directory() {
     assert!(out.stdout.is_empty() && !out.stderr.is_empty());
     assert!(dest.path().is_dir());
 }
+
+#[test]
+fn log_analytics_binary_uploads() {
+    use std::io::{Seek, Write};
+    let bytes = [0, 255, 1, 10];
+    for key in [
+        "log-analytics content-import import-custom-content",
+        "log-analytics lookup append-data",
+        "log-analytics lookup register-lookup",
+        "log-analytics lookup update-data",
+    ] {
+        let mut case = generated_case(key);
+        let mut request = case.request.take().unwrap();
+        request.body_bytes = Some(bytes.to_vec());
+        assert_eq!(case.argv.pop().as_deref(), Some("fixture-file"));
+        let mut input = tempfile::NamedTempFile::new().unwrap();
+        input.write_all(&bytes).unwrap();
+        for stdin in [true, false] {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+            cmd.env_clear()
+                .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+                .args(&case.argv);
+            if stdin {
+                input.rewind().unwrap();
+                cmd.arg("-").stdin(input.reopen().unwrap());
+            } else {
+                cmd.arg(input.path());
+            }
+            let out = support::run(&mut cmd, &request).unwrap();
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(out.stdout, case.stdout.as_bytes());
+            assert!(out.stderr.is_empty());
+        }
+    }
+}
+
+#[test]
+fn log_analytics_missing_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = generated_case("log-analytics lookup append-data");
+    case.argv.pop();
+    let out = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("HOME", dir.path())
+        .args(case.argv)
+        .arg(dir.path().join("missing"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+}

@@ -171,7 +171,7 @@ def capture(argv, body, op):
     if method in ("POST","PUT","PATCH"):
         if not payloads[0]:
             op["no_payload"] = True
-        elif not op.get("payload") and not payloads[0].startswith("{"):
+        elif not op.get("payload") and not op.get("upload") and not payloads[0].startswith("{"):
             return None
         return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0],
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
@@ -389,6 +389,8 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename[f"rover_{resource}_id"] = f"{resource}_id"
         nonblank.append(f"{resource}_id")
+    upload = path in {"log-analytics content-import import-custom-content", "log-analytics lookup append-data",
+                      "log-analytics lookup register-lookup", "log-analytics lookup update-data"}
     certificate = rover and rover[2] == "get-certificate"
     if certificate:
         nonblank.append("output_file_path")
@@ -474,6 +476,8 @@ def generate(row):
                         source = "key_details" if path.startswith("bastion ") else "public_key"
                     files[source] = name
         command = delegate(fn, ast.parse(ref, mode="eval").body)
+    if upload:
+        files["file"] = "file"
     required = [p for p in options if p.get("required")]
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
@@ -509,7 +513,11 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        op["body"] = write_fields(command, inner)
+        if upload:
+            op["upload"] = "file"
+            op["body"] = []
+        else:
+            op["body"] = write_fields(command, inner)
         if op["body"] is None:
             return "complex request"
     if not op["path"].startswith("/"):
@@ -771,7 +779,7 @@ def generate(row):
         case = capture(argv, body, op)
     if case is None:
         return "reference callback"
-    if write and not op.get("payload"):
+    if write and not op.get("payload") and not upload:
         payload = json.loads(case["request"]["body"] or "{}")
         if not op["body"] and not op.get("no_payload"):
             op["empty_object"] = True

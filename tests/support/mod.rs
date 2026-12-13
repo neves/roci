@@ -33,6 +33,7 @@ pub struct Exchange {
     method: Option<String>,
     #[serde(default)]
     pub body: String,
+    pub body_bytes: Option<Vec<u8>>,
     rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
@@ -78,7 +79,7 @@ fn verify(
         .get("content-type")
         .map_or("application/json", String::as_str);
     let signed_body = matches!(req.method().as_str(), "POST" | "PUT" | "PATCH");
-    let body = if followup { "" } else { &exchange.body };
+    let body = exchange.expected_body(followup);
     if req.method().as_str()
         != if head {
             "HEAD"
@@ -147,7 +148,7 @@ fn verify(
     let method = req.method().as_str().to_ascii_lowercase();
     let mut message = format!("date: {date}\n(request-target): {method} {path}\nhost: {host}");
     if signed_body {
-        let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
+        let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body));
         if header("x-content-sha256") != digest {
             return Err("incorrect content digest".into());
         }
@@ -251,8 +252,8 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 };
                 let mut sent = Vec::new();
                 req.as_reader().read_to_end(&mut sent).unwrap();
-                let expected_body = if page.is_some() { "" } else { &exchange.body };
-                observed.push(if sent == expected_body.as_bytes() {
+                let expected_body = exchange.expected_body(page.is_some());
+                observed.push(if sent == expected_body {
                     verify(&req, path, &host, no_retry, exchange, head, page.is_some())
                 } else {
                     Err(format!(
@@ -359,4 +360,14 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         }
         Ok(output)
     })
+}
+
+impl Exchange {
+    fn expected_body(&self, followup: bool) -> &[u8] {
+        if followup {
+            b""
+        } else {
+            self.body_bytes.as_deref().unwrap_or(self.body.as_bytes())
+        }
+    }
 }

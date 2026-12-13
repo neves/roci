@@ -75,7 +75,7 @@ fn signed_json(
             delegated: None,
             host: Some(&url[Position::BeforeHost..Position::AfterPort]),
             content_type: "application/json",
-            body,
+            body: body.map(str::as_bytes),
         },
     )?;
     let request = agent

@@ -198,7 +198,19 @@ pub fn execute<'a>(
     } else {
         None
     };
-    let mut body = crate::body::serialize(op, args)?;
+    // Retain the exact bytes for signing and retries, including non-UTF-8 input.
+    let mut body = if let Some(source) = op.upload {
+        let path = &args[source][0];
+        Some(if path == "-" {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            std::io::stdin().read_to_end(&mut bytes).map(|_| bytes)
+        } else {
+            std::fs::read(path)
+        }?)
+    } else {
+        crate::body::serialize(op, args)?.map(String::into_bytes)
+    };
 
     let deleting = op.delete_poll.is_some();
     let work = op.work_poll.is_some();
@@ -415,7 +427,7 @@ pub fn execute<'a>(
             let response = match digest {
                 Some(hash) => request
                     .set("x-content-sha256", &hash)
-                    .send_bytes(body.as_ref().unwrap().as_bytes()),
+                    .send_bytes(body.as_ref().unwrap()),
                 None => request.call(),
             };
             match response {

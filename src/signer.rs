@@ -122,7 +122,7 @@ pub struct Request<'a> {
     pub target: &'a str,
     pub method: &'a str,
     pub content_type: &'a str,
-    pub body: Option<&'a str>,
+    pub body: Option<&'a [u8]>,
 }
 
 pub fn sign_request(
@@ -154,7 +154,7 @@ pub fn sign_request(
         headers.push_str(" opc-obo-token");
     }
     let digest = body.map(|body| {
-        let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
+        let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body));
         headers.push_str(" content-length content-type x-content-sha256");
         message.push_str(&format!(
             "\ncontent-length: {}\ncontent-type: {content_type}\nx-content-sha256: {hash}",
@@ -236,7 +236,7 @@ mod federation_tests {
             delegated: None,
             method: "POST",
             content_type: "application/json",
-            body: Some("{}"),
+            body: Some(b"{}"),
         };
         let (authorization, digest) = sign_request(&pair, "test/fed-x509/id", req).unwrap();
         assert!(authorization.contains(

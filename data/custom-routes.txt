@@ -614,6 +614,7 @@ limits-increase limits-increase-request patch
 limits-increase limits-increase-request update
 log-analytics assoc list-associated-entities
 log-analytics assoc list-entity-source-assocs
+log-analytics content-import import-custom-content
 log-analytics em-bridge change-compartment
 log-analytics em-bridge delete
 log-analytics em-bridge get
@@ -631,6 +632,9 @@ log-analytics entity-topology list
 log-analytics entity-type delete
 log-analytics entity-type get
 log-analytics entity-type update
+log-analytics lookup append-data
+log-analytics lookup register-lookup
+log-analytics lookup update-data
 log-analytics object-collection-rule change-compartment
 log-analytics object-collection-rule delete
 log-analytics object-collection-rule get

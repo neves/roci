@@ -65,7 +65,7 @@ pub fn acquire(
             method: "POST",
             target: &url[Position::BeforePath..],
             host: None,delegated:None,
-            content_type:"application/json", body: Some(&body),
+            content_type:"application/json", body: Some(body.as_bytes()),
         },
     )?;
     let response = agent
