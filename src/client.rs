@@ -140,15 +140,19 @@ pub fn execute<'a>(
         .timeout_read(timeouts.1)
         .build();
     let mut resolved_region = None;
-    let (mut url, key_id, key) = if matches!(
+    let principal_auth = matches!(
         opts.auth.as_deref(),
         Some("instance_principal" | "resource_principal")
-    ) {
-        let principal = if opts.auth.as_deref() == Some("resource_principal") {
-            crate::resource::acquire()?
+    );
+    let acquire = || {
+        if opts.auth.as_deref() == Some("resource_principal") {
+            crate::resource::acquire()
         } else {
-            crate::instance::acquire(&agent, opts.federation)?
-        };
+            crate::instance::acquire(&agent, opts.federation.clone())
+        }
+    };
+    let (mut url, mut key_id, mut key) = if principal_auth {
+        let principal = acquire()?;
         let origin = match opts.endpoint {
             Some(origin) => origin,
             None => {
@@ -236,6 +240,7 @@ pub fn execute<'a>(
             opts.max_retries
         };
         let mut attempt = 0;
+        let mut refreshed = false;
         let response = loop {
             attempt += 1;
             let date = httpdate::fmt_http_date(SystemTime::now());
@@ -282,6 +287,15 @@ pub fn execute<'a>(
             match response {
                 Ok(response) => break response,
                 Err(error) => {
+                    if principal_auth && !refreshed && matches!(error, ureq::Error::Status(401, _))
+                    {
+                        let principal = acquire()?;
+                        key = principal.key;
+                        key_id = principal.key_id;
+                        refreshed = true;
+                        attempt -= 1;
+                        continue;
+                    }
                     if deleting && waiter.is_some() && matches!(error, ureq::Error::Status(404, _))
                     {
                         return Ok(());

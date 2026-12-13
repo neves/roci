@@ -757,3 +757,103 @@ fn launch_embeds_the_contents_of_the_ipxe_file() {
     assert!(output.stdout.is_empty());
     assert!(!output.stderr.is_empty());
 }
+
+#[test]
+fn unauthorized_resource_principal_reloads_files_only_once() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use ring::signature::{UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
+    use rsa::pkcs1::EncodeRsaPublicKey;
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    use tiny_http::{Response, Server};
+    let old = support::key();
+    let fresh = rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let pem = home.path().join("key");
+    let token = home.path().join("rpst");
+    let first = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
+    let second = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.ZGVm";
+    for status in [200, 401, 0] {
+        std::fs::write(&pem, old.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes()).unwrap();
+        std::fs::write(&token, first).unwrap();
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let host = server.server_addr().to_string();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "2.2")
+            .env("OCI_RESOURCE_PRINCIPAL_RPST", &token)
+            .env("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM", &pem)
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--no-retry",
+                "--endpoint",
+                &format!("http://{host}"),
+            ]);
+        let child = std::thread::spawn(move || cmd.output().unwrap());
+        for (attempt, (key, id)) in [(old, first), (&fresh, second)].into_iter().enumerate() {
+            let req = server
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap()
+                .unwrap();
+            let header = |name: &'static str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.equiv(name))
+                    .unwrap()
+                    .value
+                    .as_str()
+            };
+            let auth = header("authorization");
+            assert!(auth.contains(&format!("keyId=\"ST${id}\"")));
+            let signature = STANDARD
+                .decode(
+                    auth.split("signature=\"")
+                        .nth(1)
+                        .unwrap()
+                        .trim_end_matches('"'),
+                )
+                .unwrap();
+            let message = format!(
+                "date: {}\n(request-target): get /20160918/regions\nhost: {host}",
+                header("date")
+            );
+            let public = key.to_public_key().to_pkcs1_der().unwrap();
+            UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
+                .verify(message.as_bytes(), &signature)
+                .unwrap();
+            if attempt == 0 {
+                std::fs::write(&token, second).unwrap();
+                if status == 0 {
+                    std::fs::remove_file(&pem).unwrap();
+                } else {
+                    std::fs::write(&pem, fresh.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes())
+                        .unwrap();
+                }
+            }
+            let code = if attempt == 0 { 401 } else { status };
+            req.respond(
+                Response::from_string(if code == 200 {
+                    "[]"
+                } else {
+                    r#"{"code":"NotAuthenticated","message":"expired"}"#
+                })
+                .with_status_code(code),
+            )
+            .unwrap();
+            if status == 0 {
+                break;
+            }
+        }
+        assert!(server
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .unwrap()
+            .is_none());
+        drop(server);
+        let result = child.join().unwrap();
+        assert_eq!(result.status.success(), status == 200, "{result:?}");
+    }
+}

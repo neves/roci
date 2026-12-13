@@ -46,74 +46,82 @@ fn uses_a_temporary_session_key_and_never_sends_the_instance_key() {
         ]);
     let child = std::thread::spawn(move || cmd.output().unwrap());
     let mut session = None;
-    for path in [
-        "/opc/v2/instance/region",
-        "/opc/v2/identity/cert.pem",
-        "/opc/v2/identity/key.pem",
-        "/opc/v2/identity/intermediate.pem",
-        "/v1/x509",
-        "/20160918/regions",
-    ] {
-        let mut req = server
-            .recv_timeout(Duration::from_secs(15))
-            .unwrap()
-            .expect("expected request");
-        assert_eq!(req.url(), path);
-        let header = |name: &'static str| {
-            req.headers()
-                .iter()
-                .find(|h| h.field.equiv(name))
+    for round in 0..2 {
+        for path in [
+            "/opc/v2/instance/region",
+            "/opc/v2/identity/cert.pem",
+            "/opc/v2/identity/key.pem",
+            "/opc/v2/identity/intermediate.pem",
+            "/v1/x509",
+            "/20160918/regions",
+        ] {
+            let mut req = server
+                .recv_timeout(Duration::from_secs(15))
                 .unwrap()
-                .value
-                .as_str()
-                .to_owned()
-        };
-        let auth = header("authorization");
-        if path.starts_with("/opc/") {
-            assert_eq!(auth, "Bearer Oracle");
+                .expect("expected request");
+            assert_eq!(req.url(), path);
+            let header = |name: &'static str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.equiv(name))
+                    .unwrap()
+                    .value
+                    .as_str()
+                    .to_owned()
+            };
+            let auth = header("authorization");
+            if path.starts_with("/opc/") {
+                assert_eq!(auth, "Bearer Oracle");
+            }
+            let response = match path {
+                "/opc/v2/instance/region" => "iad".into(),
+                "/opc/v2/identity/key.pem" => pem.to_string(),
+                "/v1/x509" => {
+                    assert!(auth.contains("example/fed-x509/"));
+                    let mut body = String::new();
+                    req.as_reader().read_to_string(&mut body).unwrap();
+                    assert!(!body.contains("PRIVATE KEY"));
+                    let data: serde_json::Value = serde_json::from_str(&body).unwrap();
+                    assert_eq!(
+                        data["certificate"],
+                        roci::federation::certificate(&cert).unwrap()
+                    );
+                    let public = STANDARD
+                        .decode(data["publicKey"].as_str().unwrap())
+                        .unwrap();
+                    session = Some(rsa::RsaPublicKey::from_public_key_der(&public).unwrap());
+                    serde_json::json!({"token":token}).to_string()
+                }
+                "/20160918/regions" => {
+                    assert!(auth.contains(&format!("ST${token}")));
+                    let signature = STANDARD
+                        .decode(
+                            auth.split("signature=\"")
+                                .nth(1)
+                                .unwrap()
+                                .trim_end_matches('"'),
+                        )
+                        .unwrap();
+                    let message = format!(
+                        "date: {}\n(request-target): get {path}\nhost: {host}",
+                        header("date")
+                    );
+                    let public = session.as_ref().unwrap().to_pkcs1_der().unwrap();
+                    UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
+                        .verify(message.as_bytes(), &signature)
+                        .unwrap();
+                    "[]".into()
+                }
+                _ => cert.clone(),
+            };
+            let status = if round == 0 && path == "/20160918/regions" {
+                401
+            } else {
+                200
+            };
+            req.respond(Response::from_string(response).with_status_code(status))
+                .unwrap();
         }
-        let response = match path {
-            "/opc/v2/instance/region" => "iad".into(),
-            "/opc/v2/identity/key.pem" => pem.to_string(),
-            "/v1/x509" => {
-                assert!(auth.contains("example/fed-x509/"));
-                let mut body = String::new();
-                req.as_reader().read_to_string(&mut body).unwrap();
-                assert!(!body.contains("PRIVATE KEY"));
-                let data: serde_json::Value = serde_json::from_str(&body).unwrap();
-                assert_eq!(
-                    data["certificate"],
-                    roci::federation::certificate(&cert).unwrap()
-                );
-                let public = STANDARD
-                    .decode(data["publicKey"].as_str().unwrap())
-                    .unwrap();
-                session = Some(rsa::RsaPublicKey::from_public_key_der(&public).unwrap());
-                serde_json::json!({"token":token}).to_string()
-            }
-            "/20160918/regions" => {
-                assert!(auth.contains(&format!("ST${token}")));
-                let signature = STANDARD
-                    .decode(
-                        auth.split("signature=\"")
-                            .nth(1)
-                            .unwrap()
-                            .trim_end_matches('"'),
-                    )
-                    .unwrap();
-                let message = format!(
-                    "date: {}\n(request-target): get {path}\nhost: {host}",
-                    header("date")
-                );
-                let public = session.as_ref().unwrap().to_pkcs1_der().unwrap();
-                UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
-                    .verify(message.as_bytes(), &signature)
-                    .unwrap();
-                "[]".into()
-            }
-            _ => cert.clone(),
-        };
-        req.respond(Response::from_string(response)).unwrap();
     }
     let result = child.join().unwrap();
     assert!(result.status.success(), "{result:?}");
