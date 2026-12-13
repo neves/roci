@@ -72,7 +72,9 @@ def generate(row):
         command = command.commands[word]
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     required = [p for p in options if p.get("required")]
-    if any(p["type"] != "text" for p in required):
+    if any(p["type"] == "filename" for p in required):
+        return "download"
+    if any(p["type"] not in {"text", "integer", "float", "choice"} for p in required):
         return "typed inputs"
     client = CLIENT_MAP[row["spec"]][row["client"]]
     model = MODULE_TO_TYPE_MAPPINGS.get(row["spec"], {}).get(row["response"])
@@ -97,7 +99,10 @@ def generate(row):
     body = {wire: "example" for wire, _, kind in op["model"] if kind == "str" and wire in ("id", "name", "displayName")}
     argv = words.copy()
     for n, p in enumerate(required):
-        argv.extend([p["flags"][0], f"example{n}"])
+        value = {"integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
+        if p["type"] == "choice":
+            value = p["choices"][0]
+        argv.extend([p["flags"][0], value])
     for wire, source in op["query"]:
         if wire not in op.get("repeated", []):
             continue
