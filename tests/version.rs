@@ -4,6 +4,8 @@ use std::process::Command;
 fn unsupported_invocations_do_not_report_success() {
     for args in [&["bogus", "--help"][..], &["--version=bad"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("HOME")
+            .env_remove("OCI_CLI_RC_FILE")
             .args(args)
             .output()
             .unwrap();
@@ -26,6 +28,8 @@ fn region_option_errors() {
         ),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("HOME")
+            .env_remove("OCI_CLI_RC_FILE")
             .args(["iam", "region", "list", flag])
             .output()
             .unwrap();
@@ -38,6 +42,8 @@ fn region_option_errors() {
 #[test]
 fn known_unimplemented_commands_fail_without_config() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("HOME")
+        .env_remove("OCI_CLI_RC_FILE")
         .env_remove("HOME")
         .args(["compute", "instance", "list", "--compartment-id=test"])
         .output()
@@ -58,6 +64,8 @@ fn root_help_aliases_and_no_arguments() {
         .unwrap();
     for args in [&[][..], &["-h"], &["-?"]] {
         let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("HOME")
+            .env_remove("OCI_CLI_RC_FILE")
             .args(args)
             .output()
             .unwrap();
@@ -70,6 +78,8 @@ fn root_help_aliases_and_no_arguments() {
 #[test]
 fn accepted_leaf_arguments_reach_dispatch() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("HOME")
+        .env_remove("OCI_CLI_RC_FILE")
         .args(
             "os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all"
                 .split_whitespace(),
@@ -82,6 +92,8 @@ fn accepted_leaf_arguments_reach_dispatch() {
 #[test]
 fn unavailable_global_options_are_reported() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("HOME")
+        .env_remove("OCI_CLI_RC_FILE")
         .args(["iam", "region", "list", "--debug"])
         .output()
         .unwrap();
@@ -98,6 +110,7 @@ fn valid_scalar_options_pass_conversion() {
         "os bucket list -ns mock --compartment-id example --limit 03",
     ] {
         let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("HOME").env_remove("OCI_CLI_RC_FILE")
             .args(invocation.split_whitespace())
             .output()
             .unwrap();

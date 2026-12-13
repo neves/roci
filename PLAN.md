@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R19.** Take the first open item, split broad items into smaller
+**Start with R19b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -90,8 +90,10 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
   type and test missing required options, invalid choices and exit code 2.
 - [x] **R18b** Validate boolean, floating-point and bounded integer options.
 - [x] **R18c** Validate date and time options.
-- [ ] **R19** Resolve CLI RC defaults and aliases. Add one precedence rule
-  per step, including conflicting flags, profiles and environment settings.
+- [x] **R19a** Select RC files and resolve default profiles against environment and flags.
+- [ ] **R19b** Resolve command aliases, including scoped aliases and conflicts.
+- [ ] **R19c** Support parameter aliases and profile-specific leaf defaults.
+- [ ] **R19d** Apply global defaults with explicit option precedence.
 - [ ] **R20** Execute the two existing GETs from operation metadata. Remove
   their hard-coded routes once the same parity cases pass through dispatch.
 - [ ] **R21** Add path interpolation, query encoding and header mapping one

@@ -44,7 +44,7 @@ pub fn load(
     let config = config
         .filter(|p| p != DEFAULT_PATH)
         .or_else(|| env::var("OCI_CLI_CONFIG_FILE").ok());
-    let name = profile_name.or_else(|| env::var("OCI_CLI_PROFILE").ok());
+    let name = profile_name;
     let path = expand(config.as_deref().unwrap_or(DEFAULT_PATH))?;
     let mut selected = path.clone();
     if config.is_none() && !path.is_file() {

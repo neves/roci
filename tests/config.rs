@@ -7,6 +7,7 @@ fn config_errors_stop_before_network_access() {
     let path = dir.join("config");
     let run = |config: Option<&str>, endpoint: Option<&str>, expected: &str| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_remove("OCI_CLI_RC_FILE");
         cmd.args(["iam", "region", "list"])
             .env_remove("HOME")
             .env_remove("OCI_CLI_PROFILE")
@@ -25,6 +26,7 @@ fn config_errors_stop_before_network_access() {
         assert!(err.contains(expected), "{err}");
     };
     let missing = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("OCI_CLI_RC_FILE")
         .args(["iam", "region", "list", "--config-file"])
         .arg(&path)
         .env_clear()
@@ -67,6 +69,7 @@ fn explicit_profile_and_config_override_environment_and_defaults() {
     .unwrap();
     let run = |args: &[&str], env_profile: &str, env_config: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("OCI_CLI_RC_FILE")
             .args(["iam", "region", "list"])
             .args(args)
             .env("HOME", home.path())
@@ -84,6 +87,7 @@ fn explicit_profile_and_config_override_environment_and_defaults() {
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
     }
     let explicit = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("OCI_CLI_RC_FILE")
         .args(["iam", "region", "list", "--region", "IAD"])
         .env("HOME", home.path())
         .env("OCI_CLI_REGION", "invalid/")
@@ -112,6 +116,7 @@ fn config_path_fallbacks() {
     let home = tempfile::tempdir().unwrap();
     let run = |env: Option<&str>| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_remove("OCI_CLI_RC_FILE");
         cmd.args(["iam", "region", "list"])
             .env("HOME", home.path())
             .env_remove("OCI_CLI_CONFIG_FILE")
@@ -172,6 +177,7 @@ fn warnings_for_loose_config_and_key_modes() {
             fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
         }
         let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_remove("OCI_CLI_RC_FILE")
             .args(["iam", "region", "list", "--endpoint", "http://127.0.0.1:9"])
             .env_remove("OCI_CLI_CONFIG_FILE")
             .env_remove("OCI_CLI_PROFILE")

@@ -8,6 +8,7 @@ mod namespace;
 mod output;
 mod parameters;
 mod parser;
+mod rc;
 mod service_error;
 mod signer;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -18,7 +19,7 @@ use std::{env, process::ExitCode};
 const REFERENCE_VERSION: &str = "3.98.0";
 
 fn main() -> ExitCode {
-    let invocation = match parser::scan(env::args().skip(1)) {
+    let mut invocation = match parser::scan(env::args().skip(1)) {
         Ok(parsed) => parsed,
         Err(err) => {
             eprintln!("{err}");
@@ -28,6 +29,10 @@ fn main() -> ExitCode {
     if invocation.version {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;
+    }
+    let rc = rc::RcFile::load(invocation.rc_file);
+    if let Some(profile) = rc.profile(invocation.profile) {
+        invocation.global.extend(["--profile".into(), profile]);
     }
     let mut args = invocation.rest.into_iter().peekable();
     let mut parts = Vec::new();

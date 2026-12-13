@@ -6,6 +6,8 @@ pub struct Invocation {
     pub help: bool,
     pub rest: Vec<String>,
     pub global: Vec<String>,
+    pub rc_file: Option<String>,
+    pub profile: Option<String>,
 }
 
 pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String> {
@@ -29,7 +31,11 @@ pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String
                     .next()
                     .ok_or_else(|| format!("Error: Option '{flag}' requires an argument."))?,
             };
-            invocation.global.extend([flag.to_owned(), value]);
+            match flag {
+                "--cli-rc-file" | "--defaults-file" => invocation.rc_file = Some(value),
+                "--profile" => invocation.profile = Some(value),
+                _ => invocation.global.extend([flag.to_owned(), value]),
+            }
         } else if flag_type.is_some() {
             if inline.is_some() {
                 return Err(format!("Error: Option '{flag}' does not take a value."));
