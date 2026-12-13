@@ -1,4 +1,4 @@
 [
   { "key": "--version", "kind": "engine", "cases": "version.json" },
-  { "key": "iam region list", "kind": "leaf" }
+  { "key": "iam region list", "kind": "leaf", "cases": "iam-region-list.json" }
 ]

@@ -1,3 +1,4 @@
+mod support;
 use std::process::Command;
 
 #[test]
@@ -21,6 +22,9 @@ fn wrong_version_is_rejected() {
 struct Case {
     id: String,
     argv: Vec<String>,
+    request: Option<support::Exchange>,
+    #[serde(default)]
+    request_only: bool,
     stdout: String,
     stderr: String,
     exit_code: i32,
@@ -36,10 +40,19 @@ fn check(case: &Case) -> Result<(), String> {
     if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
         command.env("LLVM_PROFILE_FILE", profile);
     }
-    let observed = command.output().expect("execute roci");
+    let observed = match &case.request {
+        Some(exchange) => {
+            support::run(&mut command, exchange).map_err(|e| format!("{}: {e}", case.id))?
+        }
+        None if case.request_only => return Err("request-only case without exchange".into()),
+        None => command.output().expect("execute roci"),
+    };
     for (field, matches) in [
         ("exit code", observed.status.code() == Some(case.exit_code)),
-        ("stdout", observed.stdout == case.stdout.as_bytes()),
+        (
+            "stdout",
+            case.request_only || observed.stdout == case.stdout.as_bytes(),
+        ),
         ("stderr", observed.stderr == case.stderr.as_bytes()),
     ] {
         if !matches {
@@ -163,7 +176,11 @@ fn manifest_status() {
                 match check(&case) {
                     Ok(()) => {
                         println!("PASS {}", case.id);
-                        outcomes.push(Outcome::Full);
+                        outcomes.push(if case.request_only {
+                            Outcome::RequestOnly
+                        } else {
+                            Outcome::Full
+                        });
                     }
                     Err(err) => {
                         eprintln!("FAIL {err}");

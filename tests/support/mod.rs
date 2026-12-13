@@ -1,0 +1,128 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use ring::signature::{UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
+use rsa::{
+    pkcs1::{EncodeRsaPrivateKey, EncodeRsaPublicKey, LineEnding},
+    RsaPrivateKey,
+};
+use std::{
+    fs,
+    process::{Command, Output},
+    sync::OnceLock,
+    thread,
+};
+use tiny_http::{Request, Response, Server};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exchange {
+    path: String,
+    reply: serde_json::Value,
+}
+
+fn key() -> &'static RsaPrivateKey {
+    static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap())
+}
+
+fn verify(req: &Request, path: &str, host: &str) -> Result<(), String> {
+    let header = |name: &'static str| {
+        req.headers()
+            .iter()
+            .find(|h| h.field.equiv(name))
+            .map(|h| h.value.as_str())
+            .unwrap_or("")
+    };
+    if req.method().as_str() != "GET"
+        || req.url() != path
+        || header("host") != host
+        || req.body_length().unwrap_or(0) != 0
+    {
+        return Err("unexpected GET target, host or body".into());
+    }
+    for (name, value) in [
+        ("accept", "application/json"),
+        ("content-type", "application/json"),
+        ("opc-client-retries", "true"),
+    ] {
+        if header(name) != value {
+            return Err(format!("incorrect {name}"));
+        }
+    }
+    let date = header("date");
+    httpdate::parse_http_date(date).map_err(|_| "invalid date")?;
+    let auth = header("authorization")
+        .strip_prefix("Signature ")
+        .ok_or("missing Signature")?;
+    let mut fields = std::collections::HashMap::new();
+    for pair in auth.split(',') {
+        let (name, value) = pair.trim().split_once('=').ok_or("invalid authorization")?;
+        let value = value
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .ok_or("unquoted field")?;
+        if fields.insert(name, value).is_some() {
+            return Err("duplicate field".into());
+        }
+    }
+    for (name, value) in [
+        ("version", "1"),
+        ("algorithm", "rsa-sha256"),
+        ("headers", "date (request-target) host"),
+        ("keyId", "test-tenancy/test-user/test-fingerprint"),
+    ] {
+        if fields.get(name) != Some(&value) {
+            return Err(format!("incorrect {name}"));
+        }
+    }
+    let signature = STANDARD
+        .decode(fields.get("signature").ok_or("missing signature")?)
+        .map_err(|_| "invalid signature encoding")?;
+    let public = key().to_public_key().to_pkcs1_der().unwrap();
+    let message = format!("date: {date}\n(request-target): get {path}\nhost: {host}");
+    UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
+        .verify(message.as_bytes(), &signature)
+        .map_err(|_| "signature verification failed".into())
+}
+
+pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String> {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oci");
+    fs::create_dir(&dir).unwrap();
+    let pem = key().to_pkcs1_pem(LineEnding::LF).unwrap();
+    fs::write(dir.join("key.pem"), pem.as_bytes()).unwrap();
+    fs::write(dir.join("config"),"[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\n").unwrap();
+    #[cfg(unix)]
+    for file in ["key.pem", "config"] {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir.join(file), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let host = server.server_addr().to_string();
+    command
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .args(["--endpoint", &format!("http://{host}")]);
+    thread::scope(|scope| {
+        let handler = scope.spawn(|| {
+            let mut observed = vec![];
+            while let Ok(req) = server.recv() {
+                observed.push(verify(&req, &exchange.path, &host));
+                let response = Response::from_string(exchange.reply.to_string()).with_header(
+                    "Content-Type: application/json"
+                        .parse::<tiny_http::Header>()
+                        .unwrap(),
+                );
+                let _ = req.respond(response);
+            }
+            observed
+        });
+        let output = command.output();
+        server.unblock();
+        let mut observed = handler.join().unwrap();
+        if observed.len() != 1 {
+            return Err(format!("expected one request, got {}", observed.len()));
+        }
+        observed.pop().unwrap()?;
+        output.map_err(|e| e.to_string())
+    })
+}

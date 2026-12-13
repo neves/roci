@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R05.** Take the first open item, split broad items into smaller
+**Start with R06.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -55,7 +55,7 @@ steps before implementation and commit one passing behavior at a time.
 Keep [iam region list](src/regions.rs) working through each extraction.
 Use the [local sandbox](sandbox.ts) and its ephemeral key.
 
-- [ ] **R05** Register `generated-get-iam-region-list` as request-only.
+- [x] **R05** Register `generated-get-iam-region-list` as request-only.
   Validate method, route, headers, key ID and RSA signature.
 - [ ] **R06** Add response cases for one region, then an empty list. Pin key
   ordering, missing fields, ignored fields and the trailing newline.

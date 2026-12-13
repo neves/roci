@@ -1,0 +1,8 @@
+[
+  {
+    "id": "generated-get-iam-region-list",
+    "argv": ["iam","region","list"],
+    "request": {"path": "/20160918/regions", "reply": []},
+    "requestOnly": true, "stdout": "", "stderr": "", "exitCode": 0
+  }
+]
