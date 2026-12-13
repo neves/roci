@@ -24,3 +24,7 @@ rand = "0.8"
 rsa = "0.9"
 tempfile = "3"
 tiny_http = "0.12"
+
+# Keep ephemeral test-key generation fast on debug builds.
+[profile.test.package.num-bigint-dig]
+opt-level = 3

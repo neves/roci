@@ -2,6 +2,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use ring::signature::{UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
 use rsa::{
     pkcs1::{EncodeRsaPrivateKey, EncodeRsaPublicKey, LineEnding},
+    pkcs8::EncodePrivateKey,
     RsaPrivateKey,
 };
 use std::{
@@ -17,6 +18,8 @@ use tiny_http::{Request, Response, Server};
 pub struct Exchange {
     path: String,
     reply: serde_json::Value,
+    #[serde(default)]
+    pkcs8: bool,
 }
 
 fn key() -> &'static RsaPrivateKey {
@@ -88,7 +91,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oci");
     fs::create_dir(&dir).unwrap();
-    let pem = key().to_pkcs1_pem(LineEnding::LF).unwrap();
+    let pem = if exchange.pkcs8 {
+        key().to_pkcs8_pem(LineEnding::LF).unwrap()
+    } else {
+        key().to_pkcs1_pem(LineEnding::LF).unwrap()
+    };
     fs::write(dir.join("key.pem"), pem.as_bytes()).unwrap();
     fs::write(dir.join("config"),"[DEFAULT]\ntenancy=test-tenancy\nuser=test-user\nfingerprint=test-fingerprint\nregion=us-ashburn-1\nkey_file=~/.oci/key.pem\n").unwrap();
     #[cfg(unix)]

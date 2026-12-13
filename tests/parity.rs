@@ -226,3 +226,14 @@ fn full_response_requires_trailing_newline() {
         "iam-region-list-one: stdout mismatch"
     );
 }
+
+#[test]
+fn pkcs8_request_signature_is_verified() {
+    let mut case = versions().remove(0);
+    case.argv = vec!["iam".into(), "region".into(), "list".into()];
+    case.request = Some(
+        serde_json::from_str(r#"{"path":"/20160918/regions","reply":[],"pkcs8":true}"#).unwrap(),
+    );
+    case.stdout.clear();
+    check(&case).unwrap();
+}
