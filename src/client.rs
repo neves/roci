@@ -183,16 +183,30 @@ pub fn execute<'a>(
         query: opts.resolved,
         raw: opts.raw,
     };
+    let object_versions = op.service == "object_storage" && op.name == "list_object_versions";
     let all = args.get("all_pages").is_some_and(|v| v[0] == "true");
     let number = |key: &str| args.get(key).map(|v| v[0].parse::<i64>().unwrap());
-    let total = number("limit");
+    let limit = number("limit");
+    let total = if object_versions {
+        (!all).then_some(limit.unwrap_or(100))
+    } else {
+        limit
+    };
     if all && total.is_some() {
         return Err(
             "UsageError: If you provide the --all option you cannot provide the --limit option"
                 .into(),
         );
     }
-    let size = number("page_size").filter(|n| *n != 0);
+    let size = number("page_size")
+        .filter(|n| *n != 0)
+        .or(object_versions.then_some(100));
+    let object_request_id = object_versions.then(|| {
+        opts.request_id
+            .clone()
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(crate::request_id::fresh)
+    });
     let customer_key = if matches!(op.response, crate::operation::Response::Stream) {
         args.get("encryption_key_file")
             .map(|values| crate::download::CustomerKey::load(&values[0]))
@@ -393,12 +407,18 @@ pub fn execute<'a>(
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut head = object;
     let mut params = args.clone();
+    if object_versions {
+        params.entry("fields".into()).or_insert_with(|| {
+            vec!["name,size,etag,md5,timeCreated,timeModified,storageTier,archivalState".into()]
+        });
+    }
     // The request target uses the remote name, while the upload reads the original path.
     if let Some(name) = params.remove("upload_name") {
         params.insert("file".into(), name);
     }
 
     let mut rows = Vec::new();
+    let mut prefixes = Vec::new();
     let mut seen = std::collections::HashSet::new();
     loop {
         if let Some(limit) = total
@@ -464,6 +484,9 @@ pub fn execute<'a>(
                 .set("authorization", &auth)
                 .set("accept", "application/json")
                 .set("content-type", content_type);
+            if let Some(id) = &object_request_id {
+                request = request.set("opc-client-request-id", id);
+            }
             if let Some(token) = delegated {
                 request = request.set("opc-obo-token", token);
             }
@@ -584,7 +607,10 @@ pub fn execute<'a>(
                 .map_err(Into::into);
         }
         let work_id = response.header("opc-work-request-id").map(str::to_owned);
-        let next = response.header("opc-next-page").map(str::to_owned);
+        let next = response
+            .header("opc-next-page")
+            .filter(|token| !object_versions || !token.is_empty())
+            .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if matches!(
             op.name,
@@ -712,6 +738,15 @@ pub fn execute<'a>(
             }
             return result;
         }
+        if object_versions {
+            if let Some(page) = data["prefixes"].as_array_mut() {
+                for prefix in std::mem::take(page) {
+                    if !prefixes.contains(&prefix) {
+                        prefixes.push(prefix);
+                    }
+                }
+            }
+        }
         let collection = matches!(op.response, crate::operation::Response::Collection);
         let values = if collection {
             &mut data["items"]
@@ -721,7 +756,7 @@ pub fn execute<'a>(
         if let Some(items) = values.as_array_mut() {
             rows.append(items);
         }
-        if let Some(limit) = total {
+        if let Some(limit) = total.filter(|_| !object_versions) {
             rows.truncate(limit.max(0) as usize);
         }
         if all || total.is_some_and(|limit| limit > rows.len() as i64) {
@@ -732,6 +767,15 @@ pub fn execute<'a>(
                 params.insert("page".into(), vec![token]);
                 continue;
             }
+        }
+        if object_versions {
+            return crate::output::write_with_metadata(
+                &mut std::io::stdout().lock(),
+                rows.into(),
+                next,
+                serde_json::json!({"prefixes": prefixes}),
+                &format,
+            );
         }
         if !rows.is_empty() || values.is_array() {
             *values = rows.into();

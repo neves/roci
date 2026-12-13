@@ -95,7 +95,9 @@ fn main() -> ExitCode {
         }
         values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
             Ok(values) => values,
-            Err(parameters::Failure::Missing(message)) if parameters::image_transfer(path) => {
+            Err(parameters::Failure::Missing(message))
+                if parameters::image_transfer(path) || path == "os object list-object-versions" =>
+            {
                 println!("{message}");
                 return ExitCode::FAILURE;
             }
@@ -242,6 +244,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    if path == "os object list-object-versions"
+        && values
+            .get("all_pages")
+            .is_some_and(|value| value[0] == "true")
+        && values.get("limit").is_some_and(|value| value[0] != "0")
+    {
+        println!(
+            "UsageError: If you provide the --all option you cannot provide the --limit option"
+        );
+        return ExitCode::FAILURE;
+    }
     for &name in &op.nonblank {
         if values
             .get(name)
@@ -256,6 +269,7 @@ fn main() -> ExitCode {
                     | "iam tag-namespace update"
                     | "model-deployment inference-result predict"
                     | "model-deployment inference-result predict-with-response-stream"
+                    | "os object list-object-versions"
             ) {
                 println!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
                 return ExitCode::FAILURE;

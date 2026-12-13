@@ -373,6 +373,7 @@ def cluster_options(fn, options):
 
 def generate(row):
     path = row["command"]
+    object_versions = path == "os object list-object-versions"
     words = path.split()
     command = cli
     for word in words:
@@ -652,6 +653,8 @@ def generate(row):
     if path in {"ce cluster create", "ce node-pool create", "ce node-pool update"}:
         pairs = re.findall(r"Cannot specify --([a-z-]+) without --([a-z-]+)", inspect.getsource(fn))
         op["requires"] = [(a.replace("-", "_"), b.replace("-", "_")) for a, b in pairs]
+    if object_versions:
+        nonblank.extend(["namespace_name", "bucket_name"])
     if nonblank:
         op["nonblank"] = nonblank
     if fixed:
@@ -933,7 +936,8 @@ def generate(row):
         return op, case
     if certificate or download or (response == "Empty" and not case["stdout"]):
         return op, case
-    if json.loads(case["stdout"]) != {"data": expected}:
+    envelope = {"data": expected["items"], "prefixes": []} if object_versions else {"data": expected}
+    if json.loads(case["stdout"]) != envelope:
         return "response conversion"
     return op, case
 

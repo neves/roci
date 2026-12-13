@@ -247,6 +247,16 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         observed.push(Err(format!("unexpected {name}")));
                     }
                 }
+                if let Some(expected) = exchange.headers.get("opc-client-request-id") {
+                    let actual = req
+                        .headers()
+                        .iter()
+                        .find(|header| header.field.equiv("opc-client-request-id"));
+                    assert_eq!(
+                        actual.map(|header| header.value.as_str()),
+                        Some(expected.as_str())
+                    );
+                }
                 let prior = exchange.prior.get(observed.len());
                 let page = observed
                     .len()

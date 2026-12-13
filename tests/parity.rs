@@ -2880,3 +2880,119 @@ fn function_mutations_invalidate_only_the_matching_cached_endpoint() {
         }
     }
 }
+
+#[test]
+fn object_version_listing_preserves_prefixes_and_continuation() {
+    let key = "os object list-object-versions";
+    let path = "/n/example0/b/example1/objectversions";
+    let fields =
+        "name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState";
+    let warning = "WARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n";
+    let mut case = generated_case(key);
+    check(&case).unwrap();
+    let base: serde_json::Value = serde_json::from_str(&case.stdout).unwrap();
+    let mut first = base["data"][0].clone();
+    first["version-id"] = "v1".into();
+    let mut second = first.clone();
+    second["name"] = "second".into();
+    second["version-id"] = "v2".into();
+
+    for flags in ["--all --page-size 1", "--limit 2 --page-size 1"] {
+        let mut case = generated_case(key);
+        case.argv
+            .extend(flags.split_whitespace().map(str::to_owned));
+        case.argv.extend([
+            "--opc-request-id".into(),
+            "list-case".into(),
+            "--prefix".into(),
+            "a/".into(),
+        ]);
+        case.request = Some(
+            serde_json::from_value(serde_json::json!({
+                "path": format!("{path}?prefix=a%2F&limit=1&fields={fields}"),
+                "headers": {"opc-client-request-id": "list-case"},
+                "reply": {"items":[{"name":"example","versionId":"v1"}],"prefixes":["p/","q/"]},
+                "next": "page-2",
+                "pages": [{
+                    "path": format!("{path}?prefix=a%2F&limit=1&fields={fields}&page=page-2"),
+                    "reply": {"items":[{"name":"second","versionId":"v2"}],"prefixes":["q/","r/"]},
+                }],
+            }))
+            .unwrap(),
+        );
+        let expected = serde_json::json!({"data":[first, second],"prefixes":["p/","q/","r/"]});
+        case.stdout = format!("{}\n", serde_json::to_string_pretty(&expected).unwrap());
+        check(&case).unwrap();
+    }
+
+    case.argv.extend([
+        "--limit".into(),
+        "1".into(),
+        "--page".into(),
+        "initial".into(),
+        "--fields".into(),
+        "name".into(),
+    ]);
+    case.request = Some(
+        serde_json::from_value(serde_json::json!({
+            "path": format!("{path}?limit=1&fields=name&page=initial"),
+            "reply": {"items":[{"name":"example","versionId":"v1"}],"prefixes":["p/"]},
+            "next": "page-2",
+        }))
+        .unwrap(),
+    );
+    case.stderr = warning.into();
+    let expected = serde_json::json!({"data":[first],"opc-next-page":"page-2","prefixes":["p/"]});
+    case.stdout = format!("{}\n", serde_json::to_string_pretty(&expected).unwrap());
+    check(&case).unwrap();
+
+    for (flags, limit, next) in [
+        ("--limit 0", 0, Some("page-2")),
+        ("--all --limit 0", 100, None),
+    ] {
+        let mut case = generated_case(key);
+        case.argv
+            .extend(flags.split_whitespace().map(str::to_owned));
+        case.request = Some(
+            serde_json::from_value(serde_json::json!({
+                "path": format!("{path}?limit={limit}&fields={fields}"),
+                "reply": {"items":[],"prefixes":null},
+                "next": next,
+            }))
+            .unwrap(),
+        );
+        let mut expected = serde_json::json!({"prefixes":[]});
+        if let Some(next) = next {
+            expected["opc-next-page"] = next.into();
+            case.stderr = warning.into();
+        }
+        expected.sort_all_objects();
+        case.stdout = format!("{}\n", serde_json::to_string_pretty(&expected).unwrap());
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn object_version_listing_rejects_conflicting_or_blank_options() {
+    for (extra, message) in [
+        (
+            vec!["--all", "--limit", "1"],
+            "If you provide the --all option you cannot provide the --limit option",
+        ),
+        (
+            vec!["--namespace-name", " "],
+            "Parameter --namespace-name cannot be whitespace or empty string",
+        ),
+        (
+            vec!["--bucket-name", " "],
+            "Parameter --bucket-name cannot be whitespace or empty string",
+        ),
+    ] {
+        let mut case = generated_case("os object list-object-versions");
+        case.argv.extend(extra.into_iter().map(str::to_owned));
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout = format!("UsageError: {message}\n");
+        check(&case).unwrap();
+    }
+}

@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37ae.** Take the first open item, split broad items into smaller
+**Start with R37af.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -229,7 +229,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37ab** Build Functions creation source details and validate local archive files.
 - [x] **R37ac** Build and validate archive, container, and pre-built Functions updates.
 - [x] **R37ad** Handle successful Functions mutations and invalidate matching cached invoke endpoints.
-- [ ] **R37ae** Replay Object Storage version listings with page limits, prefixes and continuation metadata.
+- [x] **R37ae** Replay Object Storage version listings with page limits, prefixes and continuation metadata.
+- [ ] **R37af** List Object Storage objects with body cursors, prefixes and streaming output.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

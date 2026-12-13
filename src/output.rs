@@ -14,7 +14,16 @@ pub fn write(
     next: Option<String>,
     format: &Format,
 ) -> Result<()> {
-    let mut envelope = json!({});
+    write_with_metadata(output, data, next, json!({}), format)
+}
+
+pub fn write_with_metadata(
+    output: &mut dyn std::io::Write,
+    data: Value,
+    next: Option<String>,
+    mut envelope: Value,
+    format: &Format,
+) -> Result<()> {
     if let Some(token) = next {
         eprintln!("WARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.");
         envelope["opc-next-page"] = token.into();
