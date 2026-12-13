@@ -484,5 +484,40 @@
       "reply": "demo",
       "raw": true
     }
+  },
+  {
+    "id": "os-ns-get-morequery2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--query",
+      "query://missing"
+    ],
+    "stdout": "",
+    "stderr": "UsageError: Query missing is not defined in your OCI CLI configuration file: ~/.oci/oci_cli_rc\n",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-canned-query",
+    "argv": [
+      "os",
+      "ns",
+      "get"
+    ],
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true,
+      "rc": "[OCI_CLI_CANNED_QUERIES]\nns=data\n[DEFAULT]\nos.ns.query=query://ns\nraw_output=true\n"
+    },
+    "stdout": "demo\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

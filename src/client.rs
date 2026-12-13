@@ -8,6 +8,7 @@ use crate::{config::expand, Result};
 pub struct Options {
     output: Option<String>,
     query: Option<String>,
+    resolved: Option<std::result::Result<String, String>>,
     raw: bool,
     config: Option<String>,
     profile: Option<String>,
@@ -41,6 +42,7 @@ impl Options {
         if self.query.is_none() {
             self.query = default("query").map(str::to_owned);
         }
+        self.resolved = self.query.take().map(|expr| rc.query(expr));
         self.raw |= default("raw_output").is_some_and(truthy);
         if self.output.is_none() {
             self.output = default("output").map(str::to_owned);
@@ -102,7 +104,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
     }
     let format = crate::output::Format {
         table: opts.output.as_deref() == Some("table"),
-        query: opts.query,
+        query: opts.resolved,
         raw: opts.raw,
     };
     let all = args.get("all_pages").is_some_and(|v| v[0] == "true");

@@ -2,6 +2,7 @@ use std::{collections::HashMap, env, fs};
 
 #[derive(Default)]
 pub struct RcFile {
+    location: String,
     defaults: HashMap<String, String>,
     sections: HashMap<String, HashMap<String, String>>,
 }
@@ -9,18 +10,22 @@ pub struct RcFile {
 impl RcFile {
     pub fn load(explicit: Option<String>) -> Self {
         const DEFAULT: &str = "~/.oci/oci_cli_rc";
+        let mut rc = Self {
+            location: explicit.clone().unwrap_or_else(|| DEFAULT.into()),
+            ..Self::default()
+        };
         let files = [
             Some(explicit.unwrap_or_else(|| DEFAULT.into())),
             env::var("OCI_CLI_RC_FILE").ok(),
             Some(DEFAULT.into()),
             Some("~/.oci/cli-defaults".into()),
         ];
-        let mut rc = Self::default();
-        if let Some(text) = files
-            .into_iter()
-            .flatten()
-            .find_map(|file| fs::read_to_string(crate::config::expand(&file).ok()?).ok())
-        {
+        if let Some(text) = files.into_iter().flatten().find_map(|file| {
+            let path = crate::config::expand(&file).ok()?;
+            let text = fs::read_to_string(&path).ok()?;
+            rc.location = path.display().to_string();
+            Some(text)
+        }) {
             let mut section = String::new();
             let mut previous = None;
             for raw in text.lines() {
@@ -51,6 +56,13 @@ impl RcFile {
         }
         rc
     }
+    pub fn query(&self, expression: String) -> Result<String, String> {
+        let Some(name) = expression.strip_prefix("query://") else {
+            return Ok(expression);
+        };
+        self.sections.get("OCI_CLI_CANNED_QUERIES").and_then(|queries|queries.get(name)).cloned().ok_or_else(||format!("UsageError: Query {name} is not defined in your OCI CLI configuration file: {}",self.location))
+    }
+
     pub fn select(&mut self, explicit: Option<String>) -> Option<String> {
         let profile = self.profile(explicit);
         let name = profile.as_deref().unwrap_or("DEFAULT");

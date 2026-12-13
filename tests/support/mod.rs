@@ -24,6 +24,7 @@ struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
     pages: Vec<Page>,
@@ -111,6 +112,9 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oci");
     fs::create_dir(&dir).unwrap();
+    if let Some(rc) = &exchange.rc {
+        fs::write(dir.join("oci_cli_rc"), rc).unwrap();
+    }
     let pem = if exchange.pkcs8 {
         key().to_pkcs8_pem(LineEnding::LF).unwrap()
     } else {

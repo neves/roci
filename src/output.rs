@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 #[derive(Default)]
 pub struct Format {
     pub table: bool,
-    pub query: Option<String>,
+    pub query: Option<std::result::Result<String, String>>,
     pub raw: bool,
 }
 
@@ -24,7 +24,7 @@ pub fn write(
     }
     if envelope != json!({}) {
         if let Some(expression) = &format.query {
-            let result = jmespath::compile(expression)
+            let result = jmespath::compile(expression.as_deref().map_err(String::clone)?)
                 .and_then(|expr| expr.search(&envelope))
                 .map_err(crate::query::diagnostic)?;
             envelope = serde_json::to_value(result.as_ref()).expect("JMESPath result");
@@ -57,7 +57,7 @@ mod tests {
         for (expression, expected) in [("data", "demo\n"), ("missing", "")] {
             let mut out = Vec::new();
             let format = Format {
-                query: Some(expression.to_owned()),
+                query: Some(Ok(expression.to_owned())),
                 raw: true,
                 ..Format::default()
             };
@@ -68,8 +68,18 @@ mod tests {
 
     #[test]
     fn failed_output_is_reported() {
+        let missing = Format {
+            query: Some(Err("missing query".into())),
+            ..Format::default()
+        };
+        assert_eq!(
+            write(&mut Vec::new(), json!("demo"), None, &missing)
+                .unwrap_err()
+                .to_string(),
+            "missing query"
+        );
         let bad = Format {
-            query: Some("data[".into()),
+            query: Some(Ok("data[".into())),
             ..Format::default()
         };
         assert!(write(&mut Vec::new(), json!("demo"), None, &bad).is_err());
