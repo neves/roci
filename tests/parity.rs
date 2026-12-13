@@ -705,3 +705,19 @@ fn lookup_wait_preserves_the_reference_argument_error_without_a_poll() {
     case.exit_code = 1;
     check(&case).unwrap();
 }
+
+#[test]
+fn replacing_fields_needs_confirmation_before_credentials_are_loaded() {
+    let mut case = generated_case(
+        "access-governance-cp governance-instance update-governance-instance-configuration",
+    );
+    assert_eq!(case.argv.pop().as_deref(), Some("--force"));
+    check(&case).unwrap();
+    case.argv.extend(["--sender-info".into(), "{}".into()]);
+    case.stdin = Some("n\n".into());
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout="WARNING: Updates to sender-info will replace any existing values. Are you sure you want to continue? [y/N]: ".into();
+    case.stderr = "Abort: \n".into();
+    check(&case).unwrap();
+}

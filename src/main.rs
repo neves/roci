@@ -135,6 +135,14 @@ fn main() -> ExitCode {
         eprintln!("roci: customer-key downloads are not implemented yet");
         return ExitCode::from(3);
     }
+    if !values.contains_key("force") {
+        for (fields, message) in &op.confirmation {
+            if fields.iter().any(|field| values.contains_key(*field)) && !confirm(message) {
+                eprintln!("Abort: ");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     if op.method == "DELETE" {
         if values.contains_key("empty") || values.contains_key("parallel_operations_count") {
             eprintln!("roci: bulk bucket deletion is not implemented yet");
@@ -144,7 +152,13 @@ fn main() -> ExitCode {
             eprintln!("UsageError: The option --dry-run is applicable only when the --empty option is specified");
             return ExitCode::FAILURE;
         }
-        if !values.contains_key("force") && !confirm_delete(op.name == "delete_bucket") {
+        if !values.contains_key("force")
+            && !confirm(if op.name == "delete_bucket" {
+                "Are you sure you want to delete this bucket?"
+            } else {
+                "Are you sure you want to delete this resource?"
+            })
+        {
             eprintln!("Abort: ");
             return ExitCode::FAILURE;
         }
@@ -170,11 +184,10 @@ fn every_enabled_operation_has_an_index_entry() {
     }
 }
 
-fn confirm_delete(bucket: bool) -> bool {
+fn confirm(message: &str) -> bool {
     use std::io::Write;
     loop {
-        let resource = if bucket { "bucket" } else { "resource" };
-        print!("Are you sure you want to delete this {resource}? [y/N]: ");
+        print!("{message} [y/N]: ");
         let _ = std::io::stdout().flush();
         let mut input = String::new();
         if std::io::stdin().read_line(&mut input).unwrap_or_default() == 0 {

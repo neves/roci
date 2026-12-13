@@ -33,26 +33,35 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
     if op.body.is_empty() {
         return Ok(None);
     }
-    let mut fields = vec![];
+    let mut body = serde_json::json!({});
     for &(wire, source, kind) in &op.body {
-        if kind == "literal" {
-            fields.push(format!("\"{wire}\": {}", Value::from(source)));
-            continue;
-        }
-        let Some(items) = args.get(source) else {
-            continue;
-        };
-        let raw = &items[0];
         let value = match kind {
-            "str" => Value::String(raw.clone()),
-            "bool" => Value::Bool(raw == "true"),
-            _ => crate::input::json(&source.replace('_', "-"), raw).map_err(|e| match e {
-                Failure::Usage(s) | Failure::Missing(s) => s,
-            })?,
+            "literal" => Value::from(source),
+            "object" => serde_json::json!({}),
+            _ => {
+                let Some(items) = args.get(source) else {
+                    continue;
+                };
+                let raw = &items[0];
+                match kind {
+                    "strings" => serde_json::json!(items),
+                    "str" => Value::String(raw.clone()),
+                    "bool" => Value::Bool(raw == "true"),
+                    _ => {
+                        crate::input::json(&source.replace('_', "-"), raw).map_err(|e| match e {
+                            Failure::Usage(s) | Failure::Missing(s) => s,
+                        })?
+                    }
+                }
+            }
         };
-        fields.push(format!("\"{wire}\": {}", format_value(&value)));
+        let mut dest = &mut body;
+        for key in wire.split('.') {
+            dest = &mut dest[key];
+        }
+        *dest = value;
     }
-    let text = format!("{{{}}}", fields.join(", "));
+    let text = format_value(&body);
     let mut wire = String::with_capacity(text.len());
     for unit in text.encode_utf16() {
         if unit < 127 {

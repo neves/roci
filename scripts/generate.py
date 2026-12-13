@@ -135,6 +135,11 @@ def capture(argv, body, op):
         assert all(verb == "GET" for verb, _ in seen)
         request = dict(path=path, reply=body, next="next", pages=[dict(path=seen[1][1], reply=second)])
         return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
+    if isinstance(body, bytes) and method == "POST" and result.stdout_bytes == body:
+        if not payloads[0]:
+            op["no_payload"] = True
+        return dict(argv=argv,request=dict(method=method,body=payloads[0],path=path,binary=list(body),reply=None,preflight=False),
+                    stdoutBytes=list(body),stdout="",stderr="",exitCode=0)
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
@@ -229,10 +234,17 @@ def write_fields(command, options):
     assignments = [n for n in operations.nodes(inspect.unwrap(command.callback)) if isinstance(n, ast.Assign)]
     for node in sorted(assignments, key=lambda n:n.lineno):
         dest = node.targets[0]
-        if not isinstance(dest, ast.Subscript) or ast.unparse(dest.value) != "_details":
+        parts = []
+        while isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant):
+            parts.insert(0,dest.slice.value)
+            dest = dest.value
+        if not parts or not isinstance(dest, ast.Name) or dest.id != "_details":
             continue
+        wire = ".".join(parts)
         value = node.value
-        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        if isinstance(value, ast.Dict) and not value.keys:
+            source, kind = "", "object"
+        elif isinstance(value, ast.Constant) and isinstance(value.value, str):
             source, kind = value.value, "literal"
         elif isinstance(value, ast.Call) and getattr(value.func, "attr", None) == "parse_json_parameter":
             source, kind = value.args[1].id, "json"
@@ -241,10 +253,11 @@ def write_fields(command, options):
             kind = {"boolean": "bool", "integer": "int", "float": "float"}.get(params[source]["type"], "str")
         else:
             return None
-        wire = ast.literal_eval(dest.slice)
-        fields = [field for field in fields if field[0] != wire]
+        if kind == "json" and params.get(source, {}).get("multiple"):
+            kind = "strings"
         fields.append((wire,source,kind))
-    return fields
+    # The CLI assigns discriminator constants last. Replacing a value keeps its insertion order.
+    return list({field[0]: field for field in fields}.values())
 
 
 def generate(row):
@@ -259,9 +272,8 @@ def generate(row):
     if write:
         if any(p["name"] == "wait_for_state" for p in options):
             return "write waiter"
-        if any(p["name"] == "force" for p in options):
-            return "write confirmation"
-        if any(p["type"] == "filename" for p in options):
+        confirmation = any(p["name"] == "force" for p in options)
+        if any(p["type"] == "filename" for p in options) and row["response"] != "stream":
             return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean", "complex type"} for p in required):
@@ -275,6 +287,17 @@ def generate(row):
     op = operations.operation(client, row["operation"])
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
+    if write and confirmation:
+        tests = []
+        for node in operations.nodes(inspect.unwrap(command.callback)):
+            if not isinstance(node, ast.If) or not isinstance(node.test, (ast.Name, ast.BoolOp)):
+                continue
+            for call in ast.walk(node):
+                if isinstance(call, ast.Call) and ast.unparse(call.func) == "click.confirm":
+                    tests.append(([t.id for t in ast.walk(node.test) if isinstance(t, ast.Name)],ast.literal_eval(call.args[0])))
+        if not tests:
+            return "custom confirmation"
+        op["confirmation"] = tests
     if write:
         op["body"] = write_fields(command, options)
         if op["body"] is None:
@@ -282,7 +305,8 @@ def generate(row):
     if not op["path"].startswith("/"):
         return "dynamic path"
     names = {p["name"] for p in required if p["name"] != "file"}
-    names -= {source for _, source, _ in op["body"]}
+    names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}
+    names -= {p["name"] for p in required if any(kind=="literal" and wire.lower() == p["name"].replace("_","").lower() for wire, _,kind in op["body"])}
     if not {name for _, name in op["path_params"]} <= names or not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         aliases = {arg.arg: arg.value.id
                    for call in operations.nodes(inspect.unwrap(command.callback))
@@ -387,7 +411,7 @@ def generate(row):
         argv.append("--all")
         rows = expected if array else expected["items"]
         rows.append(dict(rows[0], id="second"))
-    if row["verb"] == "DELETE":
+    if row["verb"] == "DELETE" or (write and confirmation):
         argv.append("--force")
     case = capture(argv, body, op)
     if case is None:

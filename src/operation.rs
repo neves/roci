@@ -8,6 +8,8 @@ pub struct Operation {
     pub method: &'static str,
     #[serde(default)]
     pub no_payload: bool,
+    #[serde(default)]
+    pub confirmation: Vec<(Vec<&'static str>, &'static str)>,
     pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,
     pub domain: &'static str,
