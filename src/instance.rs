@@ -92,8 +92,7 @@ pub fn instance_id(agent: &ureq::Agent) -> Result<String> {
 }
 
 pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey> {
-    rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, bits)
-        .map_err(|_| "session key generation failed".into())
+    roci::session::session_key(bits).map_err(Into::into)
 }
 
 #[test]

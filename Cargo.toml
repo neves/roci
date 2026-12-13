@@ -10,6 +10,7 @@ lto = true
 panic = "abort"
 
 [dependencies]
+tiny_http = "0.12"
 rand = "0.8"
 rsa = "0.9"
 tempfile = "3"
@@ -37,7 +38,6 @@ cryptoki = "0.12.1"
 
 [dev-dependencies]
 rcgen = "0.13"
-tiny_http = "0.12"
 
 # Keep ephemeral test-key generation fast on debug builds.
 [profile.test.package.num-bigint-dig]

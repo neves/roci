@@ -1,5 +1,12 @@
 //! Interactive session authentication using the pinned CLI's region catalog.
 
+pub mod login;
+
+pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey, String> {
+    rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, bits)
+        .map_err(|_| "session key generation failed".into())
+}
+
 const REGIONS: &str = include_str!("../data/regions.txt");
 type Prompt<'a> = dyn FnMut(&str) -> Option<String> + 'a;
 
