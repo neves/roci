@@ -178,6 +178,7 @@ target/reference/bin/python scripts/extract-regions.py
 target/reference/bin/python scripts/operations.py
 target/reference/bin/python scripts/generate.py
 target/reference/bin/python scripts/publish_cases.py
+target/reference/bin/python scripts/custom.py
 ```
 
 Run the generator in an isolated environment. It creates temporary credentials,
@@ -194,3 +195,9 @@ A generated callback can still require custom handling. A direct mapping
 identifies the primary SDK method and does not establish runtime support.
 The initial audit found 7,983 direct mappings, 225 callbacks with multiple
 clients, one client registered lazily, and 1,188 custom callbacks.
+
+The [custom command queue](data/custom.tsv) groups outstanding callbacks
+by the operations they perform. Each row gives the size of its group, its
+behavior, the command path and any generated delegates. Rerun the custom
+extractor after changing the registry. A test checks the group counts and
+ensures every unregistered command appears exactly once.

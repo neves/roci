@@ -1485,3 +1485,47 @@ fn generated_and_engine_status_excludes_partial_results() {
     let missing = report.missing_required(["a", "b", "c", "d", "e"], ["version", "help"]);
     assert_eq!(missing, ["b", "c", "d", "e", "help"]);
 }
+
+#[test]
+fn custom_queue_matches_all_unregistered_leaves() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let operations: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../data/operations.json")).unwrap();
+    let mut done: BTreeSet<_> = operations.keys().map(String::as_str).collect();
+    done.extend(
+        include_str!("../data/generated.tsv")
+            .lines()
+            .map(|line| line.split_once('\t').unwrap().0),
+    );
+    let mut pending = BTreeSet::new();
+    for row in include_str!("../data/inventory.tsv").lines().skip(1) {
+        let (name, metadata) = row.split_once('\t').unwrap();
+        if !done.contains(name) {
+            assert!(
+                metadata.starts_with("custom\t"),
+                "unregistered generated command {name}"
+            );
+            pending.insert(name);
+        }
+    }
+    let mut groups = BTreeMap::new();
+    let mut previous = usize::MAX;
+    for line in include_str!("../data/custom.tsv").lines().skip(1) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let count = fields[0].parse::<usize>().unwrap();
+        assert!(count <= previous);
+        previous = count;
+        assert!(
+            pending.remove(fields[2]),
+            "unexpected or duplicate queue entry {}",
+            fields[2]
+        );
+        let delegates: Vec<[String; 6]> = serde_json::from_str(fields[3]).unwrap();
+        assert_eq!(fields[1].starts_with("delegate:"), delegates.len() == 1);
+        let counts = groups.entry(fields[1]).or_insert((count, 0));
+        assert_eq!(counts.0, count);
+        counts.1 += 1;
+    }
+    assert!(pending.is_empty(), "{} missing entries", pending.len());
+    assert!(groups.values().all(|(expected, actual)| expected == actual));
+}
