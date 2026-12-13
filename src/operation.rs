@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
+type Model = Vec<(&'static str, &'static str, &'static str)>;
+
 #[derive(Deserialize)]
 pub struct Operation {
     pub method: &'static str,
@@ -9,7 +11,10 @@ pub struct Operation {
     pub domain: &'static str,
     pub name: &'static str,
     pub path: &'static str,
-    pub model: Vec<(&'static str, &'static str, &'static str)>,
+    pub model: Model,
+    pub discriminator: Option<&'static str>,
+    #[serde(default)]
+    pub variants: HashMap<&'static str, Model>,
     pub path_params: Vec<(&'static str, &'static str)>,
     pub headers: Vec<(&'static str, &'static str)>,
     #[serde(default)]
@@ -71,7 +76,12 @@ impl Operation {
     fn model_value(&self, body: &serde_json::Value) -> crate::Result<serde_json::Value> {
         use chrono::{DateTime, SecondsFormat};
         let mut object = serde_json::Map::new();
-        for &(wire, field, kind) in &self.model {
+        let model = self
+            .discriminator
+            .and_then(|key| body[key].as_str())
+            .and_then(|kind| self.variants.get(kind))
+            .unwrap_or(&self.model);
+        for &(wire, field, kind) in model {
             let mut value = body[wire].clone();
             if let ("datetime", Some(s)) = (kind, value.as_str()) {
                 let date = DateTime::parse_from_rfc3339(s).map_err(|_| {

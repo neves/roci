@@ -66,6 +66,27 @@ def capture(argv, body):
     return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr="", exitCode=0)
 
 
+def fields(model):
+    instance = model()
+    return [(wire, name.replace("_", "-"), instance.swagger_types[name])
+            for name, wire in instance.attribute_map.items()]
+
+
+def variants(model, mapping):
+    if not hasattr(model, "get_subtype"):
+        return {}
+    nodes = list(operations.nodes(model.get_subtype))
+    key = next(node.slice.value for node in nodes if isinstance(node, ast.Subscript)
+               and isinstance(node.slice, ast.Constant))
+    choices = {}
+    for node in nodes:
+        if isinstance(node, ast.Compare) and isinstance(node.comparators[0], ast.Constant):
+            kind = node.comparators[0].value
+            subtype = mapping[model.get_subtype({key: kind})]
+            choices[kind] = fields(subtype)
+    return {"discriminator": key, "variants": choices}
+
+
 def generate(row):
     path = row["command"]
     words = path.split()
@@ -100,11 +121,14 @@ def generate(row):
         return "parameter mapping"
     if any(p["name"] == "wait_for_state" for p in options):
         return "waiter"
-    definition = model()
-    op["model"] = [(wire, name.replace("_", "-"), definition.swagger_types[name])
-                   for name, wire in definition.attribute_map.items()]
+    op["model"] = fields(model)
+    op.update(variants(model, MODULE_TO_TYPE_MAPPINGS[row["spec"]]))
     op["response"] = "Model"
-    body = {wire: "example" for wire, _, kind in op["model"] if kind == "str" and wire in ("id", "name", "displayName")}
+    choice = next(iter(op.get("variants", {})), None)
+    selected = op["variants"][choice] if choice else op["model"]
+    body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
+    if choice:
+        body[op["discriminator"]] = choice
     argv = words.copy()
     for n, p in enumerate(required):
         value = {"integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -121,7 +145,7 @@ def generate(row):
     case = capture(argv, body)
     if case is None:
         return "reference callback"
-    expected = {field: body.get(wire) for wire, field, _ in op["model"]}
+    expected = {field: body.get(wire) for wire, field, _ in selected}
     if json.loads(case["stdout"]) != {"data": expected}:
         return "response conversion"
     case["id"] = "generated-" + "-".join(words)

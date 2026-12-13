@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35c3d.** Take the first open item, split broad items into smaller
+**Start with R35c3e.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -146,7 +146,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35c3a** Encode repeated query values using SDK collection formats.
 - [x] **R35c3b** Generate required typed arguments for object GETs.
 - [x] **R35c3c** Resolve path aliases and nonstandard endpoint templates.
-- [ ] **R35c3d** Resolve response model variants and outstanding callback failures.
+- [x] **R35c3d** Select model variants using response discriminators.
+- [ ] **R35c3e** Replay direct binary downloads without a preliminary object HEAD.
+- [ ] **R35c3f** Resolve non-model responses and outstanding callback failures.
 - [ ] **R35d** Generate model and option bindings for the remaining GET shapes.
 - [ ] **R35e** Expand to generated writes by verified body, confirmation and waiter shape.
 - [ ] **R35f** Audit transport flags, authentication, output options and validation.
