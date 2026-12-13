@@ -14,7 +14,7 @@ default values. Use standard user, tenancy, fingerprint, region and key_file ent
 Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
-This subset lacks retries, other authentication modes, general
+This subset lacks other authentication modes, general
 OCI CLI options and exact error formatting. No live account was used.
 
 ## Development

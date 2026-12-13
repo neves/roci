@@ -8,7 +8,7 @@ pub fn format_error(
     service: &str,
     operation: &str,
     request_id: &str,
-) -> Box<dyn std::error::Error> {
+) -> (bool, Box<dyn std::error::Error>) {
     let ureq::Error::Status(status, response) = error else {
         use std::error::Error;
         let kind = error
@@ -19,21 +19,24 @@ pub fn format_error(
             kind,
             Some(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock)
         ) {
-            return render(
-                "RequestException",
-                json!({
-                    "client_version": "Oracle-PythonCLI/3.98.0",
-                    "logging_tips": "Please run the OCI CLI command using --debug flag to find more debug information.",
-                    "message": "The request timed out. The request may have reached the service and the operation may have completed. Verify the resource state before retrying.",
-                    "request_endpoint": null,
-                    "target_service": "CLI",
-                    "timestamp": DateTime::<Utc>::from(SystemTime::now()).format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
-                    "troubleshooting_tips": "Verify the resource state before retrying. See [https://docs.oracle.com/iaas/Content/API/SDKDocs/clitroubleshooting.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message."
-                }
+            return (
+                true,
+                render(
+                    "RequestException",
+                    json!({
+                        "client_version": "Oracle-PythonCLI/3.98.0",
+                        "logging_tips": "Please run the OCI CLI command using --debug flag to find more debug information.",
+                        "message": "The request timed out. The request may have reached the service and the operation may have completed. Verify the resource state before retrying.",
+                        "request_endpoint": null,
+                        "target_service": "CLI",
+                        "timestamp": DateTime::<Utc>::from(SystemTime::now()).format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
+                        "troubleshooting_tips": "Verify the resource state before retrying. See [https://docs.oracle.com/iaas/Content/API/SDKDocs/clitroubleshooting.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message."
+                    }
+                    ),
                 ),
             );
         }
-        return Box::new(error);
+        return (true, Box::new(error));
     };
     let id = response
         .header("opc-request-id")
@@ -61,7 +64,13 @@ pub fn format_error(
     } else {
         "ServiceError"
     };
-    render(kind, data)
+    let retry = matches!(status, 429 | 500 | 502..=599)
+        || (status == 409
+            && matches!(
+                body["code"].as_str(),
+                Some("IncorrectState" | "LockConflict")
+            ));
+    (retry, render(kind, data))
 }
 
 fn render(kind: &str, data: Value) -> Box<dyn std::error::Error> {

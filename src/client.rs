@@ -89,7 +89,6 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
     };
     let url = crate::endpoint::endpoint(&origin, op.path)?;
     let host = &url[Position::BeforeHost..Position::AfterPort];
-    let date = httpdate::fmt_http_date(SystemTime::now());
     let key_id = format!(
         "{}/{}/{}",
         field("tenancy")?,
@@ -97,37 +96,60 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
         field("fingerprint")?
     );
     let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
-    let auth = crate::signer::sign_get(
-        expand(field("key_file")?)?,
-        pass.as_deref()
-            .or_else(|| values.get("pass_phrase").map(String::as_str)),
-        &key_id,
-        &date,
-        host,
-        op.path,
-    )?;
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout_connect(timeouts.0)
         .timeout_read(timeouts.1)
         .build();
-    let request_id = uuid::Uuid::new_v4()
-        .simple()
-        .to_string()
-        .to_ascii_uppercase();
-    let mut request = agent
-        .get(url.as_str())
-        .set("date", &date)
-        .set("opc-request-id", &request_id)
-        .set("authorization", &auth)
-        .set("accept", "application/json")
-        .set("content-type", "application/json");
-    if !opts.no_retry {
-        request = request.set("opc-client-retries", "true");
-    }
-    let response = request
-        .call()
-        .map_err(|err| crate::service_error::format_error(err, op.service, op.name, &request_id))?;
+    let start = std::time::Instant::now();
+    let limit = if opts.no_retry {
+        1
+    } else if opts.max_retries == 0 {
+        8
+    } else {
+        opts.max_retries
+    };
+    let mut attempt = 0;
+    let response = loop {
+        attempt += 1;
+        let date = httpdate::fmt_http_date(SystemTime::now());
+        let auth = crate::signer::sign_get(
+            expand(field("key_file")?)?,
+            pass.as_deref()
+                .or_else(|| values.get("pass_phrase").map(String::as_str)),
+            &key_id,
+            &date,
+            host,
+            op.path,
+        )?;
+        let request_id = uuid::Uuid::new_v4()
+            .simple()
+            .to_string()
+            .to_ascii_uppercase();
+        let mut request = agent
+            .get(url.as_str())
+            .set("date", &date)
+            .set("opc-request-id", &request_id)
+            .set("authorization", &auth)
+            .set("accept", "application/json")
+            .set("content-type", "application/json");
+        if !opts.no_retry {
+            request = request.set("opc-client-retries", "true");
+        }
+        match request.call() {
+            Ok(response) => break response,
+            Err(error) => {
+                let (transient, err) =
+                    crate::service_error::format_error(error, op.service, op.name, &request_id);
+                if !transient || !can_retry(attempt, limit, start.elapsed()) {
+                    return Err(err);
+                }
+                let random = uuid::Uuid::new_v4();
+                let jitter = f64::from(random.as_bytes()[0]) / 255.0;
+                std::thread::sleep(backoff(attempt, jitter));
+            }
+        }
+    };
     if response.status() != 200 {
         return Err(format!("unexpected HTTP status {}", response.status()).into());
     }
@@ -156,9 +178,26 @@ fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
     Ok((seconds(connect, 10), seconds(read, 60)))
 }
 
+fn can_retry(attempt: i64, limit: i64, elapsed: Duration) -> bool {
+    attempt < limit && elapsed < Duration::from_secs(600)
+}
+
+fn backoff(attempt: i64, jitter: f64) -> Duration {
+    Duration::from_secs_f64((2f64.powi((attempt - 1).min(5) as i32) + jitter).min(30.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retry_caps_and_jitter() {
+        assert!(can_retry(7, 8, Duration::ZERO));
+        assert!(!can_retry(8, 8, Duration::ZERO));
+        assert!(!can_retry(1, 8, Duration::from_secs(600)));
+        assert_eq!(backoff(1, 0.5), Duration::from_millis(1500));
+        assert_eq!(backoff(3, 0.25), Duration::from_millis(4250));
+        assert_eq!(backoff(8, 1.0), Duration::from_secs(30));
+    }
     #[test]
     fn failed_reads_are_propagated() {
         assert!(read_body(&b"\xff"[..]).is_err());

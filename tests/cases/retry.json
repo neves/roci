@@ -91,5 +91,69 @@
     "stdout": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
     "stderr": "",
     "exitCode": 2
+  },
+  {
+    "id": "retry-recover",
+    "argv": [
+      "iam",
+      "region",
+      "list"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "prior": [
+        500
+      ],
+      "status": 200,
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "retry-exhausted",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--max-retries",
+      "2"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "prior": [
+        429
+      ],
+      "status": 500,
+      "reply": {
+        "code": "bad",
+        "message": "failure"
+      }
+    },
+    "stdout": "",
+    "stderr": "TransientServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"bad\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"failure\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_regions\",\n    \"request_endpoint\": \"GET {url}/20160918/regions\",\n    \"status\": 500,\n    \"target_service\": \"identity\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "retry-conflict-retry",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--max-retries",
+      "2"
+    ],
+    "request": {
+      "path": "/20160918/regions",
+      "prior": [
+        409
+      ],
+      "status": 200,
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

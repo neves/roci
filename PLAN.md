@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R14b.** Take the first open item, split broad items into smaller
+**Start with R15.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -74,7 +74,7 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
   `os-ns-get` golden to pass with a scalar response and no duplicated signing.
 - [x] **R13** Implement connection timeouts using the slow-header fixture.
 - [x] **R14a** Pin `--no-retry`, one attempt and timeout errors.
-- [ ] **R14b** Replay transient failures with capped retries and backoff.
+- [x] **R14b** Replay transient failures with capped retries and backoff.
 
 ## 3. Replace hard-coded dispatch with the shared command surface
 

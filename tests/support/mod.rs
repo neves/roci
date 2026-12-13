@@ -19,6 +19,8 @@ pub struct Exchange {
     path: String,
     reply: serde_json::Value,
     status: Option<u16>,
+    #[serde(default)]
+    prior: Vec<u16>,
     #[serde(default, rename = "delayMs")]
     delay_ms: u64,
     #[serde(default)]
@@ -118,15 +120,30 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
     thread::scope(|scope| {
         let handler = scope.spawn(|| {
             let mut observed = vec![];
+            let mut request_ids = std::collections::BTreeSet::new();
             while let Ok(req) = server.recv() {
+                let id = req
+                    .headers()
+                    .iter()
+                    .find(|h| h.field.equiv("opc-request-id"))
+                    .unwrap()
+                    .value
+                    .as_str();
+                assert!(
+                    request_ids.insert(id.to_owned()),
+                    "request ID reused across attempts"
+                );
+                let prior = exchange.prior.get(observed.len());
                 observed.push(verify(&req, &exchange.path, &host, no_retry));
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
-                let response = Response::from_string(if exchange.raw {
+                let response = Response::from_string(if prior.is_some() {
+                    r#"{"code":"IncorrectState","message":"try again"}"#.to_owned()
+                } else if exchange.raw {
                     exchange.reply.as_str().unwrap().to_owned()
                 } else {
                     exchange.reply.to_string()
                 })
-                .with_status_code(exchange.status.unwrap_or(200))
+                .with_status_code(prior.copied().or(exchange.status).unwrap_or(200))
                 .with_header(
                     "opc-request-id: test-request"
                         .parse::<tiny_http::Header>()
@@ -143,11 +160,17 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         });
         let output = command.output();
         server.unblock();
-        let mut observed = handler.join().unwrap();
-        if observed.len() != 1 {
-            return Err(format!("expected one request, got {}", observed.len()));
+        let observed = handler.join().unwrap();
+        let expected = 1 + exchange.prior.len();
+        if observed.len() != expected {
+            return Err(format!(
+                "expected {expected} requests, got {}",
+                observed.len()
+            ));
         }
-        observed.pop().unwrap()?;
+        for result in observed {
+            result?;
+        }
         let mut output = output.map_err(|e| e.to_string())?;
         if [
             b"ServiceError:".as_slice(),

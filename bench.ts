@@ -100,13 +100,18 @@ if (check) {
       "\n[TEST]\nkey_file = ~/.oci/key.pem\n",
   );
   await chmod(config, 0o600);
-  async function run(url?: string, env: Record<string, string> = {}) {
+  async function run(
+    url?: string,
+    env: Record<string, string> = {},
+    options: string[] = [],
+  ) {
     const proc = Bun.spawn(
       [
         join(import.meta.dir, roci),
         "iam",
         "region",
         "list",
+        ...options,
         ...(url ? ["--endpoint", url] : []),
         "--profile",
         "TEST",
@@ -141,7 +146,6 @@ if (check) {
     { status: 302, body: "redirect" },
     { status: 403, body: "denied" },
     { status: 403, body: { message: "denied" } },
-
   ]) {
     using invalid = startFakeEndpoint(reply);
     const result = await run(invalid.url);
@@ -155,7 +159,7 @@ if (check) {
   }
   const closed = startFakeEndpoint({ body: [] });
   closed[Symbol.dispose]();
-  const refused = await run(closed.url);
+  const refused = await run(closed.url, {}, ["--no-retry"]);
   if (refused.code !== 1 || !refused.err || refused.out)
     throw new Error("Expected a transport error");
   await Bun.write(sandbox.keyFile, sandbox.pkcs8);
