@@ -371,10 +371,25 @@ def generate(row):
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
-    typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    rename, fixed, inverted, members = {}, {}, {}, {}
     nonblank, nested, files = [], {}, {}
-    if row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    rename, fixed, inverted, members = {}, {}, {}, {}
+    rover = re.fullmatch(r"rover (node|standalone-cluster|station-cluster) (show|delete|change-compartment|get-encryption-key)", path)
+    if rover:
+        # Both cluster commands share the same client. The public ID flags
+        # omit the rover_ prefix used by the generated operations.
+        resource = "node" if rover[1] == "node" else "cluster"
+        operation = {"show": f"get_rover_{resource}", "delete": f"delete_rover_{resource}",
+                     "get-encryption-key": "get_rover_node_encryption_key",
+                     "change-compartment": f"change_rover_{resource}_compartment"}[rover[2]]
+        module = inspect.unwrap(command.callback).__globals__[f"rover{resource}_cli"]
+        command = getattr(module, operation)
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename[f"rover_{resource}_id"] = f"{resource}_id"
+        nonblank.append(f"{resource}_id")
+    typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
+    if not rover and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -595,6 +610,8 @@ def generate(row):
             op["path"] = op["path"].replace("{" + placeholder + "}", constants[source])
             op["path_params"].remove((placeholder, source))
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
+    if rover:
+        wait = None
     if (write or row["verb"] == "DELETE") and wait:
         gap = bind_waiter(command, row, client, op, rename)
         if gap:

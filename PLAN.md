@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37o.** Take the first open item, split broad items into smaller
+**Start with R37p.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -213,7 +213,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37l** Map deployment credentials, certificate files and maintenance windows for GoldenGate.
 - [x] **R37m** Support Oracle migration connection SSH keys and wallet inputs.
 - [x] **R37n** Dispatch Network Firewall operations by application, service and decryption profile type.
-- [ ] **R37o** Trace shared Rover cluster callbacks and replay their delegated operations.
+- [x] **R37o** Trace shared Rover cluster callbacks and replay their delegated operations.
+- [ ] **R37p** Capture file output from Rover certificate downloads.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

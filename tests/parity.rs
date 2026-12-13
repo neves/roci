@@ -1897,3 +1897,39 @@ fn firewall_service_type_from_details() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn rover_resource_ids_and_cancellation() {
+    for group in ["node", "standalone-cluster", "station-cluster"] {
+        let mut case = generated_case(&format!("rover {group} show"));
+        let flag = if group == "node" {
+            "--node-id"
+        } else {
+            "--cluster-id"
+        };
+        *case.argv.last_mut().unwrap() = "  ".into();
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout.clear();
+        case.stderr =
+            format!("UsageError: Parameter {flag} cannot be whitespace or empty string\n");
+        check(&case).unwrap();
+
+        let mut case = generated_case(&format!("rover {group} delete"));
+        assert_eq!(case.argv.pop().as_deref(), Some("--force"));
+        case.request = None;
+        case.exit_code = 1;
+        case.stdin = Some("n\n".into());
+        case.stdout = "Are you sure you want to delete this resource? [y/N]: ".into();
+        case.stderr = "Abort: \n".into();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn rover_node_key_response() {
+    let mut case = generated_case("rover node get-encryption-key");
+    case.request.as_mut().unwrap().reply = serde_json::json!({"encryptionKey":"synthetic"});
+    case.stdout = "{\n  \"data\": {\n    \"encryption-key\": \"synthetic\"\n  }\n}\n".into();
+    check(&case).unwrap();
+}

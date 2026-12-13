@@ -185,6 +185,10 @@ fn main() -> ExitCode {
             .is_some_and(|items| items[0].trim().is_empty())
         {
             let flag = name.replace('_', "-");
+            if path.starts_with("rover ") {
+                eprintln!("UsageError: Parameter --{flag} cannot be whitespace or empty string");
+                return ExitCode::FAILURE;
+            }
             return parameters::Failure::Usage(format!("Usage: oci {display} [OPTIONS]\n\nError: Parameter --{flag} cannot be whitespace or empty string")).report();
         }
     }
