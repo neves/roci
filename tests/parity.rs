@@ -1701,3 +1701,28 @@ fn firewall_rule_projection() {
     case.stderr = "Parameter 'nat_rule_details' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn api_key_upload_sources() {
+    let mut case = generated_case("iam user api-key upload");
+    let key = case.files.remove("fixture-key_file").unwrap();
+    let flag = case.argv.iter().position(|a| a == "--key-file").unwrap();
+    case.argv.truncate(flag + 1);
+    case.argv.push("-".into());
+    case.stdin = Some(key.clone());
+    check(&case).unwrap();
+    case.stdin = None;
+    case.argv.truncate(flag);
+    case.argv.extend(["--key".into(), key]);
+    check(&case).unwrap();
+
+    case.request = None;
+    case.stdout.clear();
+    case.exit_code = 1;
+    case.argv.extend(["--key-file".into(), "-".into()]);
+    case.stderr = "Usage: oci iam user api-key upload [OPTIONS]\n\nError: Cannot specify both --key and --key-file.\n".into();
+    check(&case).unwrap();
+    case.argv.truncate(flag);
+    case.stderr = "Usage: oci iam user api-key upload [OPTIONS]\n\nError: Must specify either --key or --key-file.\n".into();
+    check(&case).unwrap();
+}

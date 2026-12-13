@@ -49,6 +49,13 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         let value = match kind {
             "literal" => Value::from(source),
             "object" => serde_json::json!({}),
+            "file"
+                if source == "key_file"
+                    && !args.contains_key(source)
+                    && args.contains_key("key") =>
+            {
+                Value::String(args["key"][0].clone())
+            }
             "inverted" => Value::Bool(!args.get(source).is_some_and(|items| items[0] == "true")),
             _ if op.nullable.contains(&wire) && !args.contains_key(source) => Value::Null,
             _ => {
@@ -72,7 +79,11 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "secret" => serde_json::json!({"valueType":"SECRETID","secretId":raw}),
                     "str" => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
-                    "file" => Value::String(std::fs::read_to_string(raw)?),
+                    "file" => Value::String(if raw == "-" {
+                        std::io::read_to_string(std::io::stdin())
+                    } else {
+                        std::fs::read_to_string(raw)
+                    }?),
                     _ => parse(source, raw)?,
                 }
             }

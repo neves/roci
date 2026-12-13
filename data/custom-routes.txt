@@ -555,6 +555,7 @@ goldengate pipeline create-zero-etl-pipeline
 iam compartment create
 iam compartment list
 iam tag update
+iam user api-key upload
 identity-domains api-key create
 identity-domains app create
 identity-domains app put

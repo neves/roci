@@ -136,6 +136,19 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if path == "iam user api-key upload" {
+        let literal = values.get("key").is_some_and(|v| !v[0].is_empty());
+        let file = values.get("key_file");
+        if literal == file.is_some() {
+            let message = if literal {
+                "Cannot specify both --key and --key-file."
+            } else {
+                "Must specify either --key or --key-file."
+            };
+            eprintln!("Usage: oci {display} [OPTIONS]\n\nError: {message}");
+            return ExitCode::FAILURE;
+        }
+    }
     for &(option, required) in &op.requires {
         if values.contains_key(option) && !values.contains_key(required) {
             eprintln!(
