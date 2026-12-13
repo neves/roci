@@ -1533,7 +1533,7 @@ fn custom_queue_matches_all_unregistered_leaves() {
 #[test]
 fn delegated_operations_bind_the_public_options() {
     let delegates: std::collections::BTreeSet<_> =
-        include_str!("../data/delegates.txt").lines().collect();
+        include_str!("../data/custom-routes.txt").lines().collect();
     let registry: std::collections::BTreeSet<_> = include_str!("../data/generated.tsv")
         .lines()
         .map(|line| line.split_once('\t').unwrap().0)
@@ -1547,6 +1547,7 @@ fn delegated_operations_bind_the_public_options() {
         .collect();
     assert_eq!(custom, delegates);
     assert!(delegates.contains("audit config update"));
+    assert!(delegates.contains("artifacts repository list"));
     let name = "apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack";
     assert!(delegates.contains(name));
     let (_, record) = include_str!("../data/generated.tsv")

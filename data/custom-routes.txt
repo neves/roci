@@ -1,3 +1,7 @@
+adm vulnerability-audit create
+adm vulnerability-audit create-vulnerability-audit-external-resource-vulnerability-audit-source
+adm vulnerability-audit create-vulnerability-audit-oci-resource-vulnerability-audit-source
+adm vulnerability-audit create-vulnerability-audit-unknown-source-vulnerability-audit-source
 apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack
 apm-synthetics dedicated-vantage-point update-with-oracle-rm-stack
 apm-synthetics monitor create-browser-monitor
@@ -34,14 +38,20 @@ apm-traces scheduled-query update
 apm-traces trace log get
 apm-traces trace span get
 apm-traces trace trace get
+artifacts container image list
 artifacts container image remove-version
 artifacts container image restore
+artifacts container image-signature list
+artifacts container repository list
 artifacts container repository update
 artifacts generic artifact delete-by-path
 artifacts generic artifact download-by-path
 artifacts generic artifact get-by-path
+artifacts generic artifact list
 artifacts generic artifact update-by-path
+artifacts repository list
 audit config update
+audit event list
 bastion bastion create
 bastion bastion update
 batch batch-context create-oci-logging-configuration
@@ -88,7 +98,19 @@ certs-mgmt certificate-version cancel-deletion
 certs-mgmt certificate-version get
 certs-mgmt certificate-version revoke
 certs-mgmt certificate-version schedule-deletion
+cloud-bridge inventory asset create
+cloud-bridge inventory asset update
+cloud-guard data-mask-rule create
+cloud-guard data-mask-rule create-for-all-targets
+cloud-guard data-mask-rule create-for-services
+cloud-guard data-mask-rule create-for-targets
+cloud-guard data-mask-rule update
+cloud-guard data-mask-rule update-for-all-targets
+cloud-guard data-mask-rule update-for-services
+cloud-guard data-mask-rule update-for-targets
 cloud-guard problem list
+cloud-migrations target-asset create
+cloud-migrations target-asset update
 compute capacity-topology bare-metal-host list
 compute capacity-topology change-compartment
 compute capacity-topology delete
@@ -187,6 +209,8 @@ data-science ml-app-instance-view trigger
 data-science ml-app-instance-view update
 data-science notebook-session create
 data-science notebook-session update
+data-science pipeline list
+data-science pipeline-run list
 data-science work-request list-work-request-logs
 database-management associated-database-summary list-associated-databases
 database-management job update-result-location
@@ -251,6 +275,10 @@ db cloud-exa-infra delete
 db cloud-exa-infra get
 db cloud-exa-infra update
 db cloud-vm-cluster list
+db data-guard-association failover
+db data-guard-association reinstate
+db data-guard-association switchover
+db data-guard-association update
 db database convert-to-new-pdb
 db database convert-to-new-pdb-precheck
 db database convert-to-pdb-sync
@@ -428,7 +456,9 @@ devops deployment create-pipeline-redeployment
 devops deployment create-single-stage-redeployment
 devops deployment list
 devops deployment update
+devops project summarize-project-analytics
 devops repository delete-ref
+devops repository summarize-repository-analytics
 dif stack add
 dif stack create
 dif stack deploy-artifacts
@@ -484,10 +514,13 @@ goldengate connection update-object-storage-connection
 goldengate connection update-oracle-ai-data-platform-connection
 goldengate connection update-oracle-nosql-connection
 goldengate pipeline create-zero-etl-pipeline
+iam compartment create
+iam compartment list
 iam tag update
 identity-domains api-key create
 identity-domains app create
 identity-domains app put
+identity-domains apps list
 identity-domains auth-token create
 identity-domains authentication-factor-setting put
 identity-domains customer-secret-key create
@@ -495,6 +528,7 @@ identity-domains dynamic-resource-group create
 identity-domains dynamic-resource-group put
 identity-domains group create
 identity-domains group put
+identity-domains groups list
 identity-domains identity-provider create
 identity-domains identity-provider put
 identity-domains me create
@@ -508,6 +542,7 @@ identity-domains user-db-credential create
 identity-domains user-password-changer put
 identity-domains user-password-resetter put
 identity-domains user-status-changer put
+identity-domains users list
 instance-agent command cancel
 instance-agent command create
 instance-agent command get
@@ -522,6 +557,8 @@ integration integration-instance stop
 integration integration-instance update
 integration work-request list
 jms fleet-agent-configuration update
+kms management key-version create
+kms management key-version schedule-deletion
 lb load-balancer create
 lb nsg update
 limits-increase item cancel
@@ -588,11 +625,14 @@ marketplace listing-summary search-listings-free-text
 marketplace listing-summary search-listings-structured
 media-services media-asset-distribution-channel-attachment delete
 media-services media-asset-distribution-channel-attachment get
+media-services media-stream stream-distribution-channel generate-session-token
 media-services media-workflow-task-declaration list
 monitoring alarm create
 monitoring alarm update
 monitoring metric-data summarize-metrics-data
 mysql db-system list
+mysql db-system start
+mysql db-system stop
 network drg-route-distribution delete
 network drg-route-distribution get
 network drg-route-distribution update
@@ -818,3 +858,4 @@ visual-builder vb-instance stop
 visual-builder vb-instance update
 visual-builder work-request list
 waas certificate update-address-list
+waas policy-config update

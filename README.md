@@ -4,8 +4,8 @@ See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
 help and option metadata for 9,397 commands. The offline tests cover an
-example for all 8,209 generated commands and 822 custom commands. The
-remaining 366 custom commands are tracked separately. Optional parameters, nested
+example for all 8,209 generated commands and 863 custom commands. The
+remaining 325 custom commands are tracked separately. Optional parameters, nested
 response types and error paths can still differ from the reference CLI.
 
 Examples include `os ns get`, `os bucket list --all`, `os object get` and
@@ -202,7 +202,7 @@ behavior, the command path and any generated delegates. Rerun the custom
 extractor after changing the registry. A test checks the group counts and
 ensures every unregistered command appears exactly once.
 
-[Delegated commands](data/delegates.txt) reuse generated operations. The
+[Custom routes](data/custom-routes.txt) use direct SDK mappings or delegate to generated commands. The
 extractor reads the wrapper's argument names, maps them to the underlying
 operation and any follow-up requests, and invokes the public command to
 capture a case. It filters Click's process-dependent duplicate-parameter

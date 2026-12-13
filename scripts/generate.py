@@ -316,7 +316,7 @@ def generate(row):
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
     rename, fixed, inverted = {}, {}, {}
     nonblank = []
-    if row["kind"] == "custom":
+    if row["kind"] == "custom" and row["reason"] != "custom SDK call":
         targets, actions = analyze(command)
         if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
             return "callback"
@@ -604,7 +604,7 @@ def main():
     if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
         raise SystemExit("Unexpected reference version")
     tasks = defaultdict(list)
-    custom = set((ROOT / "data/delegates.txt").read_text().splitlines())
+    custom = set((ROOT / "data/custom-routes.txt").read_text().splitlines())
     previous = ROOT / "target/generated.json"
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
