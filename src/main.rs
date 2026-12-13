@@ -12,6 +12,7 @@ mod parser;
 mod rc;
 mod service_error;
 mod signer;
+mod table;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 

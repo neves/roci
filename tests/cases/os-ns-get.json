@@ -114,5 +114,85 @@
       "path": "/n?compartmentId=test+a%2Bb%2F%3F%26%3D%2A~",
       "reply": "demo"
     }
+  },
+  {
+    "id": "os-ns-get-outputs0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--output",
+      "table"
+    ],
+    "stdout": "+---------+\n| Column1 |\n+---------+\n| demo    |\n+---------+\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-outputs1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--output",
+      "table"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-outputs4",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--output",
+      "bad"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bad' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "os-ns-get-tables1",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--output",
+      "TABLE"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'TABLE' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "os-ns-get-tables2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--output",
+      "table"
+    ],
+    "stdout": "+---------+\n| Column1 |\n+---------+\n| long    |\n| value   |\n+---------+\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "long\nvalue",
+      "raw": true
+    }
   }
 ]

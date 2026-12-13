@@ -6,6 +6,7 @@ use crate::{config::expand, Result};
 
 #[derive(Default)]
 pub struct Options {
+    output: Option<String>,
     config: Option<String>,
     profile: Option<String>,
     endpoint: Option<String>,
@@ -28,6 +29,9 @@ impl Options {
                     .ok()
                     .or_else(|| default(name).map(str::to_owned));
             }
+        }
+        if self.output.is_none() {
+            self.output = default("output").map(str::to_owned);
         }
         self.no_retry |= default("no_retry").is_some_and(|v| {
             matches!(
@@ -61,11 +65,17 @@ impl Options {
                 "--profile" => &mut opts.profile,
                 "--config-file" => &mut opts.config,
                 "--region" => &mut opts.region,
+                "--output" => &mut opts.output,
                 "--endpoint" => &mut opts.endpoint,
                 _ => return Err(format!("unsupported option {flag}").into()),
             };
             // The global scanner has already validated option arity.
             *slot = args.next();
+        }
+        if let Some(value) = opts.output.as_deref() {
+            if !matches!(value, "json" | "table") {
+                return Err(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': '{value}' is not one of 'json', 'table'.").into());
+            }
         }
         Ok(opts)
     }
@@ -78,6 +88,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 .into(),
         );
     }
+    let table = opts.output.as_deref() == Some("table");
     let all = args.get("all_pages").is_some_and(|v| v[0] == "true");
     let number = |key: &str| args.get(key).map(|v| v[0].parse::<i64>().unwrap());
     let total = number("limit");
@@ -195,7 +206,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         let next = response.header("opc-next-page").map(str::to_owned);
         let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if !matches!(op.response, crate::operation::Response::Buckets) {
-            return crate::output::write(&mut std::io::stdout().lock(), data, None);
+            return crate::output::write(&mut std::io::stdout().lock(), data, None, table);
         }
         rows.extend(data.as_array().unwrap().iter().cloned());
         if let Some(limit) = total {
@@ -210,7 +221,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 continue;
             }
         }
-        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next);
+        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next, table);
     }
 }
 

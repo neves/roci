@@ -334,5 +334,47 @@
     "stdout": "{\n  \"data\": [\n    {\n      \"key\": null,\n      \"name\": null\n    },\n    {\n      \"key\": null,\n      \"name\": null\n    }\n  ]\n}\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "iam-region-list-outputs2",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--output",
+      "table"
+    ],
+    "stdout": "+-----+--------------+\n| key | name         |\n+-----+--------------+\n| IAD | us-ashburn-1 |\n| PHX | None         |\n+-----+--------------+\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/20160918/regions",
+      "reply": [
+        {
+          "key": "IAD",
+          "name": "us-ashburn-1"
+        },
+        {
+          "key": "PHX"
+        }
+      ]
+    }
+  },
+  {
+    "id": "iam-region-list-outputs3",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--output",
+      "table"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/20160918/regions",
+      "reply": []
+    }
   }
 ]
