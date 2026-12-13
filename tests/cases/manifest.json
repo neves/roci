@@ -78,5 +78,10 @@
     "key": "network drg get",
     "kind": "leaf",
     "cases": "network-drg-get.json"
+  },
+  {
+    "key": "os object get",
+    "kind": "leaf",
+    "cases": "os-object-get.json"
   }
 ]

@@ -27,6 +27,7 @@ struct Case {
     #[serde(default)]
     request_only: bool,
     stdout: String,
+    stdout_bytes: Option<Vec<u8>>,
     stderr: String,
     exit_code: i32,
 }
@@ -59,7 +60,12 @@ fn check(case: &Case) -> Result<(), String> {
         ("exit code", observed.status.code() == Some(case.exit_code)),
         (
             "stdout",
-            case.request_only || observed.stdout == case.stdout.as_bytes(),
+            case.request_only
+                || observed.stdout
+                    == case
+                        .stdout_bytes
+                        .as_deref()
+                        .unwrap_or(case.stdout.as_bytes()),
         ),
         ("stderr", observed.stderr == case.stderr.as_bytes()),
     ] {
@@ -222,6 +228,37 @@ fn manifest_status() {
     println!(
         "{} pinned leaves, {unregistered} without a manifest entry",
         inventory.lines().count()
+    );
+    let operations: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../data/operations.json")).unwrap();
+    let mut covered = BTreeSet::new();
+    covered.extend(report.verified.iter().map(String::as_str));
+    covered.extend(report.request_only.iter().map(String::as_str));
+    let mut gaps = std::collections::BTreeMap::new();
+    for line in include_str!("../data/inventory.tsv").lines().skip(1) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let name = fields[0];
+        if !covered.contains(name) {
+            let reason = if fields[8] == "direct" {
+                fields[6]
+            } else {
+                fields[8]
+            };
+            *gaps.entry(reason).or_insert(0usize) += 1;
+            if std::env::var_os("ROCI_LIST_GAPS").is_some() {
+                println!("GAP {reason} {name}");
+            }
+        }
+    }
+    println!("Remaining by operation or cause {gaps:?}");
+    assert_eq!(
+        gaps.values().sum::<usize>() + covered.len(),
+        inventory.lines().count()
+    );
+    assert_eq!(
+        covered,
+        operations.keys().map(String::as_str).collect(),
+        "enabled operations must have passing replay cases"
     );
     for key in &report.untested {
         println!("UNTESTED {key}");

@@ -97,7 +97,8 @@ and leaf commands. Omit the case file to mark an item untested. The runner
 reads every registered file and runs every case on each invocation. It rejects
 duplicate IDs, missing or orphaned files, empty suites and mismatches.
 Only entries with a passing full case and no failures count as verified.
-The report covers the current inventory, not the entire OCI command surface.
+The report reconciles the registered operations with all 9,397 pinned paths.
+Set `ROCI_LIST_GAPS=1` to list each remaining path and its operation or cause.
 
 ## Offline Linux checks
 

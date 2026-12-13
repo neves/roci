@@ -1,0 +1,39 @@
+[
+  {
+    "id": "object-get-binary",
+    "argv": [
+      "os",
+      "object",
+      "get",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--name",
+      "a/b",
+      "--file",
+      "-"
+    ],
+    "stdout": "",
+    "stdoutBytes": [
+      0,
+      255,
+      65,
+      98,
+      10
+    ],
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/demo/o/a%2Fb",
+      "reply": null,
+      "binary": [
+        0,
+        255,
+        65,
+        98,
+        10
+      ]
+    }
+  }
+]

@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35b.** Take the first open item, split broad items into smaller
+**Start with R35c.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -139,7 +139,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R34b** Inventory remaining resource principal protocols and refresh behavior for the Engine audit.
 - [x] **R35a** Classify every pinned callback and identify the direct SDK operation,
   HTTP method and response type where available. Report gaps by reason.
-- [ ] **R35b** Compare the full inventory against the case manifest and operation registry.
+- [x] **R35b** Compare the full inventory against the case manifest and operation registry.
   Require a recorded case per enabled command and list all remaining commands.
 - [ ] **R35c** Generate independent offline request and response cases for simple GETs.
   Verify each request before expanding the enabled registry.
