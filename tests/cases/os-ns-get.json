@@ -563,5 +563,97 @@
     "stdout": "",
     "stderr": "The specified file 'file://unknown-mock.json' did not exist  (Resolved to path: 'unknown-mock.json')\n",
     "exitCode": 1
+  },
+  {
+    "id": "os-ns-get-fromjson0",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "{\"compartmentId\":\"a b\"}"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n?compartmentId=a+b",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-fromjson3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "{\"invalid\":1}"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-fromjson4",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "{\"compartmentId\":\"file\"}",
+      "--compartment-id",
+      "explicit"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n?compartmentId=explicit",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-merge2",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "{\"compartment-id\":\"abc\"}"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n?compartmentId=abc",
+      "reply": "demo",
+      "raw": true
+    }
+  },
+  {
+    "id": "os-ns-get-merge3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--from-json",
+      "{\"compartmentId\":null}"
+    ],
+    "stdout": "{\n  \"data\": \"demo\"\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "demo",
+      "raw": true
+    }
   }
 ]

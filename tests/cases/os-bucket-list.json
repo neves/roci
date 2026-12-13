@@ -567,5 +567,22 @@
         }
       ]
     }
+  },
+  {
+    "id": "os-bucket-list-merge1",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "--from-json",
+      "{\"namespaceName\":\"store\",\"compartmentId\":\"example\",\"limit\":2}"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b?compartmentId=example&limit=2",
+      "reply": []
+    }
   }
 ]

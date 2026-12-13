@@ -118,6 +118,7 @@ pub fn parse(
                 "We expect a JSON object to be provided to --from-json".into(),
             ));
         }
+        crate::input::merge(&value, &params, &mut values);
     }
     let mut missing = vec![];
     for param in &params {

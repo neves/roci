@@ -261,5 +261,22 @@
         }
       }
     }
+  },
+  {
+    "id": "os-bucket-get-merge0",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "--from-json",
+      "{\"namespace\":\"store\",\"name\":\"demo\",\"fields\":[\"approximateCount\",\"approximateSize\"]}"
+    ],
+    "stdout": "{\n  \"data\": {\n    \"approximate-count\": null,\n    \"approximate-size\": null,\n    \"auto-tiering\": null,\n    \"bucket-scope\": null,\n    \"compartment-id\": null,\n    \"created-by\": null,\n    \"defined-tags\": null,\n    \"etag\": null,\n    \"freeform-tags\": null,\n    \"id\": null,\n    \"is-bucket-key-enabled\": null,\n    \"is-read-only\": null,\n    \"kms-key-id\": null,\n    \"metadata\": null,\n    \"name\": null,\n    \"namespace\": null,\n    \"object-events-enabled\": null,\n    \"object-lifecycle-policy-etag\": null,\n    \"public-access-type\": null,\n    \"replication-enabled\": null,\n    \"storage-tier\": null,\n    \"time-created\": null,\n    \"versioning\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/store/b/demo?fields=approximateCount%2CapproximateSize",
+      "reply": {}
+    }
   }
 ]
