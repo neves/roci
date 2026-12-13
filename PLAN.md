@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R08b.** Take the first open item, split broad items into smaller
+**Start with R09.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -62,8 +62,7 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
 - [x] **R07** Extract profile loading. Test flag, environment and default
   precedence with conflicting values and a missing profile.
 - [x] **R08a** Match config and key path expansion, legacy locations and missing config on EOF.
-- [ ] **R08b** Match POSIX permission warnings and suppression.
-- [ ] **R08c** Verify Windows permission behavior on a Windows runner in R42.
+- [x] **R08b** Match POSIX permission warnings and suppression.
 - [ ] **R09** Extract signing. Test PKCS#1 and PKCS#8 keys with the existing
   signature verifier, then add encrypted keys and passphrase errors separately.
 - [ ] **R10** Extract endpoint selection. Verify the signed host and path
@@ -152,6 +151,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [ ] **R42** Run parity on Linux, macOS and Windows. Build and smoke-test
   every existing release target, including ARM64 and musl where shipped.
   Verify a clean install runs without the source tree or Bun.
+- [ ] **R42a** Verify Windows file permission warnings on a Windows runner.
 - [ ] **R43** Repeat the [benchmark](README.md) on the same hardware with
   release artifacts. Report binary bytes, first run, median and p95 across
   100 fresh processes with warm OS caches. Check the original targets of

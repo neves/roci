@@ -61,6 +61,7 @@ pub fn load(
             }
         }
     }
+    warn_permissions(&selected);
     let text = match fs::read_to_string(selected) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -70,6 +71,23 @@ pub fn load(
         Err(error) => return Err(error.into()),
     };
     profile(&text, name.as_deref().unwrap_or("DEFAULT"), &path)
+}
+
+pub fn warn_permissions(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if env::var("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING").as_deref() == Ok("True") {
+            return;
+        }
+        if let Ok(meta) = fs::symlink_metadata(path) {
+            if meta.permissions().mode() & 0o177 != 0 {
+                eprintln!("WARNING: Permissions on {0} are too open. \nTo fix this please try executing the following command: \noci setup repair-file-permissions --file {0} \nAlternatively to hide this warning, you may set the environment variable, OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: \nexport OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True\n",path.display());
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 #[cfg(test)]

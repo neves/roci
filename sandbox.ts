@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, verify } from "node:crypto";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,6 +35,8 @@ key_file=${keyFile}
 `,
       { mode: 0o600 },
     );
+    await chmod(keyFile, 0o600);
+    await chmod(configFile, 0o600);
     return {
       home,
       configFile,

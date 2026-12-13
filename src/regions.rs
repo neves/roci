@@ -40,6 +40,7 @@ impl Options {
 }
 
 fn sign(path: PathBuf, message: &str) -> Result<String> {
+    crate::config::warn_permissions(&path);
     let pem = PrivateKeyDer::from_pem_file(path)?;
     let key = match pem {
         PrivateKeyDer::Pkcs1(key) => RsaKeyPair::from_der(key.secret_pkcs1_der()),

@@ -1,3 +1,4 @@
+import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { createSandbox, startFakeEndpoint, validRequest } from "./sandbox.ts";
 
@@ -97,6 +98,7 @@ if (check) {
     (await Bun.file(sandbox.configFile).text()) +
       "\n[TEST]\nkey_file = ~/.oci/key.pem\n",
   );
+  await chmod(config, 0o600);
   async function run(url?: string) {
     const proc = Bun.spawn(
       [

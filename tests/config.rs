@@ -78,6 +78,11 @@ fn explicit_profile_and_config_override_environment_and_defaults() {
         assert!(output.stdout.is_empty());
         String::from_utf8(output.stderr).unwrap()
     };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    }
     let file = file.to_str().unwrap();
     assert!(run(&["--config-file", "~/.oci/config"], "selected", file)
         .contains("missing config value tenancy"));
@@ -131,4 +136,47 @@ fn config_path_fallbacks() {
     fs::create_dir(home.path().join(".oci")).unwrap();
     fs::write(path, "[DEFAULT]\nregion=bad/region\n").unwrap();
     assert!(run(Some("~/env")).1.ends_with("invalid region\n"));
+}
+#[cfg(unix)]
+#[test]
+fn warnings_for_loose_config_and_key_modes() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oci");
+    fs::create_dir(&dir).unwrap();
+    let config = dir.join("config");
+    let key = dir.join("key.pem");
+    fs::write(&config,"[DEFAULT]\nregion=us-ashburn-1\nuser=user\ntenancy=tenancy\nfingerprint=test\nkey_file=~/.oci/key.pem\n").unwrap();
+    fs::write(&key, "invalid").unwrap();
+    let warning = |path: &std::path::Path| {
+        format!("WARNING: Permissions on {0} are too open. \nTo fix this please try executing the following command: \noci setup repair-file-permissions --file {0} \nAlternatively to hide this warning, you may set the environment variable, OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: \nexport OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True\n\n",path.display())
+    };
+    for (mode, suppress, warn) in [
+        (0o400, "False", false),
+        (0o644, "false", true),
+        (0o700, "", true),
+        (0o777, "True", false),
+    ] {
+        for file in [&config, &key] {
+            fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .args(["iam", "region", "list", "--endpoint", "http://127.0.0.1:9"])
+            .env_remove("OCI_CLI_CONFIG_FILE")
+            .env_remove("OCI_CLI_PROFILE")
+            .env("HOME", home.path())
+            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", suppress)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        if warn {
+            assert!(
+                stderr.starts_with(&(warning(&config) + &warning(&key))),
+                "{stderr}"
+            );
+        } else {
+            assert!(!stderr.contains("WARNING:"));
+        }
+    }
 }
