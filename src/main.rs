@@ -27,6 +27,7 @@ mod transport;
 mod waiter;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
+mod release;
 mod renew;
 mod request_id;
 
@@ -45,6 +46,9 @@ fn main() -> ExitCode {
     if invocation.version {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;
+    }
+    if let Some(info) = invocation.info {
+        return info.run();
     }
     let mut rc = rc::RcFile::load(invocation.rc_file);
     if let Some(profile) = rc.select(invocation.profile) {

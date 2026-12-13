@@ -125,3 +125,25 @@ fn bulk_delete_does_not_fall_through_to_single_delete() {
         .unwrap()
         .contains("bulk bucket deletion"));
 }
+
+#[test]
+fn release_flags_are_eager_and_do_not_load_an_oci_profile() {
+    let home = tempfile::tempdir().unwrap();
+    for (flag, code, source) in [
+        ("--latest-version", 2, "Pypi"),
+        ("--release-info", 0, "Github"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("HOME", home.path())
+            .env("REQUESTS_CA_BUNDLE", home.path().join("missing"))
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert!(String::from_utf8(output.stdout)
+            .unwrap()
+            .starts_with(&format!("Unable to access {source}.")));
+    }
+}

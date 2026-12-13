@@ -3,6 +3,7 @@
 #[derive(Default)]
 pub struct Invocation {
     pub version: bool,
+    pub info: Option<crate::release::Info>,
     pub template: Option<String>,
     pub help: bool,
     pub rest: Vec<String>,
@@ -44,6 +45,8 @@ pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String
             }
             match flag {
                 "--version" | "-v" => invocation.version = true,
+                "--latest-version" => invocation.info = Some(crate::release::Info::Latest),
+                "--release-info" => invocation.info = Some(crate::release::Info::Notes),
                 "--generate-full-command-json-input" => invocation.template = Some(String::new()),
                 "--help" | "-h" | "-?" => invocation.help = true,
                 _ => invocation.global.push(arg),
