@@ -207,7 +207,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 );
                 let head =
                     exchange.preflight.unwrap_or(exchange.binary.is_some()) && observed.is_empty();
-                for name in ["if-match", "if-none-match", "range"] {
+                for name in ["if-match", "if-none-match", "range", "opc-compartment-id"] {
                     if head && name == "range" {
                         continue;
                     }

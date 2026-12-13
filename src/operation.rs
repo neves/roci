@@ -15,6 +15,8 @@ pub struct Operation {
     #[serde(default)]
     pub items: Option<Model>,
     #[serde(default)]
+    pub enums: HashMap<&'static str, Vec<&'static str>>,
+    #[serde(default)]
     pub unavailable_waiter: bool,
     #[serde(default)]
     pub paginate: bool,
@@ -108,6 +110,11 @@ impl Operation {
         let mut object = serde_json::Map::new();
         for &(wire, field, kind) in model {
             let mut value = body[wire].clone();
+            if let (Some(allowed), Some(raw)) = (self.enums.get(wire), value.as_str()) {
+                if !allowed.contains(&raw) {
+                    value = "UNKNOWN_ENUM_VALUE".into();
+                }
+            }
             if let ("datetime", Some(s)) = (kind, value.as_str()) {
                 let date = DateTime::parse_from_rfc3339(s).map_err(|_| {
                     format!("Exception: Failed to parse `{s}` into a datetime object")

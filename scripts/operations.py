@@ -49,6 +49,8 @@ def operation(client, method):
             for key, value in zip(node.value.keys, node.value.values):
                 if key.value.lower() in ("if-match", "if-none-match", "if-unmodified-since", "range"):
                     headers.append((key.value.lower(), ast.literal_eval(value.args[0])))
+                elif key.value.lower() == "opc-compartment-id" and isinstance(value, ast.Name):
+                    headers.append((key.value.lower(), value.id))
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "path_params"
                 and isinstance(node.value, ast.Dict)):
             path_params = [(k.value, v.id) for k, v in zip(node.value.keys, node.value.values)]

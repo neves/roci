@@ -47,6 +47,7 @@ def setup(home):
 
 def capture(argv, body):
     seen = []
+    headers = {}
     pages = "--all" in argv
     second = json.loads(json.dumps(body)) if pages else None
     if pages:
@@ -55,6 +56,8 @@ def capture(argv, body):
 
     def intercept(session, request, **kwargs):
         url = urlsplit(request.url)
+        if "opc-compartment-id" in request.headers:
+            headers["opc-compartment-id"] = request.headers["opc-compartment-id"]
         seen.append((request.method, url.path + ("?" + url.query if url.query else "")))
         response = requests.Response()
         response.status_code = 200
@@ -87,7 +90,7 @@ def capture(argv, body):
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
-    return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr=result.stderr, exitCode=0)
+    return dict(argv=argv, request=dict(path=path, reply=body, **({"headers": headers} if headers else {})), stdout=result.stdout, stderr=result.stderr, exitCode=0)
 
 
 def fields(model):
@@ -120,7 +123,7 @@ def generate(row):
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     required = [p for p in options if p.get("required")]
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
-    if any(p["type"] not in {"text", "integer", "float", "choice", "filename"} for p in required):
+    if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean"} for p in required):
         return "typed inputs"
     client = CLIENT_MAP[row["spec"]][row["client"]]
     response = row["response"]
@@ -134,12 +137,13 @@ def generate(row):
     if not op["path"].startswith("/"):
         return "dynamic path"
     names = {p["name"] for p in required if p["name"] != "file"}
-    if not {name for _, name in op["path_params"]} <= names:
+    if not {name for _, name in op["path_params"]} <= names or not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         aliases = {arg.arg: arg.value.id
                    for call in operations.nodes(inspect.unwrap(command.callback))
                    if isinstance(call, ast.Call) and getattr(call.func, "attr", None) == row["operation"]
                    for arg in call.keywords if isinstance(arg.value, ast.Name)}
-        op["path_params"] = [(wire, aliases.get(name, name)) for wire, name in op["path_params"]]
+        for field in ("path_params", "query", "headers"):
+            op[field] = [(wire, aliases.get(name, name)) for wire, name in op[field]]
     if not {name for _, name in op["path_params"]} <= names:
         return "path alias"
     if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
@@ -162,7 +166,8 @@ def generate(row):
         op["response"] = "Model"
         items = next((kind[5:-1] for wire, _, kind in op["model"]
                       if wire == "items" and kind.startswith("list[")), None)
-        collection = not row["operation"].startswith("get_") and items in types
+        collection = not array and not row["operation"].startswith("get_") and items in types
+        root = model
         if collection:
             model = types[items]
             op["items"] = fields(model)
@@ -171,6 +176,8 @@ def generate(row):
         choice = next(iter(op.get("variants", {})), None)
         selected = op["variants"][choice] if choice else op.get("items", op["model"])
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
+        if model.__name__ == "SoftwareSourceVendorSummary":
+            body["name"] = model.NAME_ORACLE
         if choice:
             body[op["discriminator"]] = choice
         expected = {field: body.get(wire) for wire, field, _ in selected}
@@ -182,9 +189,23 @@ def generate(row):
             expected = {field: [expected] if wire == "items" else None for wire, field, _ in op["model"]}
         if op["response"] in ("Array", "Collection") and any(p["name"] == "all_pages" for p in options):
             op["paginate"] = True
+        if collection and "awr-result-type" in expected and hasattr(root, "get_subtype"):
+            for node in operations.nodes(root.get_subtype):
+                if isinstance(node, ast.Compare) and isinstance(node.comparators[0], ast.Constant):
+                    kind = node.comparators[0].value
+                    if root.get_subtype({"awrResultType": kind}) == root.__name__:
+                        body["awrResultType"] = kind
+                        instance = root()
+                        instance.awr_result_type = kind
+                        expected["awr-result-type"] = instance.awr_result_type
+                        if instance.awr_result_type != kind:
+                            op["enums"] = {"awrResultType": sorted(
+                                value for name, value in inspect.getmembers(root)
+                                if name.startswith("AWR_RESULT_TYPE_"))}
+                        break
     argv = words.copy()
     for n, p in enumerate(required):
-        value = {"filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
+        value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
         if p["type"] == "choice":
             value = p["choices"][0]
         argv.extend([p["flags"][0], value])
@@ -234,8 +255,6 @@ def main():
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
             if row["command"] in operations.ENABLED or row["verb"] != "GET":
-                continue
-            if not row["operation"].startswith("get_") and not row["response"].startswith("list[") and not row["response"].endswith("Collection"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:

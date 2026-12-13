@@ -582,3 +582,12 @@ fn collection_errors_reject_invalid_dates_in_metadata_and_rows() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn recognized_awr_results_keep_their_type() {
+    let mut case =
+        generated_case("database-management managed-database summarize-awr-db-wait-event-buckets");
+    case.request.as_mut().unwrap().reply["awrResultType"] = "AWRDB_SET".into();
+    case.stdout = case.stdout.replace("UNKNOWN_ENUM_VALUE", "AWRDB_SET");
+    check(&case).unwrap();
+}
