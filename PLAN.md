@@ -165,6 +165,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35e3e** Handle composite resource identifiers and incomplete reference getter calls.
 - [x] **R35e3f** Verify upload bodies, required request headers and exceptional write shapes.
 - [x] **R35e4** Validate confirmation, polling and response variants for generated writes.
+- [x] **R35e5** Regenerate repeated request-body options and verify ordered lists.
 - [x] **R35f1** Refresh instance and file-backed 2.2 resource principals once on 401.
 - [x] **R35f2** Replay 1.1 token exchange using local instance and federation endpoints.
 - [x] **R35f3** Replay 2.1, 2.1.1 and 2.1.2 token exchange with environment credentials,

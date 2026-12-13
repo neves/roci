@@ -462,6 +462,13 @@ def generate(row):
         if p["type"] == "choice":
             value = p["choices"][0]
         argv.extend([p["flags"][0], value])
+    for _, source, kind in op["body"]:
+        if kind != "strings":
+            continue
+        param = next(p for p in options if p["name"] == source)
+        values = param.get("choices") or ["first", "second"]
+        for value in values[:2]:
+            argv.extend([param["flags"][0], value])
     for wire, source in op["query"]:
         if wire not in op.get("repeated", []):
             continue

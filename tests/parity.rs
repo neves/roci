@@ -1350,3 +1350,15 @@ fn nested_resource_credentials_require_a_leaf_version() {
         "OSError: Unsupported OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE: None"
     );
 }
+
+#[test]
+fn repeated_choice_options_are_sent_as_an_array_in_input_order() {
+    let case = generated_case("devops protected-branch create-or-update");
+    let body: serde_json::Value =
+        serde_json::from_str(&case.request.as_ref().unwrap().body).unwrap();
+    assert_eq!(
+        body["protectionLevels"],
+        serde_json::json!(["READ_ONLY", "PULL_REQUEST_MERGE_ONLY"])
+    );
+    check(&case).unwrap();
+}
