@@ -104,7 +104,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
     Ok(Some(encode(&body)))
 }
 
-fn state_path(raw: &str) -> std::path::PathBuf {
+fn expand_file_path(raw: &str) -> std::path::PathBuf {
     let mut parts = raw.split('$');
     let mut path = parts.next().unwrap().to_owned();
     for part in parts {
@@ -126,11 +126,62 @@ fn state_path(raw: &str) -> std::path::PathBuf {
     crate::config::expand(&path).unwrap_or_else(|_| path.into())
 }
 
+pub fn encode_function_archive(raw: &str) -> std::result::Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::ErrorKind;
+
+    let path = if raw
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file://"))
+    {
+        &raw[7..]
+    } else {
+        raw
+    };
+    let path = expand_file_path(path);
+    if !path.exists() {
+        return Err(format!("UsageError: Archive file '{raw}' does not exist."));
+    }
+    let filename = path.to_string_lossy().to_ascii_lowercase();
+    if !filename.ends_with(".zip") && !filename.ends_with(".jar") {
+        return Err(format!(
+            "UsageError: Archive file '{raw}' must be a .zip or .jar file."
+        ));
+    }
+    std::fs::read(&path)
+        .map(|bytes| STANDARD.encode(bytes))
+        .map_err(|error| {
+            let fallback = error.to_string();
+            let (name, errno, reason) = [
+                (
+                    ErrorKind::NotFound,
+                    ("FileNotFoundError", 2, "No such file or directory"),
+                ),
+                (
+                    ErrorKind::PermissionDenied,
+                    ("PermissionError", 13, "Permission denied"),
+                ),
+                (
+                    ErrorKind::IsADirectory,
+                    ("IsADirectoryError", 21, "Is a directory"),
+                ),
+            ]
+            .into_iter()
+            .find_map(|(kind, detail)| (error.kind() == kind).then_some(detail))
+            .unwrap_or((
+                "OSError",
+                error.raw_os_error().unwrap_or_default(),
+                &fallback,
+            ));
+            format!("{name}: [Errno {errno}] {reason}: '{}'", path.display())
+        })
+}
+
 fn read_field(kind: &str, raw: &str) -> std::io::Result<String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     match kind {
         "tf_state" => {
-            let path = state_path(raw);
+            let path = expand_file_path(raw);
             let abort = |msg| std::io::Error::other(format!("{msg}\nAbort: "));
             if !path.exists() {
                 return Err(abort("tf state file does not exist"));

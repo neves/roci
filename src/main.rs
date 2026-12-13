@@ -186,6 +186,18 @@ fn main() -> ExitCode {
         };
         values.insert("upload_name".into(), vec![name]);
     }
+    if let Some(archive) = values
+        .get_mut("archive_file")
+        .filter(|_| path.starts_with("fn function "))
+    {
+        match body::encode_function_archive(&archive[0]) {
+            Ok(encoded) => archive[0] = encoded,
+            Err(message) => {
+                println!("{message}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     if let Err(error) = firewall::prepare(&path, &mut values) {
         return error.report();
     }

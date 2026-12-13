@@ -537,6 +537,12 @@ fleet-software-update fsu-cycle update-patch
 fleet-software-update fsu-cycle update-saf-batch
 fleet-software-update fsu-cycle update-sequential-batch
 fleet-software-update fsu-cycle update-version-target
+fn function create archive-function direct-archive fn-update-runtime-config
+fn function create archive-function direct-archive manual-runtime-config
+fn function create archive-function object-storage fn-update-runtime-config
+fn function create archive-function object-storage manual-runtime-config
+fn function create container-function
+fn function create pbf-function
 fusion-apps fusion-environment create
 fusion-apps fusion-environment update
 gdp pipeline create

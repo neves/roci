@@ -2530,3 +2530,73 @@ fn compute_image_transfer_input_errors() {
     case.stdout = "Parameter 'defined_tags' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
     check(&case).unwrap();
 }
+
+#[test]
+fn function_creation_binds_container_and_concurrency_settings() {
+    let mut case = generated_case("fn function create container-function");
+    case.argv.extend([
+        "--image-digest".into(),
+        "sha256:example".into(),
+        "--provisioned-concurrency".into(),
+        r#"{"strategy":"CONSTANT","count":2}"#.into(),
+    ]);
+    case.request.as_mut().unwrap().body = r#"{"displayName": "example0", "applicationId": "example1", "sourceDetails": {"sourceType": "CONTAINER_IMAGE", "image": "example3", "imageDigest": "sha256:example"}, "memoryInMBs": 12, "provisionedConcurrencyConfig": {"strategy": "CONSTANT", "count": 2}}"#.into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn function_creation_reads_and_validates_archive_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("fixture.JAR"), b"binary sample\n").unwrap();
+    std::fs::write(dir.path().join("test.txt"), b"sample\n").unwrap();
+    std::fs::create_dir(dir.path().join("folder.zip")).unwrap();
+    let mut case = generated_case(
+        "fn function create archive-function direct-archive fn-update-runtime-config",
+    );
+    let archive = case
+        .argv
+        .iter()
+        .position(|arg| arg == "--archive-file")
+        .unwrap()
+        + 1;
+    let command = |filename: &str| {
+        let mut args = case.argv.clone();
+        args[archive] = filename.into();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+        command
+            .env_clear()
+            .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+            .env("ROCI_CAPTURE_ARCHIVE_ROOT", dir.path())
+            .current_dir(dir.path())
+            .args(args);
+        command
+    };
+    let request = case.request.as_mut().unwrap();
+    request.body = r#"{"displayName": "example0", "applicationId": "example1", "sourceDetails": {"sourceType": "ARCHIVE", "archiveSourceDetails": {"archiveSourceType": "DIRECT_ARCHIVE", "archiveFile": "YmluYXJ5IHNhbXBsZQo="}, "runtimeConfig": {"runtimeConfigType": "FUNCTION_UPDATE", "functionsRuntimeName": "example4"}}, "memoryInMBs": 12}"#.into();
+    let mut cli = command("FILE://${ROCI_CAPTURE_ARCHIVE_ROOT}/fixture.JAR");
+    let output = support::run(&mut cli, request).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, case.stdout.as_bytes());
+    assert!(output.stderr.is_empty());
+
+    for (filename, message) in [
+        (
+            "missing.zip",
+            "UsageError: Archive file 'missing.zip' does not exist.\n",
+        ),
+        (
+            "test.txt",
+            "UsageError: Archive file 'test.txt' must be a .zip or .jar file.\n",
+        ),
+        #[cfg(unix)]
+        (
+            "folder.zip",
+            "IsADirectoryError: [Errno 21] Is a directory: 'folder.zip'\n",
+        ),
+    ] {
+        let output = command(filename).output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(output.stdout, message.as_bytes());
+        assert!(output.stderr.is_empty());
+    }
+}
