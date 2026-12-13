@@ -77,7 +77,7 @@ pub fn delegation(
     config: Option<String>,
     profile: Option<String>,
 ) -> crate::Result<zeroize::Zeroizing<String>> {
-    let (_, values) = crate::config::load(config, profile)?;
+    let (_, values) = crate::config::load(config, profile, false, false)?;
     let path = values
         .get("delegation_token_file")
         .ok_or("ERROR: Please specify the location of the delegation_token_file in the config.")?;

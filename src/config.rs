@@ -38,6 +38,45 @@ fn profile(text: &str, name: &str, path: &std::path::Path) -> Result<HashMap<Str
 
 pub fn load(
     config: Option<String>,
+    profile: Option<String>,
+    has_region: bool,
+    pkcs11: bool,
+) -> Result<(PathBuf, HashMap<String, String>)> {
+    let mut overrides = HashMap::new();
+    for (key, name) in [
+        ("user", "OCI_CLI_USER"),
+        ("tenancy", "OCI_CLI_TENANCY"),
+        ("fingerprint", "OCI_CLI_FINGERPRINT"),
+        ("key_file", "OCI_CLI_KEY_FILE"),
+        ("key_content", "OCI_CLI_KEY_CONTENT"),
+        ("pass_phrase", "OCI_CLI_PASSPHRASE"),
+        ("delegation_token_file", "OCI_CLI_DELEGATION_TOKEN_FILE"),
+        ("security_token_file", "OCI_CLI_SECURITY_TOKEN_FILE"),
+    ] {
+        if let Ok(value) = env::var(name) {
+            overrides.insert(key.to_owned(), value);
+        }
+    }
+    // The CLI skips profile loading when the environment alone is sufficient.
+    let complete = has_region
+        && overrides.contains_key("user")
+        && overrides.contains_key("tenancy")
+        && (pkcs11
+            || (overrides.contains_key("fingerprint")
+                && (overrides.contains_key("key_file") || overrides.contains_key("key_content"))));
+    if complete {
+        let path = config
+            .or_else(|| env::var("OCI_CLI_CONFIG_FILE").ok())
+            .unwrap_or_else(|| "~/.oci/config".into());
+        return Ok((expand(&path).unwrap_or_else(|_| path.into()), overrides));
+    }
+    let (path, mut values) = load_file(config, profile)?;
+    values.extend(overrides);
+    Ok((path, values))
+}
+
+fn load_file(
+    config: Option<String>,
     profile_name: Option<String>,
 ) -> Result<(PathBuf, HashMap<String, String>)> {
     const DEFAULT_PATH: &str = "~/.oci/config";

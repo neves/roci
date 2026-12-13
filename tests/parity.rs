@@ -1362,3 +1362,72 @@ fn repeated_choice_options_are_sent_as_an_array_in_input_order() {
     );
     check(&case).unwrap();
 }
+
+#[test]
+fn environment_credentials_override_profiles_or_replace_them_entirely() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let key = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let partial = dir.path().join("partial");
+    std::fs::write(&partial,"[DEFAULT]\nregion=iad\nuser=wrong\ntenancy=test-tenancy\nfingerprint=test-fingerprint\nkey_file=~/.oci/key.pem\n").unwrap();
+    let exchange =
+        serde_json::from_value(serde_json::json!({"path":"/20160918/regions","reply":[]})).unwrap();
+    for mode in ["inline", "file", "partial"] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .args(["iam", "region", "list", "--debug", "--config-file"])
+            .env("OCI_CLI_USER", "test-user")
+            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", "True");
+        if mode == "partial" {
+            cmd.arg(&partial);
+        } else {
+            cmd.arg(dir.path().join("absent"))
+                .env("OCI_CLI_TENANCY", "test-tenancy")
+                .env("OCI_CLI_FINGERPRINT", "test-fingerprint");
+            if mode == "inline" {
+                cmd.env("OCI_CLI_KEY_CONTENT", key.as_str())
+                    .env("OCI_CLI_KEY_FILE", "invalid")
+                    .args(["--region", "iad"]);
+            } else {
+                cmd.env("OCI_CLI_KEY_FILE", "~/.oci/key.pem")
+                    .env("OCI_CLI_REGION", "iad");
+            }
+        }
+        let output = support::run(&mut cmd, &exchange).unwrap();
+        assert!(output.status.success(), "{mode}: {output:?}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("PRIVATE KEY"));
+    }
+}
+
+#[test]
+fn malformed_inline_key_stops_before_sending_a_request() {
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--region",
+            "iad",
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--no-retry",
+        ])
+        .env("OCI_CLI_TENANCY", "test-tenancy")
+        .env("OCI_CLI_USER", "test-user")
+        .env("OCI_CLI_FINGERPRINT", "test-fingerprint")
+        .env("OCI_CLI_KEY_CONTENT", "private-test-value")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        !error.contains("private-test-value")
+            && !error.contains("environment variable")
+            && !error.contains("127.0.0.1"),
+        "{error}"
+    );
+}

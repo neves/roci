@@ -75,12 +75,14 @@ fn exchange(resource: bool, failure: Option<&str>, delegated: bool) {
     };
     cmd.args(["--auth-purpose", "service_Principal"])
         .env("OCI_METADATA_BASE_URL", format!("{base}/opc/v2"))
-        .args([
-            "--endpoint",
-            &base,
-            "--federation-endpoint",
-            &format!("{base}/v1/x509"),
-        ]);
+        .args(["--endpoint", &base]);
+    let federation = format!("{base}/v1/x509");
+    if delegated {
+        cmd.env("OCI_CLI_FEDERATION_ENDPOINT", &federation);
+    } else {
+        cmd.env("OCI_CLI_FEDERATION_ENDPOINT", "invalid")
+            .args(["--federation-endpoint", &federation]);
+    }
     match failure {
         Some("url") => {
             cmd.env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT", "invalid");

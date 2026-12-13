@@ -42,6 +42,11 @@ impl Options {
         for (slot, key, name) in [
             (&mut self.region, "OCI_CLI_REGION", "region"),
             (&mut self.endpoint, "OCI_CLI_ENDPOINT", "endpoint"),
+            (
+                &mut self.federation,
+                "OCI_CLI_FEDERATION_ENDPOINT",
+                "federation-endpoint",
+            ),
         ] {
             if slot.is_none() {
                 *slot = std::env::var(key)
@@ -245,7 +250,12 @@ pub fn execute<'a>(
                 Box::new(principal.key),
             )
         } else {
-            let (config_path, values) = crate::config::load(opts.config, opts.profile.clone())?;
+            let (config_path, values) = crate::config::load(
+                opts.config,
+                opts.profile.clone(),
+                opts.region.is_some(),
+                opts.auth.as_deref() == Some("pkcs11"),
+            )?;
             let pkcs11 = if opts.auth.as_deref() == Some("pkcs11") {
                 Some(crate::pkcs11::open(opts.pkcs11, &values)?)
             } else {
@@ -293,12 +303,11 @@ pub fn execute<'a>(
                         field("fingerprint")?
                     )
                 };
-                let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
-                let key = crate::signer::load(
-                    expand(field("key_file")?)?,
-                    pass.as_deref()
-                        .or_else(|| values.get("pass_phrase").map(String::as_str)),
-                )?;
+                let pass = values.get("pass_phrase").map(String::as_str);
+                let key = match values.get("key_content").filter(|text| !text.is_empty()) {
+                    Some(text) => crate::signer::parse(text, pass)?,
+                    None => crate::signer::load(expand(field("key_file")?)?, pass)?,
+                };
                 (url, key_id, Box::new(key))
             }
         };
