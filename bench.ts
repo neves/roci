@@ -155,7 +155,7 @@ if (check) {
     throw new Error("PKCS#8 signing failed");
 
   for (const [key, message] of [
-    ["invalid key", "roci:"],
+    ["invalid key", "no items found"],
     [
       "-----BEGIN EC PRIVATE KEY-----\nAQID\n-----END EC PRIVATE KEY-----\n",
       "expected an RSA private key",

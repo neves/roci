@@ -34,7 +34,7 @@ fn config_errors_stop_before_network_access() {
     assert_eq!(missing.status.code(), Some(1));
     assert!(!missing.stderr.is_empty());
     run(None, None, "environment variable");
-    run(Some("[other]"), None, "profile DEFAULT not found");
+    run(Some("[other]"), None, "Profile 'DEFAULT' not found");
     run(Some("[DEFAULT]"), None, "missing config value region");
     run(
         Some("[DEFAULT]"),
@@ -48,4 +48,45 @@ fn config_errors_stop_before_network_access() {
     }
     run(Some(&text), None, "environment variable");
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn explicit_profile_and_config_override_environment_and_defaults() {
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir(home.path().join(".oci")).unwrap();
+    fs::write(
+        home.path().join(".oci/config"),
+        "[DEFAULT]\nregion=bad/default\n",
+    )
+    .unwrap();
+    let file = home.path().join("other");
+    fs::write(
+        &file,
+        "[selected]\nregion=us-ashburn-1\n[DEFAULT]\nregion=bad/env\n",
+    )
+    .unwrap();
+    let run = |args: &[&str], env_profile: &str, env_config: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .args(["iam", "region", "list"])
+            .args(args)
+            .env("HOME", home.path())
+            .env("OCI_CLI_CONFIG_FILE", env_config)
+            .env("OCI_CLI_PROFILE", env_profile)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let file = file.to_str().unwrap();
+    assert!(run(&["--config-file", "~/.oci/config"], "selected", file)
+        .contains("missing config value tenancy"));
+    assert!(run(&[], "selected", file).contains("missing config value tenancy"));
+    assert!(run(
+        &["--config-file", file, "--profile", "selected"],
+        "wrong",
+        "absent"
+    )
+    .contains("missing config value tenancy"));
+    assert_eq!(run(&[],"missing",file),format!("ERROR: Profile 'missing' not found in config file {file} For more info about config file and how to get required information, see https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm\n"));
 }

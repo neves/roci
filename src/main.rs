@@ -1,3 +1,5 @@
+mod config;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 
 use std::{env, process::ExitCode};
@@ -25,7 +27,7 @@ fn main() -> ExitCode {
             match regions::list(options) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
-                    eprintln!("roci: {error}");
+                    eprintln!("{error}");
                     ExitCode::FAILURE
                 }
             }

@@ -5,14 +5,12 @@ use ring::{
 };
 use rustls_pki_types::{pem::PemObject, PrivateKeyDer};
 use std::{
-    collections::HashMap,
-    env, fs,
     path::PathBuf,
     time::{Duration, SystemTime},
 };
 use url::{Position, Url};
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+use crate::{config::expand, Result};
 const PATH: &str = "/20160918/regions";
 
 #[derive(Default)]
@@ -39,42 +37,6 @@ impl Options {
         }
         Ok(opts)
     }
-}
-
-fn expand(path: &str) -> Result<PathBuf> {
-    if let Some(relative) = path.strip_prefix("~/") {
-        return Ok(PathBuf::from(env::var("HOME")?).join(relative));
-    }
-    Ok(path.into())
-}
-
-fn profile<'a>(text: &'a str, name: &str) -> Result<HashMap<&'a str, &'a str>> {
-    let mut defaults = HashMap::new();
-    let mut selected = HashMap::new();
-    let mut section = "";
-    let mut found = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with(['#', ';']) || line.is_empty() {
-            continue;
-        }
-        if let Some(header) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            section = header.trim();
-            found |= section == name;
-        } else if section == name || section == "DEFAULT" {
-            let (key, value) = line.split_once('=').ok_or("invalid config entry")?;
-            let values = if section == name {
-                &mut selected
-            } else {
-                &mut defaults
-            };
-            values.insert(key.trim(), value.trim());
-        }
-    }
-    if !found {
-        return Err(format!("profile {name} not found").into());
-    }
-    defaults.extend(selected);
-    Ok(defaults)
 }
 
 fn sign(path: PathBuf, message: &str) -> Result<String> {
@@ -122,14 +84,11 @@ fn endpoint(origin: &str) -> Result<Url> {
 }
 
 pub fn list(opts: Options) -> Result<()> {
-    let config = opts.config.or_else(|| env::var("OCI_CLI_CONFIG_FILE").ok());
-    let name = opts.profile.or_else(|| env::var("OCI_CLI_PROFILE").ok());
-    let text = fs::read_to_string(expand(config.as_deref().unwrap_or("~/.oci/config"))?)?;
-    let values = profile(&text, name.as_deref().unwrap_or("DEFAULT"))?;
+    let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
         values
             .get(key)
-            .copied()
+            .map(String::as_str)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| format!("missing config value {key}"))
     };
@@ -244,19 +203,8 @@ mod tests {
     }
 
     #[test]
-    fn invalid_profile_and_url_are_rejected() {
-        assert!(profile("[DEFAULT]\ninvalid", "DEFAULT").is_err());
+    fn invalid_url_is_rejected() {
         assert!(endpoint("bad url").is_err());
-    }
-
-    #[test]
-    fn inherits_default_config_and_overrides_values() {
-        let text = "# profile\n[DEFAULT]\nuser = first\nregion = us-ashburn-1\n[other]\nuser=second\nkey_file=~/a=b\n";
-        let config = profile(text, "other").unwrap();
-        assert_eq!(config["region"], "us-ashburn-1");
-        assert_eq!(config["user"], "second");
-        assert_eq!(config["key_file"], "~/a=b");
-        assert!(profile(text, "missing").is_err());
     }
 
     #[test]
