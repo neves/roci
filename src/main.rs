@@ -146,6 +146,33 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    if op.name == "write_sandbox_file"
+        && values.contains_key("file") == values.contains_key("local_file")
+    {
+        eprintln!("UsageError: Specify exactly one of --file or --local-file");
+        return ExitCode::FAILURE;
+    }
+    if matches!(op.name, "put_attachment" | "put_awr_hub_object") {
+        let file = &values["file"][0];
+        let name = if op.name == "put_awr_hub_object" && values.contains_key("name") {
+            values["name"][0].clone()
+        } else if file == "-" {
+            if op.name == "put_awr_hub_object" {
+                eprintln!(
+                    "UsageError: Option \"--name\" must be provided when reading object from stdin"
+                );
+                return ExitCode::FAILURE;
+            }
+            "<stdin>".to_owned()
+        } else {
+            std::path::Path::new(file)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        };
+        values.insert("upload_name".into(), vec![name]);
+    }
     if let Err(error) = firewall::prepare(&path, &mut values) {
         return error.report();
     }

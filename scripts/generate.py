@@ -397,6 +397,9 @@ def generate(row):
         "data-science job create-job-artifact": "job_artifact_file",
         "data-science model create-model-artifact": "model_artifact_file",
         "data-science pipeline create-step-artifact": "step_artifact",
+        "support incident put-attachment": "file",
+        "opsi awr-hub-objects put": "file",
+        "generative-ai-sandbox sandbox-file write": "local_file",
         "log-analytics entity upload-discovery-data": "file",
         "log-analytics upload upload-log-events-file": "file",
         "log-analytics upload upload-log-file": "file",
@@ -530,9 +533,14 @@ def generate(row):
         if file_input or upload:
             op["upload"] = file_input or "file"
             if file_input:
-                op["headers"].append(("content-type", "upload_content_type"))
-                op.setdefault("fixed", []).append(("upload_content_type", "application/octet-stream"))
+                if path != "opsi awr-hub-objects put":
+                    op["headers"].append(("content-type", "upload_content_type"))
+                    op.setdefault("fixed", []).append(("upload_content_type", "application/octet-stream"))
                 op["file_only"] = path.startswith(("log-analytics ", "artifacts ")) or path.endswith("-artifact")
+                if path == "support incident put-attachment":
+                    rename["attachment_name"] = "file"
+                if path == "opsi awr-hub-objects put":
+                    rename["object_name"] = "file"
             op["body"] = []
         else:
             op["body"] = write_fields(command, inner)
@@ -604,8 +612,13 @@ def generate(row):
             op["nullable"] = nullable
         op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
-    if file_input:
+    if path == "apm-config data-file put":
+        op["payload"] = ["data_file_body", False]
+        names.discard("data_file_body")
+    if file_input and path not in {"support incident put-attachment", "opsi awr-hub-objects put"}:
         names.discard(file_input)
+    if path in {"support incident put-attachment", "opsi awr-hub-objects put"}:
+        names.add("file")
     if certificate:
         names.discard("output_file_path")
     names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}

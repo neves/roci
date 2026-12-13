@@ -47,10 +47,12 @@ fn check(case: &Case) -> Result<(), String> {
     let mut outputs = Vec::new();
     for arg in &case.argv {
         if let Some(content) = case.files.get(arg) {
-            let file = tempfile::NamedTempFile::new().unwrap();
-            std::fs::write(file.path(), content).unwrap();
-            command.arg(file.path());
-            files.push(file);
+            let dir = tempfile::tempdir().unwrap();
+            let name = std::path::Path::new(arg).file_name().unwrap();
+            let file = dir.path().join(name);
+            std::fs::write(&file, content).unwrap();
+            command.arg(file);
+            files.push(dir);
         } else if let Some(expected) = case.outputs.get(arg) {
             let dir = tempfile::tempdir().unwrap();
             command.arg(dir.path().join("output"));
@@ -2091,4 +2093,66 @@ fn artifact_dash_is_a_filename() {
     std::fs::write(dir.path().join("-"), &req.body).unwrap();
     let out = support::run(&mut cmd, &req).unwrap();
     assert!(out.status.success(), "{out:?}");
+}
+
+#[test]
+fn sandbox_write_text_or_local_file() {
+    let mut case = generated_case("generative-ai-sandbox sandbox-file write");
+    case.files.clear();
+    let end = case.argv.iter().position(|s| s == "--local-file").unwrap();
+    case.argv.truncate(end);
+    for value in ["hello λ", "", "-"] {
+        case.argv.extend(["--file".into(), value.into()]);
+        case.request.as_mut().unwrap().body = value.into();
+        check(&case).unwrap();
+        case.argv.truncate(end);
+    }
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr = "UsageError: Specify exactly one of --file or --local-file\n".into();
+    check(&case).unwrap();
+    case.argv.extend([
+        "--file".into(),
+        "a".into(),
+        "--local-file".into(),
+        "-".into(),
+    ]);
+    check(&case).unwrap();
+}
+
+#[test]
+fn upload_names_and_standard_input() {
+    let mut case = generated_case("opsi awr-hub-objects put");
+    let content = case.files.remove("fixture-file").unwrap();
+    *case.argv.last_mut().unwrap() = "-".into();
+    case.stdin = Some(content);
+    case.argv.extend(["--name".into(), "fixture-file".into()]);
+    check(&case).unwrap();
+    case.argv.pop();
+    case.argv.pop();
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr =
+        "UsageError: Option \"--name\" must be provided when reading object from stdin\n".into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn support_attachment_from_stdin() {
+    let mut case = generated_case("support incident put-attachment");
+    case.stdin = case.files.remove("fixture-file");
+    *case.argv.last_mut().unwrap() = "-".into();
+    case.request.as_mut().unwrap().path = "/20181231/v2/incidents/example0/attachment?attachmentName=%3Cstdin%3E&compartmentId=example1&isRestrictedFlag=true".into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn apm_literal_file_body() {
+    let mut case = generated_case("apm-config data-file put");
+    let text = "literal/path/λ.txt";
+    *case.argv.last_mut().unwrap() = text.into();
+    case.request.as_mut().unwrap().body = text.into();
+    check(&case).unwrap();
 }

@@ -199,7 +199,9 @@ pub fn execute<'a>(
         None
     };
     // Retain the exact bytes for signing and retries, including non-UTF-8 input.
-    let mut body = if let Some(source) = op.upload {
+    let mut body = if op.name == "write_sandbox_file" && args.contains_key("file") {
+        Some(args["file"][0].as_bytes().to_vec())
+    } else if let Some(source) = op.upload {
         let path = &args[source][0];
         Some(if path == "-" && !op.file_only {
             use std::io::Read;
@@ -345,6 +347,10 @@ pub fn execute<'a>(
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut head = object;
     let mut params = args.clone();
+    // The request target uses the remote name, while the upload reads the original path.
+    if let Some(name) = params.remove("upload_name") {
+        params.insert("file".into(), name);
+    }
 
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();

@@ -6,6 +6,7 @@ analytics analytics-instance create
 analytics analytics-instance create-vanity-url
 analytics analytics-instance update-vanity-url
 api-gateway certificate create
+apm-config data-file put
 apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack
 apm-synthetics dedicated-vantage-point update-with-oracle-rm-stack
 apm-synthetics monitor create-browser-monitor
@@ -538,6 +539,7 @@ generative-ai-data enrichment-jobs generate-delta-refresh
 generative-ai-data enrichment-jobs generate-full-build
 generative-ai-data enrichment-jobs generate-partial-build
 generative-ai-data enrichment-jobs get
+generative-ai-sandbox sandbox-file write
 goldengate ai-model list
 goldengate connection create-amazon-kinesis-connection
 goldengate connection create-amazon-s3-connection
@@ -763,6 +765,7 @@ ons subscription create
 opsi awr-hub-objects delete
 opsi awr-hub-objects get
 opsi awr-hub-objects head
+opsi awr-hub-objects put
 opsi database-insights change-autonomous-database-insight-advanced-features-credential-by-vault
 opsi database-insights change-macs-managed-autonomous-database-insight-connection-credential-by-named-credentials
 opsi database-insights change-macs-managed-cloud-database-insight-connection-credential-by-vault
@@ -943,6 +946,7 @@ stack-monitoring resource-type update
 stack-monitoring resource-type update-system-format-resource-type
 support incident create
 support incident list
+support incident put-attachment
 threat-intelligence indicator summarize
 threat-intelligence indicator-summaries list-indicators
 vbstudio instance create
