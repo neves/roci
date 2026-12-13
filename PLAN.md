@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37i.** Take the first open item, split broad items into smaller
+**Start with R37j.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -207,7 +207,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37f** Assemble nested request objects from flattened wrapper inputs, including secret references.
 - [x] **R37g** Replay wrappers that parse and forward JSON, including file input.
 - [x] **R37h** Capture text files passed as fields to delegated operations.
-- [ ] **R37i** Translate nested options and default empty objects on cluster and channel commands.
+- [x] **R37i** Translate nested options and default empty objects on cluster and channel commands.
+- [ ] **R37j** Translate JSON option objects into individual arguments in delegated operations.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

@@ -334,6 +334,33 @@ def nested_fields(fn, options):
     return {key: parts[group] for key, group in targets.items() if parts[group]}
 
 
+def cluster_options(fn, options):
+    """Expand the public cluster arguments into their ordered request paths."""
+    types = {p["name"]: p["type"] for p in options}
+    fields = defaultdict(list)
+    for node in sorted((n for n in operations.nodes(fn) if isinstance(n, ast.Assign)), key=lambda n: n.lineno):
+        path = []
+        dest = node.targets[0]
+        while isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant):
+            path.insert(0, dest.slice.value)
+            dest = dest.value
+        if ast.unparse(dest) != "kwargs" or len(path) < 2:
+            continue
+        source = node.value
+        if isinstance(source, ast.Call) and ast.unparse(source.func) == "cli_util.parse_json_parameter":
+            key, kind = source.args[0].value, "json"
+        else:
+            if isinstance(source, ast.Subscript) and isinstance(source.slice, ast.Constant):
+                key = source.slice.value
+            elif isinstance(source, ast.Call) and ast.unparse(source.func) == "kwargs.get":
+                key = source.args[0].value
+            else:
+                continue
+            kind = {"integer": "int", "boolean": "bool"}.get(types.get(key), "str")
+        fields[path[0]].append((".".join(path[1:]), key, kind, False))
+    return fields
+
+
 def generate(row):
     path = row["command"]
     words = path.split()
@@ -353,6 +380,11 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
         fn = inspect.unwrap(command.callback)
         nested = nested_fields(fn, options)
+        if path.startswith("ce "):
+            nested.update(cluster_options(fn, options))
+        elif path == "mysql channel create-from-mysql":
+            nested["target"].insert(3, ("filters", "target_filters", "json", False))
+            nested["target"].append(("targetType", "DBSYSTEM", "literal", False))
         for node in operations.nodes(fn):
             if isinstance(node, ast.Call):
                 target = ast.unparse(node.func)
@@ -439,6 +471,9 @@ def generate(row):
         if "confirmation" in op:
             op["confirmation"] = [([rename.get(n, n) for n in names], msg)
                                   for names, msg in op["confirmation"]]
+    if path in {"ce cluster create", "ce node-pool create", "ce node-pool update"}:
+        pairs = re.findall(r"Cannot specify --([a-z-]+) without --([a-z-]+)", inspect.getsource(fn))
+        op["requires"] = [(a.replace("-", "_"), b.replace("-", "_")) for a, b in pairs]
     if nonblank:
         op["nonblank"] = nonblank
     if fixed:
@@ -458,6 +493,8 @@ def generate(row):
                     wire += ".publicKeyContent"
                 source, kind = files[source], "file"
             if source in nested:
+                if path.startswith("ce ") and source in {"node_config_details", "options"}:
+                    bindings.append((wire, "", "object"))
                 for key, arg, typ, include_null in nested[source]:
                     member = wire + "." + key
                     bindings.append((member, arg, typ))

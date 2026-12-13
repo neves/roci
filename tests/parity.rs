@@ -1649,3 +1649,33 @@ fn missing_certificate_prevents_upload() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(out.stdout.is_empty() && !out.stderr.is_empty());
 }
+
+#[test]
+fn cluster_and_node_pool_nested_options() {
+    for (key, extra, body) in [
+        (
+            "ce cluster create",
+            r#"--endpoint-subnet-id subnet --endpoint-nsg-ids ["group"] --dashboard-enabled true --pods-cidr 10.0.0.0/16"#,
+            r#"{"name": "example0", "compartmentId": "example1", "vcnId": "example2", "kubernetesVersion": "example3", "endpointConfig": {"subnetId": "subnet", "nsgIds": ["group"]}, "options": {"addOns": {"isKubernetesDashboardEnabled": true}, "kubernetesNetworkConfig": {"podsCidr": "10.0.0.0/16"}}}"#,
+        ),
+        (
+            "ce node-pool update",
+            r#"--size 3 --nsg-ids ["group"]"#,
+            r#"{"nodeConfigDetails": {"size": 3, "nsgIds": ["group"]}}"#,
+        ),
+    ] {
+        let mut case = generated_case(key);
+        case.argv
+            .extend(extra.split_whitespace().map(str::to_owned));
+        case.request.as_mut().unwrap().body = body.to_owned();
+        check(&case).unwrap();
+    }
+    let mut case = generated_case("ce node-pool update");
+    case.argv.extend(["--max-pods-per-node".into(), "3".into()]);
+    case.request = None;
+    case.stdout.clear();
+    case.exit_code = 1;
+    case.stderr =
+        "UsageError: Cannot specify --max-pods-per-node without --pod-subnet-ids\n".into();
+    check(&case).unwrap();
+}

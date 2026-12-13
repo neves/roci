@@ -136,6 +136,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    for &(option, required) in &op.requires {
+        if values.contains_key(option) && !values.contains_key(required) {
+            eprintln!(
+                "UsageError: Cannot specify --{} without --{}",
+                option.replace('_', "-"),
+                required.replace('_', "-")
+            );
+            return ExitCode::FAILURE;
+        }
+    }
     for &name in &op.nonblank {
         if values
             .get(name)

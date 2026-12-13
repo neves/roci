@@ -18,6 +18,8 @@ pub struct Operation {
     #[serde(default)]
     pub nonblank: Vec<&'static str>,
     #[serde(default)]
+    pub requires: Vec<(&'static str, &'static str)>,
+    #[serde(default)]
     pub nullable: Vec<&'static str>,
     pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,

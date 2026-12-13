@@ -82,6 +82,9 @@ ccc upgrade-schedule delete
 ccc upgrade-schedule get
 ccc upgrade-schedule list
 ccc upgrade-schedule update
+ce cluster create
+ce node-pool create
+ce node-pool update
 certificates certificate-authority-bundle get
 certificates certificate-bundle get
 certs-mgmt certificate create-by-importing-config
@@ -666,6 +669,7 @@ media-services media-workflow-task-declaration list
 monitoring alarm create
 monitoring alarm update
 monitoring metric-data summarize-metrics-data
+mysql channel create-from-mysql
 mysql db-system clone
 mysql db-system create
 mysql db-system import
