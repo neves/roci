@@ -13,6 +13,8 @@ pub struct Operation {
     #[serde(default)]
     pub stdout_errors: bool,
     #[serde(default)]
+    pub json_parameter_names: HashMap<&'static str, &'static str>,
+    #[serde(default)]
     pub file_only: bool,
     pub upload: Option<&'static str>,
     pub payload: Option<(&'static str, bool)>,

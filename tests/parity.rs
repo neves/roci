@@ -3999,3 +3999,86 @@ fn os_management_analytics_requires_a_metric_name() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn data_integration_weekly_schedules_send_nested_days_and_aliases() {
+    for (args, method, path, body, headers) in [
+        (
+            vec![
+                "create-weekly-frequency",
+                "--workspace-id",
+                "ws",
+                "--application-key",
+                "app",
+                "--name",
+                "schedule",
+                "--identifier",
+                "SCHEDULE",
+                "--frequency",
+                "weekly",
+                "--days",
+                r#"["MONDAY","WEDNESDAY"]"#,
+                "--frequency-details-time",
+                r#"{"hour":8,"minute":15}"#,
+                "--is-daylight-adj-enabled",
+                "false",
+            ],
+            "POST",
+            "/20200430/workspaces/ws/applications/app/schedules",
+            r#"{"frequencyDetails": {"frequency": "WEEKLY", "time": {"hour": 8, "minute": 15}, "days": ["MONDAY", "WEDNESDAY"], "modelType": "WEEKLY"}, "name": "schedule", "identifier": "SCHEDULE", "isDaylightAdjustmentEnabled": false}"#,
+            serde_json::json!({}),
+        ),
+        (
+            vec![
+                "update-weekly-frequency",
+                "--workspace-id",
+                "ws",
+                "--application-key",
+                "app",
+                "--schedule-key",
+                "sched",
+                "--key",
+                "key",
+                "--object-version",
+                "3",
+                "--force",
+                "--if-match",
+                "tag",
+                "--days",
+                r#"["FRIDAY"]"#,
+            ],
+            "PUT",
+            "/20200430/workspaces/ws/applications/app/schedules/sched",
+            r#"{"frequencyDetails": {"days": ["FRIDAY"], "modelType": "WEEKLY"}, "key": "key", "objectVersion": 3}"#,
+            serde_json::json!({"if-match":"tag"}),
+        ),
+    ] {
+        let mut argv = vec!["data-integration", "schedule"];
+        argv.extend(args);
+        argv.extend(["--query", "data.key", "--raw-output"]);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"data-integration-weekly-schedule-request",
+            "argv":argv,
+            "request":{"method":method,"path":path,"body":body,"headers":headers,"reply":{"key":"sample-key"}},
+            "stdout":"sample-key\n",
+            "stderr":"",
+            "exitCode":0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn data_integration_weekly_schedules_report_the_reference_days_field() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"data-integration-weekly-schedule-invalid-days",
+        "argv":["data-integration","schedule","create-weekly-frequency","--workspace-id","ws",
+                "--application-key","app","--name","schedule","--identifier","SCHEDULE","--days","bad"],
+        "stdout":"Parameter 'frequency_details_days' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n",
+        "stderr":"",
+        "exitCode":1,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}

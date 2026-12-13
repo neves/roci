@@ -101,7 +101,12 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                                     "create_application" | "update_application" | "create_run"
                                 )) =>
                     {
-                        parse_named(source, raw)
+                        let name = op
+                            .json_parameter_names
+                            .get(source)
+                            .copied()
+                            .unwrap_or(source);
+                        parse_named(name, raw)
                             .map_err(|error| crate::output::StdoutError(error.to_string()))?
                     }
                     "json" if op.name == "create_data_guard_association" => {

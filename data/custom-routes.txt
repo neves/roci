@@ -168,12 +168,14 @@ data-integration schedule create-daily-frequency
 data-integration schedule create-hourly-frequency
 data-integration schedule create-monthly-frequency
 data-integration schedule create-monthly-rule-frequency
+data-integration schedule create-weekly-frequency
 data-integration schedule update
 data-integration schedule update-custom-frequency
 data-integration schedule update-daily-frequency
 data-integration schedule update-hourly-frequency
 data-integration schedule update-monthly-frequency
 data-integration schedule update-monthly-rule-frequency
+data-integration schedule update-weekly-frequency
 data-integration task create-pipeline-task
 data-integration task create-task-from-rest-task
 data-integration task create-task-from-sql-task

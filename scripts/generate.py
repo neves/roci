@@ -48,7 +48,7 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body, op):
+def capture(argv, body, op, *, accepted=False):
     seen = []
     payloads = []
     headers = {}
@@ -77,7 +77,7 @@ def capture(argv, body, op):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
-        if op.get("render_response_headers") and request.method == "POST":
+        if accepted and request.method == "POST":
             response.status_code = 202
             response.headers["opc-work-request-id"] = "work-example"
             response._content = b""
@@ -183,7 +183,7 @@ def capture(argv, body, op):
             op["no_payload"] = True
         elif not op.get("payload") and not op.get("upload") and not payloads[0].startswith("{"):
             return None
-        metadata = dict(status=202, work="work-example") if op.get("render_response_headers") else {}
+        metadata = dict(status=202, work="work-example") if accepted else {}
         return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0], **metadata,
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
@@ -388,6 +388,10 @@ def generate(row):
     object_restore = path == "os object restore"
     object_copy = path == "os object copy"
     object_reencrypt = path == "os object reencrypt"
+    weekly_schedule = path in {
+        "data-integration schedule create-weekly-frequency",
+        "data-integration schedule update-weekly-frequency",
+    }
     os_package_update = path.startswith("os-management-hub ") and path.removeprefix("os-management-hub ") in {
         "dynamic-set update-packages",
         "install-all-windows-updates-in-compartment",
@@ -624,7 +628,7 @@ def generate(row):
     if not model and not download and response not in ("dict(str, object)", "str", "Empty"):
         return "unmapped model"
     op = operations.operation(client, row["operation"])
-    if os_package_update or path == "os-management-hub managed-instance summarize-analytics":
+    if weekly_schedule or os_package_update or path == "os-management-hub managed-instance summarize-analytics":
         op.update(render_response_headers=True, stdout_errors=True)
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
@@ -735,6 +739,8 @@ def generate(row):
         unconditional = {ast.unparse(node.targets[0]) for node in root.body if isinstance(node, ast.Assign)}
         optional = {p["name"] for p in options if not p.get("required")}
         public = {p["name"]: p["type"] for p in options}
+        json_options = {p["name"] for p in options if p["type"] == "complex type" and not p.get("multiple")}
+        callback_names = {name: original for original, name in rename.items()}
         bindings, nullable = [], []
         for wire, source, kind in op["body"]:
             target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
@@ -772,8 +778,10 @@ def generate(row):
                 source, kind = inverted[source], "inverted"
             elif kind in ("int", "float", "bool") and public.get(source) == "text":
                 kind = "str"
-            elif os_package_update and kind == "strings" and public.get(source) == "complex type":
+            elif kind == "strings" and source in json_options:
                 kind = "json"
+                if source in callback_names:
+                    op.setdefault("json_parameter_names", {})[source] = callback_names[source]
             if target in unconditional and (source in optional or source not in public and source not in fixed) and kind not in ("literal", "object", "inverted"):
                 nullable.append(wire)
             bindings.append((wire, source, kind))
@@ -988,6 +996,8 @@ def generate(row):
     if os_package_update:
         flag = next(p["flags"][0] for p in options if p["name"] in {"update_types", "windows_update_types"})
         argv.extend([flag, '["SECURITY","BUGFIX"]'])
+    if weekly_schedule:
+        argv.extend(["--days", '["MONDAY","FRIDAY"]'])
     if certificate:
         with tempfile.TemporaryDirectory() as folder:
             index = argv.index("--output-file-path") + 1
@@ -1007,7 +1017,7 @@ def generate(row):
             if case:
                 case.update(argv=argv, files=inputs)
     else:
-        case = capture(argv, body, op)
+        case = capture(argv, body, op, accepted=os_package_update)
     if case is None:
         return "reference callback"
     if write and not op.get("payload") and not (upload or file_input):
