@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37au.** Take the first open item, split broad items into smaller
+**Start with R37.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -245,7 +245,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37ar** Replay OS Management Hub analytics filters, metrics and response metadata.
 - [x] **R37as** Bind Data Integration weekly schedule fields and option aliases.
 - [x] **R37at** Project Data Integration schedule frequency response variants.
-- [ ] **R37au** Resolve the database home before Database patch and patch-history requests.
+- [x] **R37au** Resolve the database home before Database patch and patch-history requests.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

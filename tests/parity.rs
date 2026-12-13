@@ -4157,3 +4157,111 @@ fn data_integration_schedule_requires_the_frequency_discriminator() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn database_patch_commands_resolve_the_db_home_before_the_signed_request() {
+    for (args, path, reply, stdout) in [
+        (
+            vec![
+                "patch",
+                "get",
+                "by-database",
+                "--patch-id",
+                "patch",
+                "--query",
+                "data.id",
+                "--raw-output",
+            ],
+            "/20160918/dbHomes/home/patches/patch",
+            serde_json::json!({"id":"patch"}),
+            "patch\n",
+        ),
+        (
+            vec![
+                "patch-history",
+                "list",
+                "by-database",
+                "--query",
+                "data[0].id",
+                "--raw-output",
+            ],
+            "/20160918/dbHomes/home/patchHistoryEntries",
+            serde_json::json!([{"id":"history"}]),
+            "history\n",
+        ),
+    ] {
+        let mut argv = vec!["db"];
+        argv.extend(args);
+        argv.extend(["--database-id", "database"]);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"database-patch-db-home-lookup",
+            "argv":argv,
+            "request":{"path":"/20160918/databases/database","reply":{"dbHomeId":"home"},
+                       "pages":[{"path":path,"status":200,"reply":reply}]},
+            "stdout":stdout,
+            "stderr":"",
+            "exitCode":0,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn database_patch_commands_reject_missing_or_blank_db_homes() {
+    for (home, stdout) in [
+        (
+            serde_json::Value::Null,
+            "ValueError: Parameter dbHomeId cannot be None, whitespace or empty string\n",
+        ),
+        (
+            serde_json::json!("  "),
+            "UsageError: Parameter --db-home-id cannot be whitespace or empty string\n",
+        ),
+    ] {
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"database-patch-missing-db-home",
+            "argv":["db","patch","list","by-database","--database-id","database"],
+            "request":{"path":"/20160918/databases/database","reply":{"dbHomeId":home}},
+            "stdout":stdout,
+            "stderr":"",
+            "exitCode":1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn database_patch_commands_follow_reference_validation_order() {
+    for (args, request, stdout) in [
+        (
+            vec!["patch","get","by-database","--database-id","db","--patch-id"," "],
+            Some(serde_json::json!({"path":"/20160918/databases/db","reply":{"dbHomeId":"home"}})),
+            "UsageError: Parameter --patch-id cannot be whitespace or empty string\n",
+        ),
+        (
+            vec!["patch","list","by-database","--database-id"," "],
+            Some(serde_json::json!({"path":"/unused","reply":null,"expectedRequests":0})),
+            "ValueError: Parameter databaseId cannot be None, whitespace or empty string\n",
+        ),
+        (
+            vec!["patch","list","by-database"],
+            None,
+            "Usage: oci db patch list by-database [OPTIONS]\n\nError: Missing option(s) --database-id.\n",
+        ),
+    ] {
+        let mut argv=vec!["db"];
+        argv.extend(args);
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id":"database-patch-validation-order",
+            "argv":argv,
+            "request":request,
+            "stdout":stdout,
+            "stderr":"",
+            "exitCode":1,
+        }))
+        .unwrap();
+        check(&case).unwrap();
+    }
+}

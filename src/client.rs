@@ -197,6 +197,7 @@ pub fn execute<'a>(
             | "get_log_analytics_log_group"
             | "update_log_analytics_log_group"
     );
+    let stdout_errors = op.stdout_errors;
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -457,6 +458,12 @@ pub fn execute<'a>(
         )
         .into());
     }
+    if op.lookup_db_home && args["database_id"][0].trim().is_empty() {
+        return Err(crate::output::StdoutError(
+            "ValueError: Parameter databaseId cannot be None, whitespace or empty string".into(),
+        )
+        .into());
+    }
     let default_copy_region = object_copy
         .then(|| opts.region.clone().or_else(|| cache_defaults.0.clone()))
         .flatten();
@@ -496,6 +503,10 @@ pub fn execute<'a>(
             .collect();
     if !namespace_parameters.is_empty() {
         op = &reads["os ns get"];
+    }
+    let mut lookup_db_home = op.lookup_db_home;
+    if lookup_db_home {
+        op = &reads["db database get"];
     }
     // The request target uses the remote name, while the upload reads the original path.
     if let Some(name) = params.remove("upload_name") {
@@ -672,7 +683,7 @@ pub fn execute<'a>(
                             || object_reencrypt
                             || object_copy
                             || log_group_by_id
-                            || op.stdout_errors
+                            || stdout_errors
                         {
                             crate::output::StdoutError(err.to_string()).into()
                         } else {
@@ -786,6 +797,33 @@ pub fn execute<'a>(
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if lookup_db_home {
+            let db_home = data["db-home-id"].as_str().ok_or_else(|| {
+                crate::output::StdoutError(
+                    "ValueError: Parameter dbHomeId cannot be None, whitespace or empty string"
+                        .into(),
+                )
+            })?;
+            params.remove("database_id");
+            params.insert("db_home_id".into(), vec![db_home.into()]);
+            if let Some(blank) = ["db_home_id", "patch_id", "patch_history_entry_id"]
+                .into_iter()
+                .find(|name| {
+                    params
+                        .get(*name)
+                        .is_some_and(|values| values[0].trim().is_empty())
+                })
+            {
+                return Err(crate::output::StdoutError(format!(
+                    "UsageError: Parameter --{} cannot be whitespace or empty string",
+                    blank.replace('_', "-")
+                ))
+                .into());
+            }
+            lookup_db_home = false;
+            op = operation;
+            continue;
+        }
         if let Some(parameter) = namespace_parameters.pop_front() {
             let Some(namespace) = data.as_str().filter(|namespace| !namespace.is_empty()) else {
                 return Err(crate::namespace::missing_namespace(command, parameter).into());

@@ -30,6 +30,8 @@ pub struct Exchange {
     #[serde(default, rename = "omitRegion")]
     omit_region: bool,
     pub request_id: Option<String>,
+    #[serde(rename = "expectedRequests")]
+    expected_requests: Option<usize>,
     token: Option<String>,
     pub etag: Option<String>,
     pub work: Option<String>,
@@ -366,21 +368,26 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         let output = command.output();
         server.unblock();
         let observed = handler.join().unwrap();
-        let expected = 1
-            + exchange.namespaces.len()
-            + usize::from(exchange.preflight.unwrap_or(exchange.binary.is_some()))
-            + exchange.prior.len()
-            + exchange.pages.len();
+        let output = output.map_err(|e| e.to_string())?;
+        let expected = exchange.expected_requests.unwrap_or(
+            1 + exchange.namespaces.len()
+                + usize::from(exchange.preflight.unwrap_or(exchange.binary.is_some()))
+                + exchange.prior.len()
+                + exchange.pages.len(),
+        );
         if observed.len() != expected {
             return Err(format!(
-                "expected {expected} requests, got {}",
-                observed.len()
+                "expected {expected} requests, got {}; exit {}; stdout: {}; stderr: {}",
+                observed.len(),
+                output.status.code().unwrap_or_default(),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
             ));
         }
         for result in observed {
             result?;
         }
-        let mut output = output.map_err(|e| e.to_string())?;
+        let mut output = output;
         if [
             b"ServiceError:".as_slice(),
             b"TransientServiceError:",

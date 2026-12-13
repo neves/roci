@@ -102,6 +102,7 @@ fn main() -> ExitCode {
                 if parameters::image_transfer(path)
                     || parameters::log_analytics_group_by_id(path)
                     || path == parameters::OS_MANAGEMENT_ANALYTICS
+                    || (path.starts_with("db patch") && path.ends_with(" by-database"))
                     || matches!(path, "os object list" | "os object list-object-versions") =>
             {
                 println!("{message}");

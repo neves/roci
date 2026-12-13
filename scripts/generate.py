@@ -48,7 +48,7 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body, op, *, accepted=False):
+def capture(argv, body, op, *, accepted=False, lookup_db_home=False):
     seen = []
     payloads = []
     headers = {}
@@ -77,6 +77,11 @@ def capture(argv, body, op, *, accepted=False):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if lookup_db_home and len(seen) == 1:
+            response._content = b'{"dbHomeId":"example-home"}'
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if accepted and request.method == "POST":
             response.status_code = 202
             response.headers["opc-work-request-id"] = "work-example"
@@ -125,6 +130,12 @@ def capture(argv, body, op, *, accepted=False):
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+    if lookup_db_home:
+        if result.exit_code or result.stderr or [method for method, _ in seen] != ["GET", "GET"]:
+            return None
+        request = dict(path=seen[0][1], reply={"dbHomeId": "example-home"},
+                       pages=[dict(path=seen[1][1], status=200, reply=body)])
+        return dict(argv=argv, request=request, stdout=result.stdout, stderr="", exitCode=0)
     if write_wait:
         if result.exit_code or len(seen) != 2 or seen[1][0] != "GET":
             return None
@@ -392,6 +403,25 @@ def generate(row):
         "data-integration schedule create-weekly-frequency",
         "data-integration schedule update-weekly-frequency",
     }
+    lookup_db_home = path.startswith("db patch") and path.endswith(" by-database")
+    if lookup_db_home:
+        # The public Database commands first resolve databaseId to dbHomeId,
+        # then call the corresponding DB home operation. Reuse that operation
+        # model while retaining the public command's argument bindings.
+        operation_by_command = {
+            "db patch get by-database": "get_db_home_patch",
+            "db patch list by-database": "list_db_home_patches",
+            "db patch-history get by-database": "get_db_home_patch_history_entry",
+            "db patch-history list by-database": "list_db_home_patch_history_entries",
+        }
+        row["operation"] = operation_by_command[path]
+        response_by_command = {
+            "db patch get by-database": "Patch",
+            "db patch list by-database": "list[PatchSummary]",
+            "db patch-history get by-database": "PatchHistoryEntry",
+            "db patch-history list by-database": "list[PatchHistoryEntrySummary]",
+        }
+        row["response"] = response_by_command[path]
     os_package_update = path.startswith("os-management-hub ") and path.removeprefix("os-management-hub ") in {
         "dynamic-set update-packages",
         "install-all-windows-updates-in-compartment",
@@ -630,6 +660,8 @@ def generate(row):
     op = operations.operation(client, row["operation"])
     if weekly_schedule or os_package_update or path == "os-management-hub managed-instance summarize-analytics":
         op.update(render_response_headers=True, stdout_errors=True)
+    if lookup_db_home:
+        op.update(lookup_db_home=True, render_response_headers=True, stdout_errors=True)
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
     if write and confirmation:
@@ -789,6 +821,9 @@ def generate(row):
             op["nullable"] = nullable
         op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
+    if lookup_db_home:
+        names.discard("database_id")
+        names.add("db_home_id")
     if path.startswith("model-deployment inference-result "):
         op["payload"] = ["request_body", True]
         op["nonblank"] = ["model_deployment_id"]
@@ -1017,7 +1052,7 @@ def generate(row):
             if case:
                 case.update(argv=argv, files=inputs)
     else:
-        case = capture(argv, body, op, accepted=os_package_update)
+        case = capture(argv, body, op, accepted=os_package_update, lookup_db_home=lookup_db_home)
     if case is None:
         return "reference callback"
     if write and not op.get("payload") and not (upload or file_input):

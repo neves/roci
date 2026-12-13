@@ -373,6 +373,10 @@ db node reset
 db node soft-reset
 db node start
 db node stop
+db patch get by-database
+db patch list by-database
+db patch-history get by-database
+db patch-history list by-database
 db pdb-conversion-history get
 db pluggable-database convert-to-regular
 db pluggable-database create

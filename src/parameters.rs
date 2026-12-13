@@ -347,10 +347,12 @@ mod tests {
                     for (_, key) in op.path_params {
                         // The reference validates this ID after loading the client profile.
                         let deferred = log_analytics_group_by_id(&path) && key == "log_group_id";
+                        let resolved_database_id = op.lookup_db_home && key == "db_home_id";
                         assert!(
-                            options
-                                .iter()
-                                .any(|p| p.name == key && (p.required || deferred)),
+                            resolved_database_id
+                                || options
+                                    .iter()
+                                    .any(|p| p.name == key && (p.required || deferred)),
                             "{path}: {key}"
                         );
                     }
