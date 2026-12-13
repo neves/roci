@@ -16,6 +16,7 @@ mod parameters;
 mod parser;
 mod query;
 mod rc;
+mod resource;
 mod service_error;
 mod signer;
 mod table;

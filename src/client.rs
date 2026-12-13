@@ -135,8 +135,15 @@ pub fn execute<'a>(
         .timeout_connect(timeouts.0)
         .timeout_read(timeouts.1)
         .build();
-    let (mut url, key_id, key) = if opts.auth.as_deref() == Some("instance_principal") {
-        let principal = crate::instance::acquire(&agent, opts.federation)?;
+    let (mut url, key_id, key) = if matches!(
+        opts.auth.as_deref(),
+        Some("instance_principal" | "resource_principal")
+    ) {
+        let principal = if opts.auth.as_deref() == Some("resource_principal") {
+            crate::resource::acquire()?
+        } else {
+            crate::instance::acquire(&agent, opts.federation)?
+        };
         let origin = match opts.endpoint {
             Some(origin) => origin,
             None => crate::endpoint::origin(

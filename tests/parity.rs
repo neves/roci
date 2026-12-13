@@ -346,3 +346,92 @@ fn invalid_key_identifier_is_rejected_before_transport() {
         .unwrap();
     assert_eq!(result.stderr, b"invalid signing key identifier\n");
 }
+
+#[test]
+fn resource_principals_use_inline_or_file_credentials() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let home = tempfile::tempdir().unwrap();
+    let key = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
+    let pem = home.path().join("key");
+    let rpst = home.path().join("rpst");
+    std::fs::write(&pem, key.as_bytes()).unwrap();
+    std::fs::write(&rpst, token).unwrap();
+    for file in [true, false] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+        command
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "2.2")
+            .env("OCI_RESOURCE_PRINCIPAL_REGION", "us-ashburn-1")
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPST",
+                if file { rpst.to_str().unwrap() } else { token },
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM",
+                if file {
+                    pem.to_str().unwrap()
+                } else {
+                    key.as_str()
+                },
+            )
+            .args(["iam", "region", "list", "--auth", "resource_principal"]);
+        let exchange = serde_json::from_value(
+            serde_json::json!({"path":"/20160918/regions","reply":[],"token":token}),
+        )
+        .unwrap();
+        let result = support::run(&mut command, &exchange).unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(result.stderr.is_empty());
+    }
+}
+
+#[test]
+fn malformed_resource_credentials_stop_before_transport() {
+    for (version, token, key, pass, reason) in [
+        ("", "", "", "", "is not defined"),
+        (
+            "unknown",
+            "",
+            "",
+            "",
+            "Unsupported OCI_RESOURCE_PRINCIPAL_VERSION",
+        ),
+        ("2.2", "", "", "", "session_token was not provided"),
+        ("2.2", "mock", "", "", "private_key must be provided"),
+        ("2.2", "mock", "bad", "pass", "InvalidPrivateKey"),
+        ("2.2", "mock", "bad", "/missing/example/roci/mock", ""),
+        ("2.2", "mock", "valid", "", "Not enough segments"),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .args(["iam", "region", "list", "--auth", "resource_principal"]);
+        for (k, v) in [
+            ("VERSION", version),
+            ("RPST", token),
+            ("PRIVATE_PEM", key),
+            ("PRIVATE_PEM_PASSPHRASE", pass),
+        ] {
+            if v == "valid" {
+                use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+                cmd.env(
+                    format!("OCI_RESOURCE_PRINCIPAL_{k}"),
+                    support::key()
+                        .to_pkcs8_pem(LineEnding::LF)
+                        .unwrap()
+                        .as_str(),
+                );
+            } else if !v.is_empty() {
+                cmd.env(format!("OCI_RESOURCE_PRINCIPAL_{k}"), v);
+            }
+        }
+        let result = cmd.output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(
+            !result.stderr.is_empty() && String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+    }
+}

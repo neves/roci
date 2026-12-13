@@ -33,7 +33,7 @@ pub fn select(
     };
     if !matches!(
         mode.as_str(),
-        "api_key" | "security_token" | "instance_principal"
+        "api_key" | "security_token" | "instance_principal" | "resource_principal"
     ) {
         eprintln!("roci: authentication mode {mode} is not implemented yet");
         return Err(ExitCode::from(3));
