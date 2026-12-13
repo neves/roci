@@ -279,7 +279,7 @@ def bind_waiter(command, row, client, op, rename):
     return None
 
 
-def write_fields(command, options):
+def write_fields(command, options, variable="_details"):
     params = {p["name"]: p for p in options}
     fields = []
     assignments = [n for n in operations.nodes(inspect.unwrap(command.callback)) if isinstance(n, ast.Assign)]
@@ -289,7 +289,7 @@ def write_fields(command, options):
         while isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant):
             parts.insert(0,dest.slice.value)
             dest = dest.value
-        if not parts or not isinstance(dest, ast.Name) or dest.id != "_details":
+        if not parts or not isinstance(dest, ast.Name) or dest.id != variable:
             continue
         wire = ".".join(parts)
         value = node.value
@@ -301,6 +301,8 @@ def write_fields(command, options):
             source, kind = value.value, "literal"
         elif isinstance(value, ast.Call) and getattr(value.func, "attr", None) == "parse_json_parameter":
             source, kind = value.args[1].id, "json"
+        elif variable == "details" and isinstance(value, ast.Name) and value.id == "_source_encryption_key_location_details":
+            source, kind = "hsm_password", "external_key"
         elif isinstance(value, ast.Name) and value.id in params:
             source = value.id
             kind = {"boolean": "bool", "integer": "int", "float": "float"}.get(params[source]["type"], "str")
@@ -537,7 +539,13 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if path in {"bv backup copy", "bv boot-volume-backup copy"}:
+        if path.startswith("db data-guard-association create "):
+            op["body"] = write_fields(command, inner, "details")
+            nested["data_collection_options"] = [
+                ("isDiagnosticsEventsEnabled", "is_diagnostics_events_enabled", "bool", False),
+                ("isHealthMonitoringEnabled", "is_health_monitoring_enabled", "bool", False),
+                ("isIncidentLogsEnabled", "is_incident_logs_enabled", "bool", False)]
+        elif path in {"bv backup copy", "bv boot-volume-backup copy"}:
             nonblank.append("volume_backup_id" if path == "bv backup copy" else "boot_volume_backup_id")
             op["body"] = [("destinationRegion", "destination_region", "str"),
                           ("displayName", "display_name", "str"), ("kmsKeyId", "kms_key_id", "str")]

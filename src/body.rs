@@ -69,11 +69,17 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                         member.clone()
                     }
                     "strings" => serde_json::json!(items),
+                    "external_key" => {
+                        serde_json::json!({"hsmPassword":raw,"providerType":"EXTERNAL"})
+                    }
                     "secret" => serde_json::json!({"valueType":"SECRETID","secretId":raw}),
                     "str" => Value::String(raw.clone()),
                     "wallet" if !std::path::Path::new(raw).is_file() => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
                     "file" | "wallet" | "tf_state" => Value::String(read_field(kind, raw)?),
+                    "json" if op.name == "create_data_guard_association" => {
+                        parse_named(source, raw)?
+                    }
                     _ => parse(source, raw)?,
                 }
             }

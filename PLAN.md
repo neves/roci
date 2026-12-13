@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R37y.** Take the first open item, split broad items into smaller
+**Start with R37z.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -223,7 +223,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37v** Bind IAM tag lifecycle actions and group membership requests.
 - [x] **R37w** Bind SDK update bodies, backup-copy region routing and enrichment job waiters.
 - [x] **R37x** Reproduce the two Cloud Bridge asset source callback errors before transport.
-- [ ] **R37y** Build Data Guard details for existing and new systems and VM clusters.
+- [x] **R37y** Build Data Guard details for existing and new systems and VM clusters.
+- [ ] **R37z** Bind inference JSON bodies and streamed prediction responses.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

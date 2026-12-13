@@ -2395,3 +2395,25 @@ fn cloud_bridge_callback_failures() {
         }
     }
 }
+
+#[test]
+fn data_guard_nested_details() {
+    for (variant,flags,fields) in [
+        ("from-existing-vm-cluster","--hsm-password synthetic",r#", "sourceEncryptionKeyLocationDetails": {"hsmPassword": "synthetic", "providerType": "EXTERNAL"}}"#),
+        ("with-new-db-system","--is-health-monitoring-enabled true --is-diagnostics-events-enabled false --fault-domains []",r#", "faultDomains": [], "dataCollectionOptions": {"isDiagnosticsEventsEnabled": false, "isHealthMonitoringEnabled": true}}"#),
+    ]{
+        let mut case=generated_case(&format!("db data-guard-association create {variant}"));
+        case.argv.extend(flags.split_whitespace().map(str::to_owned));
+        let body=&mut case.request.as_mut().unwrap().body;
+        assert_eq!(body.pop(),Some('}'));
+        body.push_str(fields);
+        check(&case).unwrap();
+    }
+    let mut case = generated_case("db data-guard-association create with-new-db-system");
+    case.argv.extend(["--fault-domains".into(), "bad".into()]);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout.clear();
+    case.stderr="Parameter 'fault_domains' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
+    check(&case).unwrap();
+}

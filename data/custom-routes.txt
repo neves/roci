@@ -298,6 +298,9 @@ db cloud-exa-infra get
 db cloud-exa-infra update
 db cloud-vm-cluster list
 db cloud-vm-cluster update
+db data-guard-association create from-existing-db-system
+db data-guard-association create from-existing-vm-cluster
+db data-guard-association create with-new-db-system
 db data-guard-association failover
 db data-guard-association reinstate
 db data-guard-association switchover
