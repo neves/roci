@@ -1,5 +1,6 @@
 """Extract routes only for commands with an offline verification case."""
 import ast
+import re
 import inspect
 import json
 from pathlib import Path
@@ -96,8 +97,11 @@ def operation(client, method):
     if model_name in ("Drg", "Bucket", "BucketSummary", "NamespaceMetadata", "RecordCollection"):
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
+    # Resolve the default (IPv4) branch of the SDK's dual-stack templates.
+    template = re.sub(r"\{dualStack\?[^:]*:([^}]*)\}", r"\1", settings["service_endpoint_template"])
+    domain = template.removeprefix("https://").replace("{secondLevelDomain}", "{domain}").lower()
     return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=service,
-                domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
+                domain=domain,
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
                 response=fields["response"], query=query, **({"repeated": repeated} if repeated else {}))
 

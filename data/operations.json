@@ -57,7 +57,7 @@
       ]
     ],
     "service": "virtual_network",
-    "domain": "iaas",
+    "domain": "iaas.{region}.{domain}",
     "name": "get_drg",
     "path": "/20160918/drgs/{drgId}",
     "response": "Drg",
@@ -137,7 +137,7 @@
     ],
     "path_params": [],
     "service": "virtual_network",
-    "domain": "iaas",
+    "domain": "iaas.{region}.{domain}",
     "name": "create_drg",
     "path": "/20160918/drgs",
     "response": "Drg",
@@ -176,7 +176,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "get_object",
     "path": "/n/{namespaceName}/b/{bucketName}/o/{objectName}",
     "response": "stream",
@@ -232,7 +232,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "delete_bucket",
     "path": "/n/{namespaceName}/b/{bucketName}",
     "response": "Empty",
@@ -301,7 +301,7 @@
       ]
     ],
     "service": "dns",
-    "domain": "dns",
+    "domain": "dns.{region}.oci.{domain}",
     "name": "patch_zone_records",
     "path": "/20180115/zones/{zoneNameOrId}/records",
     "response": "RecordCollection",
@@ -359,7 +359,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "update_namespace_metadata",
     "path": "/n/{namespaceName}",
     "response": "NamespaceMetadata",
@@ -559,7 +559,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "create_bucket",
     "path": "/n/{namespaceName}/b",
     "response": "Bucket",
@@ -623,7 +623,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "list_buckets",
     "path": "/n/{namespaceName}/b",
     "response": "list[BucketSummary]",
@@ -787,7 +787,7 @@
       ]
     ],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "get_bucket",
     "path": "/n/{namespaceName}/b/{bucketName}",
     "response": "Bucket",
@@ -805,7 +805,7 @@
     "model": [],
     "path_params": [],
     "service": "identity",
-    "domain": "identity",
+    "domain": "identity.{region}.oci.{domain}",
     "name": "list_regions",
     "path": "/20160918/regions",
     "response": "list[Region]",
@@ -818,7 +818,7 @@
     "model": [],
     "path_params": [],
     "service": "object_storage",
-    "domain": "objectstorage",
+    "domain": "objectstorage.{region}.{domain}",
     "name": "get_namespace",
     "path": "/n",
     "response": "str",

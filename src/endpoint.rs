@@ -2,7 +2,7 @@ use crate::Result;
 use url::Url;
 const REGIONS: &str = include_str!("../data/regions.txt");
 
-pub fn origin(service: &str, region: &str) -> Result<String> {
+pub fn origin(template: &str, region: &str) -> Result<String> {
     let region = region.to_ascii_lowercase();
     if region.is_empty()
         || !region
@@ -11,14 +11,22 @@ pub fn origin(service: &str, region: &str) -> Result<String> {
     {
         return Err("invalid region".into());
     }
+    let expand = |name: &str, domain: &str| {
+        format!(
+            "https://{}",
+            template
+                .replace("{region}", name)
+                .replace("{domain}", domain)
+        )
+    };
     for line in REGIONS.lines() {
         let (alias, rest) = line.split_once(' ').unwrap();
         let (name, domain) = rest.split_once(' ').unwrap();
         if region == alias || region == name {
-            return Ok(format!("https://{service}.{name}.{domain}"));
+            return Ok(expand(name, domain));
         }
     }
-    Ok(format!("https://{service}.{region}.oraclecloud.com"))
+    Ok(expand(&region, "oraclecloud.com"))
 }
 
 pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
@@ -63,12 +71,28 @@ mod tests {
             ("zz-new-1", "identity.zz-new-1.oraclecloud.com"),
         ] {
             assert_eq!(
-                origin("identity", region).unwrap(),
+                origin("identity.{region}.{domain}", region).unwrap(),
                 format!("https://{host}")
             );
         }
-        assert!(origin("identity", "").is_err());
-        assert!(origin("identity", "bad/path").is_err());
+        assert!(origin("identity.{region}.{domain}", "").is_err());
+        assert!(origin("identity.{region}.{domain}", "bad/path").is_err());
+    }
+
+    #[test]
+    fn sdk_endpoint_templates_preserve_service_and_realm_labels() {
+        assert_eq!(
+            origin("identity.{region}.oci.{domain}", "iad").unwrap(),
+            "https://identity.us-ashburn-1.oci.oraclecloud.com"
+        );
+        assert_eq!(
+            origin("example.{region}.ocp.{domain}", "uk-gov-london-1").unwrap(),
+            "https://example.uk-gov-london-1.ocp.oraclegovcloud.uk"
+        );
+        assert_eq!(
+            origin("csaap-e.oracle.com", "phx").unwrap(),
+            "https://csaap-e.oracle.com"
+        );
     }
 
     #[test]
@@ -77,8 +101,8 @@ mod tests {
         for line in REGIONS.lines() {
             let cols: Vec<_> = line.split_whitespace().collect();
             assert_eq!(
-                origin("identity", cols[0]).unwrap(),
-                origin("identity", cols[1]).unwrap()
+                origin("identity.{region}.{domain}", cols[0]).unwrap(),
+                origin("identity.{region}.{domain}", cols[1]).unwrap()
             );
         }
     }

@@ -27,7 +27,7 @@ fn destination(region: &str, explicit: Option<String>) -> Result<Url> {
         Some(endpoint) => Url::parse(&endpoint)?,
         None => Url::parse(&format!(
             "{}/v1/x509",
-            crate::endpoint::origin("auth", region)?
+            crate::endpoint::origin("auth.{region}.{domain}", region)?
         ))
         .expect("validated region"),
     };

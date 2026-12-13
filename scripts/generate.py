@@ -1,5 +1,7 @@
 """Record SDK requests from the pinned CLI with transport replaced in-process."""
 import csv
+import ast
+import inspect
 import json
 import multiprocessing as mp
 import os
@@ -81,11 +83,17 @@ def generate(row):
     if not model:
         return "unmapped model"
     op = operations.operation(client, row["operation"])
-    if not re.fullmatch("[a-z0-9.-]+", op["domain"]):
+    if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
     if not op["path"].startswith("/"):
         return "dynamic path"
     names = {p["name"] for p in required}
+    if not {name for _, name in op["path_params"]} <= names:
+        aliases = {arg.arg: arg.value.id
+                   for call in operations.nodes(inspect.unwrap(command.callback))
+                   if isinstance(call, ast.Call) and getattr(call.func, "attr", None) == row["operation"]
+                   for arg in call.keywords if isinstance(arg.value, ast.Name)}
+        op["path_params"] = [(wire, aliases.get(name, name)) for wire, name in op["path_params"]]
     if not {name for _, name in op["path_params"]} <= names:
         return "path alias"
     if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
