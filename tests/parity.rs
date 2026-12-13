@@ -1547,6 +1547,7 @@ fn delegated_operations_bind_the_public_options() {
         .collect();
     assert_eq!(custom, delegates);
     assert!(delegates.contains("audit config update"));
+    assert!(delegates.contains("dbtools connection create-postgresql"));
     assert!(delegates.contains("artifacts repository list"));
     let name = "apm-synthetics dedicated-vantage-point create-with-oracle-rm-stack";
     assert!(delegates.contains(name));

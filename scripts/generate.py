@@ -305,6 +305,35 @@ def write_fields(command, options):
     return list({field[0]: field for field in fields}.values())
 
 
+def nested_fields(fn, options):
+    """Trace dict builders passed to generated JSON options."""
+    types = {p["name"]: p["type"] for p in options}
+    parts, targets = defaultdict(list), {}
+    tree = list(operations.nodes(fn))
+    # Click passes every declared keyword, including absent values. A guard
+    # checking only membership writes null, unlike a separate non-None check.
+    membership = {child for branch in tree if isinstance(branch, ast.If)
+                  and isinstance(branch.test, ast.Compare)
+                  and isinstance(branch.test.ops[0], ast.In)
+                  and ast.unparse(branch.test.comparators[0]) == "kwargs"
+                  for child in branch.body}
+    for node in sorted((n for n in tree if isinstance(n, ast.Assign)), key=lambda n: n.lineno):
+        dest, value = node.targets[0], node.value
+        if not (isinstance(dest, ast.Subscript) and isinstance(dest.value, ast.Name)
+                and isinstance(dest.slice, ast.Constant)):
+            continue
+        group, key = dest.value.id, dest.slice.value
+        if group == "kwargs" and isinstance(value, ast.Call) and ast.unparse(value.func) == "json.dumps":
+            targets[key] = ast.unparse(value.args[0])
+        elif (group != "kwargs" and isinstance(value, ast.Subscript)
+              and ast.unparse(value.value) == "kwargs" and isinstance(value.slice, ast.Constant)):
+            source = value.slice.value
+            kind = {"boolean":"bool", "integer":"int", "float":"float"}.get(types.get(source), "str")
+            wire = re.sub(r"_(.)", lambda m: m[1].upper(), key)
+            parts[group].append((wire, source, kind, node in membership))
+    return {key: parts[group] for key, group in targets.items() if parts[group]}
+
+
 def generate(row):
     path = row["command"]
     words = path.split()
@@ -315,14 +344,15 @@ def generate(row):
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
     rename, fixed, inverted = {}, {}, {}
-    nonblank = []
-    if row["kind"] == "custom" and row["reason"] != "custom SDK call":
+    nonblank, nested = [], {}
+    if row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
             return "callback"
         ref, *metadata = targets[0]
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
         fn = inspect.unwrap(command.callback)
+        nested = nested_fields(fn, options)
         for node in operations.nodes(fn):
             if isinstance(node, ast.Call):
                 target = ast.unparse(node.func)
@@ -415,6 +445,15 @@ def generate(row):
         bindings, nullable = [], []
         for wire, source, kind in op["body"]:
             target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
+            if source in nested:
+                for key, arg, typ, include_null in nested[source]:
+                    member = wire + "." + key
+                    bindings.append((member, arg, typ))
+                    if include_null:
+                        nullable.append(member)
+                continue
+            if source == "user_password" and "user_password_secret_id" in public:
+                source, kind = "user_password_secret_id", "secret"
             if source in inverted:
                 source, kind = inverted[source], "inverted"
             elif kind in ("int", "float", "bool") and public.get(source) == "text":
@@ -569,7 +608,7 @@ def generate(row):
         payload = json.loads(case["request"]["body"] or "{}")
         if not op["body"] and not op.get("no_payload"):
             op["empty_object"] = True
-        if not set(payload) <= {wire for wire, _, _ in op["body"]}:
+        if not set(payload) <= {wire.split(".")[0] for wire, _, _ in op["body"]}:
             return "implicit body field"
     case["id"] = "generated-" + "-".join(words)
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:

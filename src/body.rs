@@ -54,6 +54,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                 let raw = &items[0];
                 match kind {
                     "strings" => serde_json::json!(items),
+                    "secret" => serde_json::json!({"valueType":"SECRETID","secretId":raw}),
                     "str" => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
                     "file" => Value::String(std::fs::read_to_string(raw)?),
