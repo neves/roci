@@ -15,6 +15,7 @@ mod rc;
 mod service_error;
 mod signer;
 mod table;
+mod template;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 
@@ -53,6 +54,9 @@ fn main() -> ExitCode {
     let leaf = index::lookup(&path);
     let mut values = parameters::Values::new();
     if let Some(path) = leaf {
+        if invocation.template && !invocation.help && template::render(path) {
+            return ExitCode::SUCCESS;
+        }
         values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
             Ok(values) => values,
             Err(failure) => return failure.report(),

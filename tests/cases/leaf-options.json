@@ -237,5 +237,75 @@
     "stdout": "",
     "stderr": "The specified file 'file://-' did not exist  (Resolved to path: '-')\n",
     "exitCode": 1
+  },
+  {
+    "id": "templates-1",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "{\n  \"compartmentId\": \"string\",\n  \"fields\": [\n    \"tags\"\n  ],\n  \"limit\": 0,\n  \"namespace\": \"string\",\n  \"namespaceName\": \"string\",\n  \"page\": \"string\",\n  \"pageSize\": 0\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "templates-2",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "{}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "templates-3",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "{\n  \"compartmentId\": \"string\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "templates-4",
+    "argv": [
+      "os",
+      "bucket",
+      "get",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "{\n  \"bucketName\": \"string\",\n  \"fields\": [\n    \"approximateCount|approximateSize|autoTiering\"\n  ],\n  \"ifMatch\": \"string\",\n  \"ifNoneMatch\": \"string\",\n  \"name\": \"string\",\n  \"namespace\": \"string\",\n  \"namespaceName\": \"string\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "complex-3",
+    "argv": [
+      "os",
+      "bucket",
+      "create",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "{\n  \"autoTiering\": \"string\",\n  \"bucketScope\": \"string\",\n  \"compartmentId\": \"string\",\n  \"definedTags\": {\n    \"tagNamespace1\": {\n      \"tagKey1\": \"tagValue1\",\n      \"tagKey2\": \"tagValue2\"\n    },\n    \"tagNamespace2\": {\n      \"tagKey1\": \"tagValue1\",\n      \"tagKey2\": \"tagValue2\"\n    }\n  },\n  \"freeformTags\": {\n    \"tagKey1\": \"tagValue1\",\n    \"tagKey2\": \"tagValue2\"\n  },\n  \"isBucketKeyEnabled\": true,\n  \"kmsKeyId\": \"string\",\n  \"metadata\": {\n    \"string1\": \"string\",\n    \"string2\": \"string\"\n  },\n  \"name\": \"string\",\n  \"namespace\": \"string\",\n  \"namespaceName\": \"string\",\n  \"objectEventsEnabled\": true,\n  \"publicAccessType\": \"NoPublicAccess|ObjectRead|ObjectReadWithoutList\",\n  \"storageTier\": \"Standard|Archive\",\n  \"versioning\": \"Enabled|Disabled\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "no-template-1",
+    "argv": [
+      "raw-request",
+      "--generate-full-command-json-input"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci raw-request [OPTIONS]\n\nError: Missing option(s) --target-uri, --http-method.\n",
+    "exitCode": 1
   }
 ]

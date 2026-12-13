@@ -19,7 +19,7 @@ fn main() {
     for line in text.lines() {
         services.insert(line.split(' ').next().unwrap());
     }
-    for category in ["help", "parameters"] {
+    for category in ["help", "parameters", "templates"] {
         println!("cargo:rerun-if-changed=data/{category}");
         let mut entries = String::from("&[");
         for service in &services {

@@ -8,6 +8,7 @@ import zlib
 import click
 import help_data
 import parameters
+import templates
 import operations
 from oci_cli.cli import cli
 from oci_cli.custom_types.cli_datetime import CliDatetime
@@ -31,6 +32,7 @@ def inventory(service):
     if command is None:
         return []
     parameters.store(service, walk(command, (service,)))
+    templates.store(service, walk(command, (service,)))
     help_data.store(service, command, cli)
     return [" ".join(path) for path, node in walk(command,(service,))
             if not isinstance(node,click.Group)]

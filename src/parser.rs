@@ -3,6 +3,7 @@
 #[derive(Default)]
 pub struct Invocation {
     pub version: bool,
+    pub template: bool,
     pub help: bool,
     pub rest: Vec<String>,
     pub global: Vec<String>,
@@ -42,6 +43,7 @@ pub fn scan(mut args: impl Iterator<Item = String>) -> Result<Invocation, String
             }
             match flag {
                 "--version" | "-v" => invocation.version = true,
+                "--generate-full-command-json-input" => invocation.template = true,
                 "--help" | "-h" | "-?" => invocation.help = true,
                 _ => invocation.global.push(arg),
             }
