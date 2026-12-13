@@ -32,7 +32,7 @@ pub struct Exchange {
     preflight: Option<bool>,
     method: Option<String>,
     #[serde(default)]
-    body: String,
+    pub body: String,
     rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
@@ -73,6 +73,10 @@ fn verify(
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
+    let content_type = exchange
+        .headers
+        .get("content-type")
+        .map_or("application/json", String::as_str);
     let signed_body = matches!(req.method().as_str(), "POST" | "PUT" | "PATCH");
     let body = if followup { "" } else { &exchange.body };
     if req.method().as_str()
@@ -91,7 +95,7 @@ fn verify(
     }
     for (name, value) in [
         ("accept", "application/json"),
-        ("content-type", "application/json"),
+        ("content-type", content_type),
         ("opc-client-retries", if no_retry { "" } else { "true" }),
     ] {
         if header(name) != value {
@@ -148,7 +152,7 @@ fn verify(
             return Err("incorrect content digest".into());
         }
         message.push_str(&format!(
-            "\ncontent-length: {}\ncontent-type: application/json\nx-content-sha256: {digest}",
+            "\ncontent-length: {}\ncontent-type: {content_type}\nx-content-sha256: {digest}",
             body.len()
         ));
     }
@@ -210,7 +214,17 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 );
                 let head =
                     exchange.preflight.unwrap_or(exchange.binary.is_some()) && observed.is_empty();
-                for name in ["if-match", "if-none-match", "range", "opc-compartment-id"] {
+                for name in [
+                    "if-match",
+                    "if-none-match",
+                    "range",
+                    "opc-compartment-id",
+                    "term-id",
+                    "sender",
+                    "recipients",
+                    "compartment-id",
+                    "content-disposition",
+                ] {
                     if head && name == "range" {
                         continue;
                     }

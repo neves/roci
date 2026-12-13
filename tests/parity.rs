@@ -731,3 +731,29 @@ fn composite_wait_keeps_the_initial_result_on_reference_argument_errors() {
     case.exit_code = 1;
     check(&case).unwrap();
 }
+
+#[test]
+fn launch_embeds_the_contents_of_the_ipxe_file() {
+    let mut case =
+        generated_case("compute instance launch-instance-host-group-placement-constraint-details");
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("boot.ipxe");
+    std::fs::write(&path, "#!ipxe\n").unwrap();
+    case.argv
+        .extend(["--ipxe-script-file".into(), path.to_str().unwrap().into()]);
+    let body = &mut case.request.as_mut().unwrap().body;
+    body.pop();
+    body.push_str(r#", "ipxeScript": "#);
+    body.push_str("\"#!ipxe\\n\"}");
+    check(&case).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(case.argv)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(!output.stderr.is_empty());
+}

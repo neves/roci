@@ -27,6 +27,13 @@ fn format_value(value: &Value) -> String {
 }
 
 pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
+    if let Some((source, json)) = op.payload {
+        let raw = &args[source][0];
+        if !json {
+            return Ok(Some(raw.clone()));
+        }
+        return parse(source, raw).map(|value| Some(encode(&value)));
+    }
     if op.no_payload {
         return Ok(Some(String::new()));
     }
@@ -47,11 +54,8 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
                     "strings" => serde_json::json!(items),
                     "str" => Value::String(raw.clone()),
                     "bool" => Value::Bool(raw == "true"),
-                    _ => {
-                        crate::input::json(&source.replace('_', "-"), raw).map_err(|e| match e {
-                            Failure::Usage(s) | Failure::Missing(s) => s,
-                        })?
-                    }
+                    "file" => Value::String(std::fs::read_to_string(raw)?),
+                    _ => parse(source, raw)?,
                 }
             }
         };
@@ -61,7 +65,17 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         }
         *dest = value;
     }
-    let text = format_value(&body);
+    Ok(Some(encode(&body)))
+}
+
+fn parse(name: &str, raw: &str) -> Result<Value> {
+    crate::input::json(&name.replace('_', "-"), raw).map_err(|error| match error {
+        Failure::Usage(s) | Failure::Missing(s) => s.into(),
+    })
+}
+
+fn encode(body: &Value) -> String {
+    let text = format_value(body);
     let mut wire = String::with_capacity(text.len());
     for unit in text.encode_utf16() {
         if unit < 127 {
@@ -71,5 +85,5 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
             write!(wire, "\\u{unit:04x}").unwrap();
         }
     }
-    Ok(Some(wire))
+    wire
 }

@@ -65,8 +65,9 @@ def capture(argv, body, op):
         url = urlsplit(request.url)
         payload = request.body or ""
         payloads.append(payload.decode() if isinstance(payload, bytes) else payload)
-        if "opc-compartment-id" in request.headers:
-            headers["opc-compartment-id"] = request.headers["opc-compartment-id"]
+        for header, _ in op["headers"]:
+            if header in request.headers:
+                headers[header] = request.headers[header]
         seen.append((request.method, url.path + ("?" + url.query if url.query else "")))
         response = requests.Response()
         response.status_code = 200
@@ -167,7 +168,7 @@ def capture(argv, body, op):
     if method in ("POST","PUT","PATCH"):
         if not payloads[0]:
             op["no_payload"] = True
-        elif not payloads[0].startswith("{"):
+        elif not op.get("payload") and not payloads[0].startswith("{"):
             return None
         return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0],
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
@@ -270,7 +271,9 @@ def write_fields(command, options):
             continue
         wire = ".".join(parts)
         value = node.value
-        if isinstance(value, ast.Dict) and not value.keys:
+        if isinstance(value, ast.Call) and ast.unparse(value.func) == "ipxe_script_file.read":
+            source, kind = "ipxe_script_file", "file"
+        elif isinstance(value, ast.Dict) and not value.keys:
             source, kind = "", "object"
         elif isinstance(value, ast.Constant) and isinstance(value.value, str):
             source, kind = value.value, "literal"
@@ -296,10 +299,12 @@ def generate(row):
         command = command.commands[word]
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     required = [p for p in options if p.get("required")]
+    if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
+        required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
     write = row["verb"] in ("POST", "PUT", "PATCH")
     if write:
         confirmation = any(p["name"] == "force" for p in options)
-        if any(p["type"] == "filename" for p in options) and row["response"] != "stream":
+        if any(p["type"] == "filename" for p in required) and row["response"] != "stream":
             return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean", "complex type"} for p in required):
@@ -342,7 +347,20 @@ def generate(row):
             op[field] = [(wire, aliases.get(name, name)) for wire, name in op[field]]
     if not {name for _, name in op["path_params"]} <= names:
         return "path alias"
-    if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
+    bound = {name for _, name in op["path_params"] + op["query"] + op["headers"]}
+    if write and not names <= bound:
+        for node in operations.nodes(getattr(client, row["operation"])):
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "header_params" and isinstance(node.value, ast.Dict):
+                for key, val in zip(node.value.keys, node.value.values):
+                    if isinstance(val, ast.Name) and val.id in names - bound:
+                        op["headers"].append((key.value.lower(),val.id))
+                        bound.add(val.id)
+            if isinstance(node, ast.keyword) and node.arg == "body" and isinstance(node.value, ast.Name):
+                for param in required:
+                    if param["name"] == node.value.id and param["name"] in names - bound:
+                        op["payload"] = [param["name"],param["type"] == "complex type"]
+                        bound.add(param["name"])
+    if not names <= bound:
         return "parameter mapping"
     # Some SDK methods replace the supplied operation_name before expanding the path.
     constants = {n.targets[0].id: n.value.value for n in operations.nodes(getattr(client, row["operation"]))
@@ -385,6 +403,8 @@ def generate(row):
         choice = next(iter(op.get("variants", {})), None)
         selected = op["variants"][choice] if choice else op.get("items", op["model"])
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
+        if model.__name__ == "MigrationPhaseSummary":
+            body["name"] = model.NAME_ODMS_CLEANUP
         if model.__name__ == "SoftwareSourceVendorSummary":
             body["name"] = model.NAME_ORACLE
         if choice:
@@ -413,6 +433,9 @@ def generate(row):
                                 if name.startswith("AWR_RESULT_TYPE_"))}
                         break
     argv = words.copy()
+    if path == "os private-endpoint update":
+        required.append(next(p for p in options if p["name"]=="name"))
+        required.append(next(p for p in options if p["name"]=="namespace"))
     if write and not any(p["name"] in {source for _,source,_ in op["body"]} for p in required):
         extra = next((p for p in options if p["name"] == "display_name" and p["type"] == "text"), None)
         if extra:
@@ -420,6 +443,8 @@ def generate(row):
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
         if any(source == p["name"] and kind == "json" for _, source, kind in op["body"]):
+            value = "{}"
+        if p["type"] == "complex type":
             value = "{}"
         if p["type"] == "choice":
             value = p["choices"][0]
@@ -443,7 +468,7 @@ def generate(row):
     case = capture(argv, body, op)
     if case is None:
         return "reference callback"
-    if write:
+    if write and not op.get("payload"):
         payload = json.loads(case["request"]["body"] or "{}")
         if not op["body"] and not op.get("no_payload"):
             op["empty_object"] = True
@@ -468,7 +493,7 @@ def batch(entry):
     for row in rows:
         try:
             result = generate(row)
-        except (KeyError, TypeError, IndexError, AttributeError, ValueError, AssertionError) as error:
+        except (StopIteration, KeyError, TypeError, IndexError, AttributeError, ValueError, AssertionError) as error:
             result = "extractor " + type(error).__name__
         output[row["command"]] = result
     return output
@@ -491,6 +516,8 @@ def main():
         setup(Path(tmp))
         with mp.get_context("fork").Pool(3, maxtasksperchild=1) as pool:
             results.update({k:v for group in pool.imap_unordered(batch,tasks.items()) for k,v in group.items()})
+    requested = {row["command"] for rows in tasks.values() for row in rows}
+    assert requested <= results.keys()
     print(Counter(value if isinstance(value,str) else "captured" for value in results.values()))
     (ROOT / "target/generated.json").write_text(json.dumps(dict(sorted(results.items()))))
 

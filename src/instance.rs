@@ -59,7 +59,7 @@ pub fn acquire(agent: &ureq::Agent, endpoint: Option<String>) -> Result<Identity
             method: "POST",
             target: &url[Position::BeforePath..],
             host: None,
-            body: Some(&body),
+            content_type:"application/json", body: Some(&body),
         },
     )?;
     let response = agent

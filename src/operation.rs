@@ -8,6 +8,7 @@ pub struct Operation {
     pub method: &'static str,
     #[serde(default)]
     pub no_payload: bool,
+    pub payload: Option<(&'static str, bool)>,
     #[serde(default)]
     pub empty_object: bool,
     #[serde(default)]

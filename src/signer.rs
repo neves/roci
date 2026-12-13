@@ -114,6 +114,7 @@ pub struct Request<'a> {
     pub host: Option<&'a str>,
     pub target: &'a str,
     pub method: &'a str,
+    pub content_type: &'a str,
     pub body: Option<&'a str>,
 }
 
@@ -131,6 +132,7 @@ pub fn sign_request(
         target,
         method,
         body,
+        content_type,
     } = request;
     let method = method.to_ascii_lowercase();
     let mut message = format!("date: {date}\n(request-target): {method} {target}");
@@ -143,7 +145,7 @@ pub fn sign_request(
         let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
         headers.push_str(" content-length content-type x-content-sha256");
         message.push_str(&format!(
-            "\ncontent-length: {}\ncontent-type: application/json\nx-content-sha256: {hash}",
+            "\ncontent-length: {}\ncontent-type: {content_type}\nx-content-sha256: {hash}",
             body.len()
         ));
         hash
@@ -207,6 +209,7 @@ mod federation_tests {
                     date: "test",
                     target: "/",
                     method: "GET",
+                    content_type: "application/json",
                     body: None,
                     host: Some("localhost"),
                 },
@@ -218,6 +221,7 @@ mod federation_tests {
             target: "/v1/x509",
             host: None,
             method: "POST",
+            content_type: "application/json",
             body: Some("{}"),
         };
         let (authorization, digest) = sign_request(&pair, "test/fed-x509/id", req).unwrap();

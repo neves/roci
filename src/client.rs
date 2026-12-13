@@ -214,6 +214,12 @@ pub fn execute<'a>(
         {
             params.insert("limit".into(), vec![limit.to_string()]);
         }
+        let content_type = op
+            .headers
+            .iter()
+            .find(|(key, _)| *key == "content-type")
+            .and_then(|(_, source)| params.get(*source))
+            .map_or("application/json", |values| values[0].as_str());
         let method = if head { "HEAD" } else { op.method };
         let target = op.target(&params);
         crate::endpoint::set_target(&mut url, &target);
@@ -238,6 +244,7 @@ pub fn execute<'a>(
                     host: Some(host),
                     target: &url[Position::BeforePath..],
                     method,
+                    content_type,
                     body: body.as_deref(),
                 },
             )?;
@@ -251,7 +258,7 @@ pub fn execute<'a>(
                 .set("opc-request-id", &request_id)
                 .set("authorization", &auth)
                 .set("accept", "application/json")
-                .set("content-type", "application/json");
+                .set("content-type", content_type);
             for &(header, source) in &op.headers {
                 if head && header == "range" {
                     continue;
