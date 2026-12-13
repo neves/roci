@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35d4.** Take the first open item, split broad items into smaller
+**Start with R35e1.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -153,8 +153,11 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35d1** Generate array responses and replay paginated compute and network lists.
 - [x] **R35d2** Decode and paginate item collections with wrapper fields.
 - [x] **R35d3** Bind the remaining direct GETs including AWR result types and required headers.
-- [ ] **R35d4** Capture HEAD response metadata and render entity tags.
-- [ ] **R35e** Expand to generated writes by verified body, confirmation and waiter shape.
+- [x] **R35d4** Capture HEAD response metadata and render entity tags.
+- [ ] **R35e1** Replay direct DELETE requests and verify cancellation before dispatch.
+- [ ] **R35e2** Generalize lifecycle and work request polling for deletes.
+- [ ] **R35e3** Generate request bodies for POST, PUT and PATCH commands.
+- [ ] **R35e4** Validate confirmation, polling and response variants for generated writes.
 - [ ] **R35f** Audit transport flags, authentication, output options and validation.
   Track the following outstanding authentication behaviors from SDK 2.194.0
   (`oci/auth/signers/resource_principals_signer.py` and

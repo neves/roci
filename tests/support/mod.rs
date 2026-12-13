@@ -26,6 +26,7 @@ struct Page {
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
     token: Option<String>,
+    pub etag: Option<String>,
     binary: Option<Vec<u8>>,
     preflight: Option<bool>,
     method: Option<String>,
@@ -278,6 +279,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         .unwrap(),
                 );
                 let mut response = response;
+                if let Some(etag) = &exchange.etag {
+                    response.add_header(
+                        tiny_http::Header::from_bytes("etag", etag.as_bytes()).unwrap(),
+                    );
+                }
                 if let Some(token) = next {
                     response.add_header(
                         tiny_http::Header::from_bytes("opc-next-page", token.as_bytes()).unwrap(),

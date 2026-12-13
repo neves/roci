@@ -22,6 +22,14 @@ pub fn write(
     if !data.is_null() && !data.as_array().is_some_and(Vec::is_empty) {
         envelope["data"] = data;
     }
+    write_envelope(output, envelope, format)
+}
+
+pub fn write_envelope(
+    output: &mut dyn std::io::Write,
+    mut envelope: Value,
+    format: &Format,
+) -> Result<()> {
     if envelope != json!({}) {
         envelope.sort_all_objects();
         if let Some(expression) = &format.query {

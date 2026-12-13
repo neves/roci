@@ -62,6 +62,12 @@ def capture(argv, body):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if request.method == "HEAD":
+            response.headers["etag"] = "example-etag"
+            response._content = b""
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if isinstance(body, bytes):
             response.headers["content-type"] = "application/octet-stream"
             response.headers["content-length"] = str(len(body))
@@ -88,6 +94,9 @@ def capture(argv, body):
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
+    if method == "HEAD":
+        return dict(argv=argv, request=dict(path=path, reply=None, method="HEAD", etag="example-etag"),
+                    stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
     return dict(argv=argv, request=dict(path=path, reply=body, **({"headers": headers} if headers else {})), stdout=result.stdout, stderr=result.stderr, exitCode=0)
@@ -226,6 +235,8 @@ def generate(row):
     if case is None:
         return "reference callback"
     case["id"] = "generated-" + "-".join(words)
+    if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:
+        return op, case
     if download or (response == "Empty" and not case["stdout"]):
         return op, case
     if json.loads(case["stdout"]) != {"data": expected}:
@@ -254,7 +265,7 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED or row["verb"] != "GET":
+            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:

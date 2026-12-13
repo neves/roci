@@ -591,3 +591,11 @@ fn recognized_awr_results_keep_their_type() {
     case.stdout = case.stdout.replace("UNKNOWN_ENUM_VALUE", "AWRDB_SET");
     check(&case).unwrap();
 }
+
+#[test]
+fn head_without_etag_has_no_output() {
+    let mut case = generated_case("apm-config data-file head");
+    case.request.as_mut().unwrap().etag = None;
+    case.stdout.clear();
+    check(&case).unwrap();
+}

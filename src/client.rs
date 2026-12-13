@@ -307,6 +307,13 @@ pub fn execute<'a>(
             head = false;
             continue;
         }
+        if method == "HEAD" {
+            let mut metadata = serde_json::json!({});
+            if let Some(etag) = response.header("etag") {
+                metadata["etag"] = etag.into();
+            }
+            return crate::output::write_envelope(&mut std::io::stdout().lock(), metadata, &format);
+        }
         if stream {
             let file = &args["file"][0];
             if file != "-" {

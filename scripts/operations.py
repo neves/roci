@@ -81,7 +81,7 @@ def operation(client, method):
     if method == "get_object":
         aliases = {"object_name": "name", "namespace_name": "namespace"}
         path_params = [(key, aliases.get(name, name)) for key, name in path_params]
-    assert fields["method"] in ("GET", "POST", "PUT", "PATCH", "DELETE")
+    assert fields["method"] in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
     body = []
     inputs = {
         "create_drg": oci.core.models.CreateDrgDetails,
