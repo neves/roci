@@ -111,3 +111,24 @@ Encrypted PKCS#8 and legacy AES-256-CBC PKCS#1 keys use `OCI_CLI_PASSPHRASE`, th
 `pass_phrase`, then a hidden terminal prompt. The CLI uses RustCrypto for
 decryption and ring for signing. The RSA generator and HTTP server in Cargo's
 development dependencies are used only for local tests.
+
+## Command inventory
+
+The build embeds an index of 9,397 known paths. A known command without
+an implementation exits 3. Run the parity status report for verified work.
+The extractor loads each service in a separate process because the reference
+CLI modifies its command tree as services load. Importing them all at once
+registers three extra OCC operations and changes two work-request paths.
+
+To regenerate the command index and realm table, create an isolated development
+environment with Python 3.12 and the pinned reference CLI.
+
+```sh
+uv venv --python 3.12 target/reference
+uv pip install --python target/reference/bin/python oci-cli==3.98.0
+target/reference/bin/python scripts/extract.py
+target/reference/bin/python scripts/extract-regions.py
+```
+
+The extracted data comes from Oracle's OCI CLI and Python SDK. See
+[the upstream notice](data/NOTICE).

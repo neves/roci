@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R15.** Take the first open item, split broad items into smaller
+**Start with R16.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -78,7 +78,7 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
 
 ## 3. Replace hard-coded dispatch with the shared command surface
 
-- [ ] **R15** Generate a compact service index from a locally extracted spec at
+- [x] **R15** Generate a compact service index from a locally extracted spec at
   build time. Prove all 9,397 leaf paths resolve and version output needs
   no service decoding. Keep the release binary self-contained.
 - [ ] **R16** Load one service on demand and render `iam region list --help`.

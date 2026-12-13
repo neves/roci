@@ -206,6 +206,15 @@ fn manifest_status() {
         report.engines.len(),
         report.untested.len()
     );
+    let inventory = include_str!("../data/commands.txt");
+    let unregistered = inventory
+        .lines()
+        .filter(|path| !keys.contains(*path))
+        .count();
+    println!(
+        "{} pinned leaves, {unregistered} without a manifest entry",
+        inventory.lines().count()
+    );
     for key in &report.untested {
         println!("UNTESTED {key}");
     }

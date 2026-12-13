@@ -1,6 +1,7 @@
 mod client;
 mod config;
 mod endpoint;
+mod index;
 mod namespace;
 mod output;
 mod service_error;
@@ -19,13 +20,19 @@ fn main() -> ExitCode {
         println!("{REFERENCE_VERSION}");
         return ExitCode::SUCCESS;
     }
-    let op = match (
-        first.as_deref(),
-        args.next().as_deref(),
-        args.next().as_deref(),
-    ) {
-        (Some("iam"), Some("region"), Some("list")) => &regions::LIST,
-        (Some("os"), Some("ns"), Some("get")) => &namespace::GET,
+    let mut args = first.into_iter().chain(args).peekable();
+    let mut parts = Vec::new();
+    while let Some(arg) = args.next_if(|s| !s.starts_with('-')) {
+        parts.push(arg);
+    }
+    let path = parts.join(" ");
+    let op = match index::lookup(&path) {
+        Some("iam region list") => &regions::LIST,
+        Some("os ns get") => &namespace::GET,
+        Some(known) => {
+            eprintln!("roci: {known} is not implemented yet");
+            return ExitCode::from(3);
+        }
         _ => {
             eprintln!("Usage: roci --version | iam region list | os ns get [OPTIONS]");
             return ExitCode::from(2);

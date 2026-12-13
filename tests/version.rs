@@ -28,3 +28,17 @@ fn region_option_errors() {
         assert_eq!(output.stderr, expected.as_bytes());
     }
 }
+
+#[test]
+fn known_unimplemented_commands_fail_without_config() {
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_remove("HOME")
+        .args(["compute", "instance", "list"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(
+        output.stderr,
+        b"roci: compute instance list is not implemented yet\n"
+    );
+}
