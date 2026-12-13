@@ -187,6 +187,10 @@ pub fn execute<'a>(
     let object_versions = op.service == "object_storage" && op.name == "list_object_versions";
     let object_names = op.service == "object_storage" && op.name == "list_objects";
     let object_listing = object_versions || object_names;
+    let object_metadata = matches!(
+        op.response,
+        crate::operation::Response::ObjectHead | crate::operation::Response::ObjectRestoreStatus
+    );
     let stream_listing = object_names
         && args
             .get("stream_output")
@@ -208,13 +212,16 @@ pub fn execute<'a>(
     let size = number("page_size")
         .filter(|n| *n != 0)
         .or(object_listing.then_some(100));
-    let object_request_id = object_listing.then(|| {
+    let object_request_id = (object_listing || object_metadata).then(|| {
         opts.request_id
             .clone()
             .filter(|id| !id.is_empty())
             .unwrap_or_else(crate::request_id::fresh)
     });
-    let customer_key = if matches!(op.response, crate::operation::Response::Stream) {
+    let customer_key = if matches!(
+        op.response,
+        crate::operation::Response::Stream | crate::operation::Response::ObjectHead
+    ) {
         args.get("encryption_key_file")
             .map(|values| crate::download::CustomerKey::load(&values[0]))
             .transpose()?
@@ -542,6 +549,12 @@ pub fn execute<'a>(
                     .send_bytes(body.as_ref().unwrap()),
                 None => request.call(),
             };
+            let response = match response {
+                Ok(response) if object_metadata && method == "HEAD" && response.status() == 304 => {
+                    Err(ureq::Error::Status(304, response))
+                }
+                response => response,
+            };
             match response {
                 Ok(response) => {
                     if opts.debug {
@@ -570,12 +583,15 @@ pub fn execute<'a>(
                         if head { "head_object" } else { op.name },
                         &request_id,
                     );
-                    if op.method != "GET"
+                    if (op.method != "GET" && !object_metadata)
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
                         if let Some(parameter) = namespace_parameter {
                             return Err(crate::namespace::lookup_error(command, parameter).into());
+                        }
+                        if object_metadata {
+                            return Err(crate::output::StdoutError(err.to_string()).into());
                         }
                         if deleting {
                             return Err(err);
@@ -612,6 +628,23 @@ pub fn execute<'a>(
             continue;
         }
         if method == "HEAD" {
+            if matches!(op.response, crate::operation::Response::ObjectRestoreStatus) {
+                let status = crate::object_storage::restore_status(
+                    response.header("archival-state"),
+                    response.header("time-of-archival"),
+                    &params,
+                    chrono::DateTime::from(SystemTime::now()),
+                )?;
+                eprintln!("{status}");
+                return Ok(());
+            }
+            if matches!(op.response, crate::operation::Response::ObjectHead) {
+                return crate::output::write_envelope(
+                    &mut std::io::stdout().lock(),
+                    crate::object_storage::head_metadata(&response),
+                    &format,
+                );
+            }
             let mut metadata = serde_json::json!({});
             if let Some(etag) = response.header("etag") {
                 metadata["etag"] = etag.into();

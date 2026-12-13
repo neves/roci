@@ -45,7 +45,14 @@ pub fn format_error(
         .to_owned();
     let endpoint = response.get_url().to_owned();
     let text = response.into_string().unwrap_or_default();
-    let body = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| json!({"message":text}));
+    let body = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| {
+        let message = if method == "HEAD" && text.is_empty() {
+            format!("The service returned error code {status}")
+        } else {
+            text
+        };
+        json!({"message": message})
+    });
     let now = DateTime::<Utc>::from(SystemTime::now());
     let data = json!({
         "client_version":format!("Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/{}",crate::REFERENCE_VERSION),

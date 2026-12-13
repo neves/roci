@@ -147,7 +147,8 @@ def capture(argv, body, op):
         return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if result.exit_code or len(seen) != (2 if pages else 1):
         return None
-    if result.stderr and result.stderr != "Unable to wait for the work request to enter the specified state\n":
+    if (result.stderr and op["response"] != "ObjectRestoreStatus"
+            and result.stderr != "Unable to wait for the work request to enter the specified state\n"):
         return None
     method, path = seen[0]
     if pages:
@@ -375,6 +376,7 @@ def generate(row):
     path = row["command"]
     object_versions = path == "os object list-object-versions"
     object_list = path == "os object list"
+    object_head = path in {"os object head", "os object restore-status"}
     words = path.split()
     command = cli
     for word in words:
@@ -468,8 +470,14 @@ def generate(row):
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["namespace_name"] = "namespace"
+    if object_head:
+        module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
+        command = module.head_object
+        info = classify(command)
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename.update(namespace_name="namespace", object_name="name")
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route or object_list) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route or object_list or object_head) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -557,7 +565,7 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
-    if object_list and not any(p["name"] == "namespace" for p in required):
+    if (object_list or object_head) and not any(p["name"] == "namespace" for p in required):
         required.insert(0, next(p for p in options if p["name"] == "namespace"))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
@@ -851,6 +859,8 @@ def generate(row):
         required.extend(p for p in options if p["name"] == "type" and p not in required)
     if path == "vault secret create-base64":
         required.extend(p for p in options if p["name"] == "secret_content_content" and p not in required)
+    if object_head:
+        op["response"] = "ObjectHead" if path == "os object head" else "ObjectRestoreStatus"
     inputs = {}
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
@@ -914,6 +924,8 @@ def generate(row):
         rows.append(dict(rows[0], id="second"))
     if row["verb"] == "DELETE" or (write and confirmation):
         argv.append("--force")
+    if path == "os object head":
+        argv.extend(["--query", "{etag:etag}"])
     if certificate:
         with tempfile.TemporaryDirectory() as folder:
             index = argv.index("--output-file-path") + 1
@@ -943,6 +955,8 @@ def generate(row):
         if not set(payload) <= {wire.split(".")[0] for wire, _, _ in op["body"]}:
             return "implicit body field"
     case["id"] = "generated-" + "-".join(words)
+    if path == "os object restore-status" and case["stderr"] == "Available, this object is available for download.\n":
+        return op, case
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:
         return op, case
     if poll_example or (not write and "work_poll" in op):

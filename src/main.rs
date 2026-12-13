@@ -12,6 +12,7 @@ mod index;
 mod input;
 mod instance;
 mod namespace;
+mod object_storage;
 mod oke;
 mod operation;
 mod output;

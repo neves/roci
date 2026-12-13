@@ -44,6 +44,8 @@ pub struct Exchange {
     #[serde(default)]
     pub headers: std::collections::HashMap<String, String>,
     pub reply: serde_json::Value,
+    #[serde(default, rename = "responseHeaders")]
+    response_headers: std::collections::HashMap<String, String>,
     status: Option<u16>,
     #[serde(default)]
     prior: Vec<u16>,
@@ -332,6 +334,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 if let Some(etag) = &exchange.etag {
                     response.add_header(
                         tiny_http::Header::from_bytes("etag", etag.as_bytes()).unwrap(),
+                    );
+                }
+                for (header, value) in &exchange.response_headers {
+                    response.add_header(
+                        tiny_http::Header::from_bytes(header.as_bytes(), value.as_bytes()).unwrap(),
                     );
                 }
                 if let Some(token) = next {

@@ -3055,3 +3055,84 @@ fn object_storage_namespace_lookup_reports_denial_before_the_operation() {
     })).unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn object_head_renders_metadata_and_signs_conditional_requests() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "object-head-metadata",
+        "argv": ["os", "object", "head", "--namespace-name", "store", "--bucket-name", "bucket", "--name", "obj",
+                 "--version-id", "v1", "--if-match", "example", "--if-none-match", "other",
+                 "--encryption-key-file", "key.txt", "--opc-request-id", "caller-id",
+                 "--query", r#"{etag:etag, modified:"last-modified", label:"opc-meta-label", example:"x-example"}"#],
+        "files": {"key.txt": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"},
+        "request": {"method": "HEAD", "path": "/n/store/b/bucket/o/obj?versionId=v1", "reply": null, "etag": "\"fake\"",
+          "headers": {"if-match": "example", "if-none-match": "other", "opc-client-request-id": "caller-id",
+            "opc-sse-customer-algorithm": "AES256", "opc-sse-customer-key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "opc-sse-customer-key-sha256": "Zmh6rfhivXdsj8GLjp+OIAiXFIVu4jOzkCpZHQ1fKSU="},
+          "responseHeaders": {"OPC-META-Label": "value", "Last-Modified": "Sun, 06 Nov 1994 08:49:37 GMT", "X-Example": "value"}},
+        "stdout": "{\n  \"etag\": \"\\\"fake\\\"\",\n  \"example\": \"value\",\n  \"label\": \"value\",\n  \"modified\": \"Sun, 06 Nov 1994 08:49:37 GMT\"\n}\n",
+        "stderr": "",
+        "exitCode": 0,
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn object_head_reports_not_modified_as_a_service_error() {
+    let exchange: support::Exchange = serde_json::from_value(serde_json::json!({
+        "method": "HEAD", "path": "/n/store/b/bucket/o/obj", "reply": null, "status": 304,
+        "headers": {"if-none-match": "etag"},
+    }))
+    .unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .args([
+            "os",
+            "object",
+            "head",
+            "--namespace-name",
+            "store",
+            "--bucket-name",
+            "bucket",
+            "--name",
+            "obj",
+            "--if-none-match",
+            "etag",
+            "--no-retry",
+        ]);
+    let output = support::run(&mut command, &exchange).unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(stdout.strip_prefix("ServiceError:\n").unwrap()).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    assert_eq!(json["operation_name"], "head_object");
+    assert_eq!(json["status"], 304);
+    assert_eq!(json["message"], "The service returned error code 304");
+}
+
+#[test]
+fn object_restore_status_reports_the_archive_state() {
+    let archival = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+        + chrono::Duration::seconds(45);
+    for (headers, stdout, stderr, code) in [
+        (serde_json::json!({}), "", "Available, this object is available for download.\n", 0),
+        (serde_json::json!({"archival-state": "ARCHIVED"}), "", "Archived, this object is not available for download. Use 'oci os object restore -ns store -bn bucket --name obj' command to start restoring the object.\n", 0),
+        (serde_json::json!({"archival-state": "restoring"}), "", "Restoring, this object is being restored and will be available for download in about 1 hour from the time you issued the restore command.\n", 0),
+        (serde_json::json!({"archival-state": "RESTORED", "time-of-archival": "an unsupported date"}), "", "Restored. The object will be re-archived at an unsupported date.\n", 0),
+        (serde_json::json!({"archival-state": "RESTORED", "time-of-archival": archival.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()}),
+         "", "Restored. You have less than 1 minute to download the restored object before it is once again archived.\n", 0),
+        (serde_json::json!({"archival-state": "RESTORED"}), "KeyError: 'time-of-archival'\n", "", 1),
+        (serde_json::json!({"archival-state": "OTHER"}), "", "Unknown\n", 0),
+    ] {
+        let case: Case = serde_json::from_value(serde_json::json!({
+            "id": "object-restore-status",
+            "argv": ["os", "object", "restore-status", "--namespace-name", "store", "--bucket-name", "bucket", "--name", "obj"],
+            "request": {"method": "HEAD", "path": "/n/store/b/bucket/o/obj", "reply": null, "responseHeaders": headers},
+            "stdout": stdout, "stderr": stderr, "exitCode": code,
+        })).unwrap();
+        check(&case).unwrap();
+    }
+}

@@ -828,8 +828,10 @@ opsi opsi-private-endpoint update
 opsi opsi-warehouse-data-objects query-warehouse-data-standard-query
 opsi opsi-warehouse-data-objects query-warehouse-data-templatized-query
 optimizer resource-action-summary filter-resource-actions
+os object head
 os object list
 os object list-object-versions
+os object restore-status
 os replication create-replication-policy
 os-management-hub event list
 os-management-hub lifecycle-environment change-compartment

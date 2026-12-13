@@ -66,6 +66,8 @@ pub enum Response {
     Stream,
     Download,
     Empty,
+    ObjectHead,
+    ObjectRestoreStatus,
     NamespaceMetadata,
     Drg,
     Bucket,
@@ -100,7 +102,11 @@ impl Operation {
                     .collect::<crate::Result<Vec<_>>>();
                 items.map(|items| serde_json::json!({"items":items}))
             }
-            Response::Stream | Response::Download | Response::Empty => Ok(serde_json::Value::Null),
+            Response::Stream
+            | Response::Download
+            | Response::Empty
+            | Response::ObjectHead
+            | Response::ObjectRestoreStatus => Ok(serde_json::Value::Null),
             Response::Json => Ok(serde_json::from_str(&text).unwrap_or_default()),
             Response::Array | Response::Buckets => {
                 let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
