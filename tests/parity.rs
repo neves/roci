@@ -23,6 +23,8 @@ struct Case {
     stdin: Option<String>,
     #[serde(default)]
     files: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    outputs: std::collections::BTreeMap<String, String>,
     id: String,
     argv: Vec<String>,
     request: Option<support::Exchange>,
@@ -42,12 +44,17 @@ fn check(case: &Case) -> Result<(), String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command.env_clear();
     let mut files = Vec::new();
+    let mut outputs = Vec::new();
     for arg in &case.argv {
         if let Some(content) = case.files.get(arg) {
             let file = tempfile::NamedTempFile::new().unwrap();
             std::fs::write(file.path(), content).unwrap();
             command.arg(file.path());
             files.push(file);
+        } else if let Some(expected) = case.outputs.get(arg) {
+            let dir = tempfile::tempdir().unwrap();
+            command.arg(dir.path().join("output"));
+            outputs.push((dir, expected));
         } else {
             command.arg(arg);
         }
@@ -75,6 +82,19 @@ fn check(case: &Case) -> Result<(), String> {
         None if case.request_only => return Err("request-only case without exchange".into()),
         None => command.output().expect("execute roci"),
     };
+    assert_eq!(
+        outputs.len(),
+        case.outputs.len(),
+        "unbound output in {}",
+        case.id
+    );
+    for (dir, expected) in outputs {
+        let actual = std::fs::read(dir.path().join("output"))
+            .map_err(|e| format!("{}: output file: {e}", case.id))?;
+        if actual != expected.as_bytes() {
+            return Err(format!("{}: output file mismatch", case.id));
+        }
+    }
     for (field, matches) in [
         ("exit code", observed.status.code() == Some(case.exit_code)),
         (
@@ -1932,4 +1952,39 @@ fn rover_node_key_response() {
     case.request.as_mut().unwrap().reply = serde_json::json!({"encryptionKey":"synthetic"});
     case.stdout = "{\n  \"data\": {\n    \"encryption-key\": \"synthetic\"\n  }\n}\n".into();
     check(&case).unwrap();
+}
+
+#[test]
+fn rover_certificate_export() {
+    let mut case = generated_case("rover node get-certificate");
+    let request = case.request.as_mut().unwrap();
+    request.reply = serde_json::json!({"certificate":"test\ncertificate\n"});
+    case.outputs.insert(
+        "certificate.pem".into(),
+        "certificatetest\ncertificate\n".into(),
+    );
+    check(&case).unwrap();
+    case.outputs.clear();
+    *case.argv.last_mut().unwrap() = " ".into();
+    case.request = None;
+    case.exit_code = 1;
+    case.stderr =
+        "UsageError: Parameter --output-file-path cannot be whitespace or empty string\n".into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn rover_export_rejects_directory() {
+    let mut case = generated_case("rover station-cluster get-certificate");
+    let dest = tempfile::tempdir().unwrap();
+    case.argv.pop();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(case.argv)
+        .arg(dest.path());
+    let out = support::run(&mut cmd, &case.request.unwrap()).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+    assert!(dest.path().is_dir());
 }

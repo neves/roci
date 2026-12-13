@@ -512,6 +512,18 @@ pub fn execute<'a>(
         let work_id = response.header("opc-work-request-id").map(str::to_owned);
         let next = response.header("opc-next-page").map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if matches!(
+            op.name,
+            "get_rover_node_certificate" | "get_rover_cluster_certificate"
+        ) {
+            // The CLI concatenates the field name and value without a separator.
+            let certificate = data["certificate"].as_str().unwrap_or("None");
+            return std::fs::write(
+                &args["output_file_path"][0],
+                format!("certificate{certificate}"),
+            )
+            .map_err(Into::into);
+        }
         if let Some(states) = args.get("wait_for_state") {
             if op.unavailable_waiter {
                 eprintln!("Unable to wait for the work request to enter the specified state");

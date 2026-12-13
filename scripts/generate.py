@@ -373,12 +373,13 @@ def generate(row):
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
     nonblank, nested, files = [], {}, {}
     rename, fixed, inverted, members = {}, {}, {}, {}
-    rover = re.fullmatch(r"rover (node|standalone-cluster|station-cluster) (show|delete|change-compartment|get-encryption-key)", path)
+    rover = re.fullmatch(r"rover (node|standalone-cluster|station-cluster) (show|delete|change-compartment|get-encryption-key|get-certificate)", path)
     if rover:
         # Both cluster commands share the same client. The public ID flags
         # omit the rover_ prefix used by the generated operations.
         resource = "node" if rover[1] == "node" else "cluster"
         operation = {"show": f"get_rover_{resource}", "delete": f"delete_rover_{resource}",
+                     "get-certificate": f"get_rover_{resource}_certificate",
                      "get-encryption-key": "get_rover_node_encryption_key",
                      "change-compartment": f"change_rover_{resource}_compartment"}[rover[2]]
         module = inspect.unwrap(command.callback).__globals__[f"rover{resource}_cli"]
@@ -388,6 +389,9 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename[f"rover_{resource}_id"] = f"{resource}_id"
         nonblank.append(f"{resource}_id")
+    certificate = rover and rover[2] == "get-certificate"
+    if certificate:
+        nonblank.append("output_file_path")
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
     if not rover and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
@@ -574,6 +578,8 @@ def generate(row):
             op["nullable"] = nullable
         op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
+    if certificate:
+        names.discard("output_file_path")
     names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}
     names -= {p["name"] for p in required if any(kind=="literal" and wire.lower() == p["name"].replace("_","").lower() for wire, _,kind in op["body"])}
     if not {name for _, name in op["path_params"]} <= names or not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
@@ -743,7 +749,17 @@ def generate(row):
         rows.append(dict(rows[0], id="second"))
     if row["verb"] == "DELETE" or (write and confirmation):
         argv.append("--force")
-    if inputs:
+    if certificate:
+        with tempfile.TemporaryDirectory() as folder:
+            index = argv.index("--output-file-path") + 1
+            argv[index] = "certificate.pem"
+            output = Path(folder) / argv[index]
+            expanded = argv.copy()
+            expanded[index] = str(output)
+            case = capture(expanded, {"certificate": "synthetic certificate\n"}, op)
+            if case:
+                case.update(argv=argv, outputs={argv[index]: output.read_text()})
+    elif inputs:
         with tempfile.TemporaryDirectory() as folder:
             for name, content in inputs.items():
                 (Path(folder) / name).write_bytes(content.encode())
@@ -766,7 +782,7 @@ def generate(row):
         return op, case
     if poll_example or (not write and "work_poll" in op):
         return op, case
-    if download or (response == "Empty" and not case["stdout"]):
+    if certificate or download or (response == "Empty" and not case["stdout"]):
         return op, case
     if json.loads(case["stdout"]) != {"data": expected}:
         return "response conversion"

@@ -861,13 +861,16 @@ resource-manager template create
 resource-manager template update
 rover node change-compartment
 rover node delete
+rover node get-certificate
 rover node get-encryption-key
 rover node show
 rover standalone-cluster change-compartment
 rover standalone-cluster delete
+rover standalone-cluster get-certificate
 rover standalone-cluster show
 rover station-cluster change-compartment
 rover station-cluster delete
+rover station-cluster get-certificate
 rover station-cluster show
 search resource structured-search
 service-catalog private-application-package download-config
