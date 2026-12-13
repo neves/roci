@@ -426,40 +426,42 @@ def generate(row):
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
     function_create = path.startswith("fn function create ")
-    if function_create:
+    function_route = function_create or path.startswith("fn function update ")
+    if function_route:
         module = inspect.unwrap(command.callback).__globals__["functionsmanagement_cli"]
-        command = module.create_function
+        command = module.create_function if function_create else module.update_function
         info = classify(command)
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["provisioned_concurrency_config"] = "provisioned_concurrency"
-        if path.endswith("container-function"):
-            nested["source_details"] = [("sourceType", "CONTAINER_IMAGE", "literal", False),
-                                        ("image", "image", "str", False), ("imageDigest", "image_digest", "str", False)]
-        elif path.endswith("pbf-function"):
-            nested["source_details"] = [("sourceType", "PRE_BUILT_FUNCTIONS", "literal", False),
-                                        ("pbfListingId", "pbf_listing_id", "str", False)]
-        else:
-            source = [("sourceType", "ARCHIVE", "literal", False)]
-            if "direct-archive" in words:
-                source.extend([("archiveSourceDetails.archiveSourceType", "DIRECT_ARCHIVE", "literal", False),
-                               ("archiveSourceDetails.archiveFile", "archive_file", "str", False)])
-                files["archive_file"] = "archive_file"
+        if function_create:
+            if path.endswith("container-function"):
+                nested["source_details"] = [("sourceType", "CONTAINER_IMAGE", "literal", False),
+                                            ("image", "image", "str", False), ("imageDigest", "image_digest", "str", False)]
+            elif path.endswith("pbf-function"):
+                nested["source_details"] = [("sourceType", "PRE_BUILT_FUNCTIONS", "literal", False),
+                                            ("pbfListingId", "pbf_listing_id", "str", False)]
             else:
-                source.append(("archiveSourceDetails.archiveSourceType", "OBJECT_STORAGE_ARCHIVE", "literal", False))
-                for wire, option in [("bucketName", "bucket_name"), ("namespace", "namespace"),
-                                     ("objectName", "object_name"), ("objectVersionId", "object_version_id")]:
-                    source.append(("archiveSourceDetails." + wire, option, "str", False))
-            if "manual-runtime-config" in words:
-                source.extend([("runtimeConfig.runtimeConfigType", "MANUAL", "literal", False),
-                               ("runtimeConfig.functionsRuntimeVersionId", "functions_runtime_version_id", "str", False)])
-            else:
-                source.append(("runtimeConfig.runtimeConfigType", "FUNCTION_UPDATE", "literal", False))
-            source.extend([("runtimeConfig.functionsRuntimeName", "functions_runtime_name", "str", False),
-                           ("handler", "handler", "str", False)])
-            nested["source_details"] = source
+                source = [("sourceType", "ARCHIVE", "literal", False)]
+                if "direct-archive" in words:
+                    source.extend([("archiveSourceDetails.archiveSourceType", "DIRECT_ARCHIVE", "literal", False),
+                                   ("archiveSourceDetails.archiveFile", "archive_file", "str", False)])
+                    files["archive_file"] = "archive_file"
+                else:
+                    source.append(("archiveSourceDetails.archiveSourceType", "OBJECT_STORAGE_ARCHIVE", "literal", False))
+                    for wire, option in [("bucketName", "bucket_name"), ("namespace", "namespace"),
+                                         ("objectName", "object_name"), ("objectVersionId", "object_version_id")]:
+                        source.append(("archiveSourceDetails." + wire, option, "str", False))
+                if "manual-runtime-config" in words:
+                    source.extend([("runtimeConfig.runtimeConfigType", "MANUAL", "literal", False),
+                                   ("runtimeConfig.functionsRuntimeVersionId", "functions_runtime_version_id", "str", False)])
+                else:
+                    source.append(("runtimeConfig.runtimeConfigType", "FUNCTION_UPDATE", "literal", False))
+                source.extend([("runtimeConfig.functionsRuntimeName", "functions_runtime_name", "str", False),
+                               ("handler", "handler", "str", False)])
+                nested["source_details"] = source
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_create) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)

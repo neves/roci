@@ -4,8 +4,8 @@ See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
 help and option metadata for 9,397 commands. The offline tests cover an
-example for all 8,209 generated commands and 994 custom commands. The
-remaining 192 custom commands are tracked separately. Optional parameters, nested
+example for all 8,209 generated commands and 997 custom commands. The
+remaining 189 custom commands are tracked separately. Optional parameters, nested
 response types and error paths can still differ from the reference CLI.
 Two additional Cloud Bridge asset source commands have error-only coverage.
 The pinned CLI rejects `environment_type` in their callbacks before transport.

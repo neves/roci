@@ -2600,3 +2600,87 @@ fn function_creation_reads_and_validates_archive_files() {
         assert!(output.stderr.is_empty());
     }
 }
+
+#[test]
+fn function_update_binds_archives_runtimes_and_images() {
+    let key = "fn function update archive-function";
+    for (flags, body) in [
+        (
+            "--bucket-name bucket --namespace ns --object-name obj --object-version-id v --runtime-config MANUAL --functions-runtime-version-id runtime --handler main",
+            r#"{"sourceDetails": {"sourceType": "ARCHIVE", "archiveSourceDetails": {"archiveSourceType": "OBJECT_STORAGE_ARCHIVE", "bucketName": "bucket", "namespace": "ns", "objectName": "obj", "objectVersionId": "v"}, "runtimeConfig": {"runtimeConfigType": "MANUAL", "functionsRuntimeVersionId": "runtime"}, "handler": "main"}}"#,
+        ),
+        (
+            "--runtime-config MANUAL --functions-runtime-version-id runtime --functions-runtime-name go",
+            r#"{"sourceDetails": {"sourceType": "ARCHIVE", "runtimeConfig": {"runtimeConfigType": "MANUAL", "functionsRuntimeVersionId": "runtime", "functionsRuntimeName": "go"}}}"#,
+        ),
+        (
+            "--runtime-config FUNCTION_UPDATE --functions-runtime-name go --functions-runtime-version-id ignored",
+            r#"{"sourceDetails": {"sourceType": "ARCHIVE", "runtimeConfig": {"runtimeConfigType": "FUNCTION_UPDATE", "functionsRuntimeName": "go"}}}"#,
+        ),
+    ] {
+        let mut case = generated_case(key);
+        case.argv.extend(flags.split_whitespace().map(str::to_owned));
+        case.request.as_mut().unwrap().body = body.into();
+        check(&case).unwrap();
+    }
+    let mut case = generated_case(key);
+    case.argv.extend([
+        "--archive-file".into(),
+        "fixture.zip".into(),
+        "--handler".into(),
+        "entry".into(),
+    ]);
+    case.files.insert("fixture.zip".into(), "sample\n".into());
+    case.request.as_mut().unwrap().body = r#"{"sourceDetails": {"sourceType": "ARCHIVE", "archiveSourceDetails": {"archiveSourceType": "DIRECT_ARCHIVE", "archiveFile": "c2FtcGxlCg=="}, "handler": "entry"}}"#.into();
+    check(&case).unwrap();
+
+    let mut case = generated_case("fn function update container-function");
+    case.argv.extend([
+        "--image".into(),
+        "repo:tag".into(),
+        "--image-digest".into(),
+        "sha256:example".into(),
+    ]);
+    case.request.as_mut().unwrap().body =
+        r#"{"sourceDetails": {"sourceType": "CONTAINER_IMAGE", "image": "repo:tag", "imageDigest": "sha256:example"}}"#.into();
+    check(&case).unwrap();
+
+    let mut case = generated_case("fn function update pbf-function");
+    case.argv.retain(|arg| arg != "--force");
+    case.argv.extend(["--memory-in-mbs".into(), "64".into()]);
+    case.request.as_mut().unwrap().body = r#"{"memoryInMBs": 64}"#.into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn function_update_validates_archive_options_before_transport() {
+    for (flags, error) in [
+        ("--archive-file missing.zip", "Archive file 'missing.zip' does not exist."),
+        ("--archive-file missing.zip --bucket-name bucket", "Cannot specify --archive-file with Object Storage archive options: --bucket-name, --namespace, --object-name, --object-version-id."),
+        ("--object-version-id v", "Must specify --bucket-name, --namespace and --object-name together when using Object Storage archive options."),
+        ("--functions-runtime-name go", "Must specify --runtime-config when using --functions-runtime-name or --functions-runtime-version-id."),
+        ("--runtime-config FUNCTION_UPDATE", "Must specify --functions-runtime-name when --runtime-config is FUNCTION_UPDATE."),
+        ("--runtime-config MANUAL", "Must specify --functions-runtime-version-id when --runtime-config is MANUAL."),
+    ] {
+        let mut case = generated_case("fn function update archive-function");
+        case.argv.extend(flags.split_whitespace().map(str::to_owned));
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout = format!("UsageError: {error}\n");
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn function_update_confirms_source_replacement() {
+    for variant in ["archive-function", "container-function"] {
+        let mut case = generated_case(&format!("fn function update {variant}"));
+        case.argv.retain(|arg| arg != "--force");
+        case.stdin = Some("n\n".into());
+        case.request = None;
+        case.exit_code = 1;
+        case.stdout = "WARNING: Updates to config and provisioned-concurrency-config and failure-destination and success-destination and trace-config and source-details and freeform-tags and defined-tags will replace any existing values. Are you sure you want to continue? [y/N]: ".into();
+        case.stderr = "Abort: \n".into();
+        check(&case).unwrap();
+    }
+}

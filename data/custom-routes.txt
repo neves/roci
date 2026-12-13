@@ -543,6 +543,9 @@ fn function create archive-function object-storage fn-update-runtime-config
 fn function create archive-function object-storage manual-runtime-config
 fn function create container-function
 fn function create pbf-function
+fn function update archive-function
+fn function update container-function
+fn function update pbf-function
 fusion-apps fusion-environment create
 fusion-apps fusion-environment update
 gdp pipeline create
