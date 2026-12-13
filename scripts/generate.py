@@ -314,7 +314,7 @@ def generate(row):
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
-    rename = {}
+    rename, fixed, inverted = {}, {}, {}
     if row["kind"] == "custom":
         targets, actions = analyze(command)
         if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
@@ -323,12 +323,25 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
         fn = inspect.unwrap(command.callback)
         for node in operations.nodes(fn):
-            if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Subscript):
+            if not isinstance(node, ast.Assign):
                 continue
             dest = node.targets[0]
-            if (isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant)
-                    and isinstance(node.value.slice, ast.Constant)):
-                rename[dest.slice.value] = node.value.slice.value
+            if not (isinstance(dest, ast.Subscript) and isinstance(dest.slice, ast.Constant)
+                    and ast.unparse(dest.value) == "kwargs"):
+                continue
+            key, value = dest.slice.value, node.value
+            if isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Constant):
+                rename[key] = value.slice.value
+            elif isinstance(value, ast.Constant) and isinstance(value.value, str):
+                fixed[key] = value.value
+            elif isinstance(value, ast.Name):
+                rename[key] = value.id
+            elif (isinstance(value, ast.Call) and ast.unparse(value.func) == "kwargs.pop"
+                  and value.args and isinstance(value.args[0], ast.Constant)):
+                rename[key] = value.args[0].value
+            elif (isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.Not)
+                  and isinstance(value.operand, ast.Subscript) and isinstance(value.operand.slice, ast.Constant)):
+                inverted[key] = value.operand.slice.value
         command = delegate(fn, ast.parse(ref, mode="eval").body)
     required = [p for p in options if p.get("required")]
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
@@ -378,6 +391,28 @@ def generate(row):
         if "confirmation" in op:
             op["confirmation"] = [([rename.get(n, n) for n in names], msg)
                                   for names, msg in op["confirmation"]]
+    if fixed:
+        op["fixed"] = sorted(fixed.items())
+    if row["kind"] == "custom" and write:
+        # A wrapper may make a required parameter optional. Bare assignments
+        # in the generated callback still serialize its missing value as null.
+        root = next(n for n in operations.nodes(inspect.unwrap(command.callback)) if isinstance(n, ast.FunctionDef))
+        unconditional = {ast.unparse(node.targets[0]) for node in root.body if isinstance(node, ast.Assign)}
+        optional = {p["name"] for p in options if not p.get("required")}
+        public = {p["name"]: p["type"] for p in options}
+        bindings, nullable = [], []
+        for wire, source, kind in op["body"]:
+            target = "_details" + "".join(f"[{name!r}]" for name in wire.split("."))
+            if source in inverted:
+                source, kind = inverted[source], "inverted"
+            elif kind in ("int", "float", "bool") and public.get(source) == "text":
+                kind = "str"
+            if target in unconditional and (source in optional or source not in public and source not in fixed) and kind not in ("literal", "object", "inverted"):
+                nullable.append(wire)
+            bindings.append((wire, source, kind))
+        if nullable:
+            op["nullable"] = nullable
+        op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
     names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}
     names -= {p["name"] for p in required if any(kind=="literal" and wire.lower() == p["name"].replace("_","").lower() for wire, _,kind in op["body"])}

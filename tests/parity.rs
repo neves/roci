@@ -1563,3 +1563,21 @@ fn delegated_operations_bind_the_public_options() {
         "literal"
     ])));
 }
+
+#[test]
+fn wrapper_flags_override_the_inverted_defaults() {
+    let name = "devops deploy-stage update-oke-helm-chart-stage";
+    let mut case: Case = include_str!("generated.tsv")
+        .lines()
+        .filter_map(|s| s.split_once('\t'))
+        .find_map(|(key, data)| (key == name).then(|| serde_json::from_str(data).unwrap()))
+        .expect("missing chart wrapper");
+    case.argv.extend(
+        "--no-hooks true --render-subchart-notes true --wait-helm true"
+            .split_whitespace()
+            .map(str::to_owned),
+    );
+    let req = case.request.as_mut().unwrap();
+    req.body = r#"{"displayName": "example1", "areHooksEnabled": false, "shouldSkipRenderSubchartNotes": false, "shouldNotWait": false, "deployStageType": "OKE_HELM_CHART_DEPLOYMENT"}"#.into();
+    check(&case).unwrap();
+}

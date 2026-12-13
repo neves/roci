@@ -45,6 +45,8 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
         let value = match kind {
             "literal" => Value::from(source),
             "object" => serde_json::json!({}),
+            "inverted" => Value::Bool(!args.get(source).is_some_and(|items| items[0] == "true")),
+            _ if op.nullable.contains(&wire) && !args.contains_key(source) => Value::Null,
             _ => {
                 let Some(items) = args.get(source) else {
                     continue;

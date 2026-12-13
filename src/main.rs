@@ -136,6 +136,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    for &(name, value) in &op.fixed {
+        values.insert(name.to_owned(), vec![value.to_owned()]);
+    }
     let mut options = match client::Options::parse(invocation.global.into_iter().chain(args)) {
         Ok(options) => options,
         Err(error) => {

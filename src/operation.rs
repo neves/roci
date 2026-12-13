@@ -13,6 +13,10 @@ pub struct Operation {
     pub empty_object: bool,
     #[serde(default)]
     pub confirmation: Vec<(Vec<&'static str>, &'static str)>,
+    #[serde(default)]
+    pub fixed: Vec<(&'static str, &'static str)>,
+    #[serde(default)]
+    pub nullable: Vec<&'static str>,
     pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,
     pub domain: &'static str,

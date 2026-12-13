@@ -101,6 +101,7 @@ compute image-capability-schema delete
 compute image-capability-schema get
 compute image-capability-schema update
 compute pic agreements get
+compute pic subscription create
 compute-management instance-pool lb-attachment attach
 compute-management instance-pool lb-attachment detach
 compute-management instance-pool lb-attachment get
@@ -219,7 +220,12 @@ db cloud-exa-infra delete
 db cloud-exa-infra get
 db cloud-exa-infra update
 db cloud-vm-cluster list
+db database convert-to-new-pdb
+db database convert-to-new-pdb-precheck
+db database convert-to-pdb-sync
+db database convert-to-pdb-sync-rollback
 db database restore
+db database upgrade-rollback
 db database upgrade-with-database-software-image
 db database upgrade-with-db-home
 db database upgrade-with-db-version
@@ -256,6 +262,12 @@ db external-pdb enable-db-management
 db external-pdb enable-operations-insights
 db external-pdb get
 db external-pdb update
+db node force-reset
+db node force-stop
+db node reset
+db node soft-reset
+db node start
+db node stop
 db pdb-conversion-history get
 db pluggable-database convert-to-regular
 db pluggable-database create
@@ -322,10 +334,14 @@ devops deploy-artifact create-ocir-artifact
 devops deploy-artifact delete
 devops deploy-artifact get
 devops deploy-artifact update
+devops deploy-artifact update-generic-artifact
 devops deploy-artifact update-helm-command-spec
 devops deploy-artifact update-helm-repository-artifact
+devops deploy-artifact update-inline-artifact
+devops deploy-artifact update-ocir-artifact
 devops deploy-environment delete
 devops deploy-environment get
+devops deploy-environment update
 devops deploy-environment update-compute-instance-environment
 devops deploy-environment update-function-environment
 devops deploy-environment update-oke-cluster-environment
@@ -349,11 +365,13 @@ devops deploy-stage create-manual-approval-stage
 devops deploy-stage create-oke-blue-green-traffic-shift-stage
 devops deploy-stage create-oke-canary-approval-stage
 devops deploy-stage create-oke-canary-traffic-shift-stage
+devops deploy-stage create-oke-helm-chart-stage
 devops deploy-stage create-shell-stage
 devops deploy-stage create-wait-stage
 devops deploy-stage delete
 devops deploy-stage get
 devops deploy-stage list
+devops deploy-stage update
 devops deploy-stage update-compute-instance-group-blue-green-traffic-shift-stage
 devops deploy-stage update-compute-instance-group-canary-approval-stage
 devops deploy-stage update-compute-instance-group-canary-traffic-shift-stage
@@ -370,6 +388,7 @@ devops deploy-stage update-manual-approval-stage
 devops deploy-stage update-oke-blue-green-traffic-shift-stage
 devops deploy-stage update-oke-canary-approval-stage
 devops deploy-stage update-oke-canary-traffic-shift-stage
+devops deploy-stage update-oke-helm-chart-stage
 devops deploy-stage update-shell-stage
 devops deploy-stage update-wait-stage
 devops deployment approve
@@ -408,6 +427,11 @@ gdp pipeline update
 generative-ai imported-model create-from-huggingface
 generative-ai imported-model create-from-objectstorage
 generative-ai imported-model update
+generative-ai-data enrichment-jobs generate
+generative-ai-data enrichment-jobs generate-delta-refresh
+generative-ai-data enrichment-jobs generate-full-build
+generative-ai-data enrichment-jobs generate-partial-build
+generative-ai-data enrichment-jobs get
 goldengate ai-model list
 goldengate connection create-amazon-kinesis-connection
 goldengate connection create-amazon-s3-connection
@@ -453,6 +477,7 @@ identity-domains user-password-changer put
 identity-domains user-password-resetter put
 identity-domains user-status-changer put
 instance-agent command cancel
+instance-agent command create
 instance-agent command get
 instance-agent command-execution get
 integration integration-instance change-compartment
@@ -507,10 +532,12 @@ log-analytics source validate-source
 log-analytics source validate-source-extfield-details
 log-analytics storage recall-archived-data
 logging agent-configuration change-compartment
+logging agent-configuration create-log-configuration
 logging agent-configuration delete
 logging agent-configuration get
 logging agent-configuration list
 logging agent-configuration update
+logging agent-configuration update-log-configuration
 logging log-group list
 logging log-saved-search create
 logging log-saved-search update
@@ -530,6 +557,9 @@ marketplace listing-summary search-listings-structured
 media-services media-asset-distribution-channel-attachment delete
 media-services media-asset-distribution-channel-attachment get
 media-services media-workflow-task-declaration list
+monitoring alarm create
+monitoring alarm update
+monitoring metric-data summarize-metrics-data
 mysql db-system list
 network drg-route-distribution delete
 network drg-route-distribution get
@@ -561,6 +591,7 @@ ocvs sddc create
 ocvs sddc update
 ocvs sddc vmware-versions
 oma lockbox create
+ons subscription create
 opsi awr-hub-objects delete
 opsi awr-hub-objects get
 opsi awr-hub-objects head
@@ -649,6 +680,7 @@ os-management-hub profile create-lifecycle-profile
 os-management-hub profile list
 os-management-hub scheduled-job create
 os-management-hub scheduled-job list
+os-management-hub software-source change-availability
 os-management-hub software-source create-custom-swsrc
 os-management-hub software-source create-versioned-custom-swsrc
 os-management-hub software-source list
@@ -671,6 +703,7 @@ resource-manager job create-plan-job
 resource-manager stack create-from-template
 resource-manager template create
 resource-manager template update
+search resource structured-search
 service-catalog private-application-package download-config
 service-catalog private-application-package get
 service-catalog private-application-package list
