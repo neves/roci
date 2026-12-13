@@ -254,6 +254,19 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             continue;
         }
         if stream {
+            let file = &args["file"][0];
+            if file != "-" {
+                eprintln!("Downloading object");
+                let expected = response
+                    .header("content-length")
+                    .and_then(|n| n.parse().ok());
+                return crate::download::save(
+                    &mut response.into_reader(),
+                    std::path::Path::new(file),
+                    expected,
+                )
+                .map_err(Into::into);
+            }
             return std::io::copy(&mut response.into_reader(), &mut std::io::stdout().lock())
                 .map(|_| ())
                 .map_err(Into::into);
