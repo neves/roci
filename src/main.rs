@@ -94,6 +94,10 @@ fn main() -> ExitCode {
         }
         values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
             Ok(values) => values,
+            Err(parameters::Failure::Missing(message)) if parameters::image_transfer(path) => {
+                println!("{message}");
+                return ExitCode::FAILURE;
+            }
             Err(failure) => return failure.report(),
         };
     }

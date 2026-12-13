@@ -52,6 +52,10 @@ impl Failure {
     }
 }
 
+pub fn image_transfer(path: &str) -> bool {
+    path.starts_with("compute image import ") || path.starts_with("compute image export ")
+}
+
 pub fn parse(
     path: &str,
     display: &str,
@@ -134,7 +138,16 @@ pub fn parse(
         }
         let Some(items) = values.get_mut(&param.name) else {
             if param.required {
-                missing.push(param.flags[0].as_str());
+                let flag = if image_transfer(path) {
+                    param
+                        .flags
+                        .iter()
+                        .find(|flag| flag.starts_with("--"))
+                        .unwrap()
+                } else {
+                    &param.flags[0]
+                };
+                missing.push(flag.as_str());
             }
             continue;
         };
@@ -206,6 +219,14 @@ pub fn parse(
             "{usage} Missing option(s) {}.",
             missing.join(", ")
         )));
+    }
+    if path.starts_with("compute image import ") {
+        // Use the callback's field names for JSON errors and read each file once.
+        for tag in ["defined_tags", "freeform_tags"] {
+            if let Some(raw) = values.get_mut(tag) {
+                raw[0] = crate::input::json(tag, &raw[0])?.to_string();
+            }
+        }
     }
     Ok(values)
 }

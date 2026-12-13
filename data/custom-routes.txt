@@ -137,6 +137,10 @@ compute capacity-topology update
 compute global-image-capability-schema get
 compute global-image-capability-schema-version get
 compute global-image-capability-schema-version list
+compute image export to-object
+compute image export to-object-uri
+compute image import from-object
+compute image import from-object-uri
 compute image-capability-schema change-compartment
 compute image-capability-schema create
 compute image-capability-schema delete

@@ -416,8 +416,17 @@ def generate(row):
     certificate = rover and rover[2] == "get-certificate"
     if certificate:
         nonblank.append("output_file_path")
+    image_transfer = path.startswith(("compute image import ", "compute image export "))
+    if image_transfer:
+        action = words[2]
+        image_fields = write_fields(command, options, f"{action}_image_details")
+        module = inspect.unwrap(command.callback).__globals__["compute_cli"]
+        command = module.create_image if action == "import" else module.export_image
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not rover and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -539,7 +548,15 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if path.startswith("db data-guard-association create "):
+        if image_transfer:
+            if action == "export":
+                op["body"] = image_fields
+            else:
+                op["body"] = [("compartmentId", "compartment_id", "str")]
+                op["body"].extend(("imageSourceDetails." + wire, arg, kind) for wire, arg, kind in image_fields)
+                op["body"].extend([("displayName", "display_name", "str"), ("definedTags", "defined_tags", "json"),
+                                   ("freeformTags", "freeform_tags", "json"), ("launchMode", "launch_mode", "str")])
+        elif path.startswith("db data-guard-association create "):
             op["body"] = write_fields(command, inner, "details")
             nested["data_collection_options"] = [
                 ("isDiagnosticsEventsEnabled", "is_diagnostics_events_enabled", "bool", False),

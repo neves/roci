@@ -2476,3 +2476,57 @@ fn streamed_prediction_writes_a_file_and_reports_progress() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn compute_image_transfer_requests() {
+    let mut case = generated_case("compute image export to-object");
+    case.argv.extend([
+        "--export-format".into(),
+        "QCOW2".into(),
+        "--if-match".into(),
+        "test-etag".into(),
+    ]);
+    let request = case.request.as_mut().unwrap();
+    request.body = r#"{"destinationType": "objectStorageTuple", "namespaceName": "example1", "bucketName": "example2", "objectName": "example3", "exportFormat": "QCOW2"}"#.into();
+    request
+        .headers
+        .insert("if-match".into(), "test-etag".into());
+    check(&case).unwrap();
+
+    let mut case = generated_case("compute image import from-object-uri");
+    case.argv.extend([
+        "--display-name".into(),
+        "new".into(),
+        "--operating-system".into(),
+        "demo".into(),
+        "--freeform-tags".into(),
+        r#"{"key":"value"}"#.into(),
+    ]);
+    case.request.as_mut().unwrap().body = r#"{"compartmentId": "example0", "imageSourceDetails": {"sourceType": "objectStorageUri", "sourceUri": "example1", "operatingSystem": "demo"}, "displayName": "new", "freeformTags": {"key": "value"}}"#.into();
+    check(&case).unwrap();
+}
+
+#[test]
+fn compute_image_transfer_input_errors() {
+    let mut case = generated_case("compute image export to-object-uri");
+    let uri = case.argv.iter().position(|arg| arg == "--uri").unwrap();
+    case.argv.drain(uri..uri + 2);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout = "Usage: oci compute image export to-object-uri [OPTIONS]\n\nError: Missing option(s) --uri.\n".into();
+    check(&case).unwrap();
+
+    let mut case = generated_case("compute image export to-object");
+    case.argv.truncate(4);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout = "Usage: oci compute image export to-object [OPTIONS]\n\nError: Missing option(s) --image-id, --namespace, --bucket-name, --name.\n".into();
+    check(&case).unwrap();
+
+    let mut case = generated_case("compute image import from-object");
+    case.argv.extend(["--defined-tags".into(), "bad".into()]);
+    case.request = None;
+    case.exit_code = 1;
+    case.stdout = "Parameter 'defined_tags' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput\n".into();
+    check(&case).unwrap();
+}

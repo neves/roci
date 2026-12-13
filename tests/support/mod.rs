@@ -41,7 +41,7 @@ pub struct Exchange {
     pub pages: Vec<Page>,
     pub path: String,
     #[serde(default)]
-    headers: std::collections::HashMap<String, String>,
+    pub headers: std::collections::HashMap<String, String>,
     pub reply: serde_json::Value,
     status: Option<u16>,
     #[serde(default)]
