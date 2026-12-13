@@ -137,6 +137,23 @@ struct Report {
 }
 
 impl Report {
+    fn missing_required<'a>(
+        &self,
+        generated: impl IntoIterator<Item = &'a str>,
+        engines: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<&'a str> {
+        let verified: std::collections::BTreeSet<_> =
+            self.verified.iter().map(String::as_str).collect();
+        generated
+            .into_iter()
+            .filter(|name| !verified.contains(name))
+            .chain(
+                engines
+                    .into_iter()
+                    .filter(|name| !self.engines.iter().any(|key| key == name)),
+            )
+            .collect()
+    }
     fn record(&mut self, key: &str, kind: Kind, outcomes: &[Outcome]) {
         let failures = outcomes.iter().filter(|o| **o == Outcome::Failed).count();
         self.remaining += failures;
@@ -312,6 +329,31 @@ fn manifest_status() {
     for key in &report.untested {
         println!("UNTESTED {key}");
     }
+    let generated: Vec<_> = include_str!("../data/inventory.tsv")
+        .lines()
+        .skip(1)
+        .filter_map(|row| {
+            let (path, rest) = row.split_once('\t').unwrap();
+            rest.starts_with("generated\t").then_some(path)
+        })
+        .collect();
+    assert_eq!(generated.len(), 8209);
+    assert!(
+        include_str!("../data/gaps.tsv").is_empty(),
+        "unresolved generator gaps"
+    );
+    let missing = report.missing_required(
+        generated,
+        [
+            "--version",
+            "--connection-timeout",
+            "--no-retry",
+            "--help",
+            "root-options",
+            "leaf-options",
+        ],
+    );
+    assert!(missing.is_empty(), "missing full parity for {missing:?}");
     assert_eq!(report.remaining, 0);
 }
 
@@ -1430,4 +1472,16 @@ fn malformed_inline_key_stops_before_sending_a_request() {
             && !error.contains("127.0.0.1"),
         "{error}"
     );
+}
+
+#[test]
+fn generated_and_engine_status_excludes_partial_results() {
+    let mut report = Report::default();
+    report.record("a", Kind::Leaf, &[Outcome::Full]);
+    report.record("b", Kind::Leaf, &[Outcome::RequestOnly]);
+    report.record("c", Kind::Leaf, &[]);
+    report.record("d", Kind::Leaf, &[Outcome::Failed]);
+    report.record("version", Kind::Engine, &[Outcome::Full]);
+    let missing = report.missing_required(["a", "b", "c", "d", "e"], ["version", "help"]);
+    assert_eq!(missing, ["b", "c", "d", "e", "help"]);
 }
