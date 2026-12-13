@@ -10,24 +10,16 @@ pub fn decode(text: String) -> Result<Value> {
     ))
 }
 
-fn listing(versions: bool) -> (&'static str, &'static str) {
-    if versions {
-        ("list-object-versions", "namespace-name")
-    } else {
-        ("list", "namespace")
-    }
-}
-
-pub fn lookup_error(versions: bool) -> crate::output::StdoutError {
-    let (command, option) = listing(versions);
+pub fn lookup_error(command: &str, parameter: &str) -> crate::output::StdoutError {
+    let option = parameter.replace('_', "-");
     crate::output::StdoutError(format!(
-        "Usage: oci os object {command} [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['{option}']\"."
+        "Usage: oci {command} [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['{option}']\"."
     ))
 }
 
-pub fn missing_namespace(versions: bool) -> crate::output::StdoutError {
-    let (command, option) = listing(versions);
+pub fn missing_namespace(command: &str, parameter: &str) -> crate::output::StdoutError {
+    let option = parameter.replace('_', "-");
     crate::output::StdoutError(format!(
-        "Usage: oci os object {command} [OPTIONS]\n\nError: Missing option(s) --{option}."
+        "Usage: oci {command} [OPTIONS]\n\nError: Missing option(s) --{option}."
     ))
 }

@@ -25,6 +25,7 @@ pub struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    pub namespace: Option<String>,
     pub request_id: Option<String>,
     token: Option<String>,
     pub etag: Option<String>,
@@ -203,6 +204,15 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut observed = vec![];
             let mut request_ids = std::collections::BTreeSet::new();
             while let Ok(mut req) = server.recv() {
+                if let Some(namespace) = exchange.namespace.as_ref().filter(|_| observed.is_empty())
+                {
+                    observed.push(verify(&req, "/n", &host, no_retry, exchange, false, true));
+                    let _ = req.respond(Response::from_string(
+                        serde_json::to_string(namespace).unwrap(),
+                    ));
+                    continue;
+                }
+                let index = observed.len() - usize::from(exchange.namespace.is_some());
                 let id = req
                     .headers()
                     .iter()
@@ -211,7 +221,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     .value
                     .as_str();
                 if let Some(expected) = &exchange.request_id {
-                    if observed.is_empty() {
+                    if index == 0 {
                         assert_eq!(id, expected, "initial request ID");
                     }
                 }
@@ -219,8 +229,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     request_ids.insert(id.to_owned()),
                     "request ID reused across attempts"
                 );
-                let head =
-                    exchange.preflight.unwrap_or(exchange.binary.is_some()) && observed.is_empty();
+                let head = exchange.preflight.unwrap_or(exchange.binary.is_some()) && index == 0;
                 for name in [
                     "if-match",
                     "if-none-match",
@@ -257,9 +266,8 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         Some(expected.as_str())
                     );
                 }
-                let prior = exchange.prior.get(observed.len());
-                let page = observed
-                    .len()
+                let prior = exchange.prior.get(index);
+                let page = index
                     .checked_sub(1 + exchange.prior.len())
                     .and_then(|index| exchange.pages.get(index));
                 let (path, reply, next) = match page {
@@ -339,6 +347,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         server.unblock();
         let observed = handler.join().unwrap();
         let expected = 1
+            + usize::from(exchange.namespace.is_some())
             + usize::from(exchange.preflight.unwrap_or(exchange.binary.is_some()))
             + exchange.prior.len()
             + exchange.pages.len();

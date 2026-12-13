@@ -163,6 +163,7 @@ pub fn execute<'a>(
     reads: &'a std::collections::HashMap<&str, Operation>,
     opts: Options,
     args: &crate::parameters::Values,
+    command: &str,
 ) -> Result<()> {
     if opts.debug {
         eprintln!(
@@ -411,7 +412,7 @@ pub fn execute<'a>(
     let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
-    let mut head = object;
+    let mut object_probe = object;
     let mut params = args.clone();
     if object_listing {
         params.entry("fields".into()).or_insert_with(|| {
@@ -421,9 +422,15 @@ pub fn execute<'a>(
     if object_names && params.get("start").is_some_and(|value| value[0].is_empty()) {
         params.remove("start");
     }
-    let listing = op;
-    let mut lookup_namespace = object_listing && namespace.is_none();
-    if lookup_namespace {
+    let operation = op;
+    let mut namespace_parameter = if op.service == "object_storage" && namespace.is_none() {
+        op.path_params
+            .iter()
+            .find_map(|(wire, parameter)| (*wire == "namespaceName").then_some(*parameter))
+    } else {
+        None
+    };
+    if namespace_parameter.is_some() {
         op = &reads["os ns get"];
     }
     // The request target uses the remote name, while the upload reads the original path.
@@ -436,6 +443,8 @@ pub fn execute<'a>(
     let mut streamed_items = false;
     let mut seen = std::collections::HashSet::new();
     loop {
+        let lookup_namespace = namespace_parameter.is_some();
+        let head = object_probe && !lookup_namespace;
         if let Some(limit) = total
             .map(|n| n - rows.len() as i64)
             .map(|n| n.min(size.unwrap_or(i64::MAX)))
@@ -450,7 +459,11 @@ pub fn execute<'a>(
             .and_then(|(_, source)| params.get(*source))
             .map_or("application/json", |values| values[0].as_str());
         let method = if head { "HEAD" } else { op.method };
-        let target = op.target(&params);
+        let target = if lookup_namespace {
+            op.target(&crate::parameters::Values::new())
+        } else {
+            op.target(&params)
+        };
         crate::endpoint::set_target(&mut url, &target);
         let host = &url[Position::BeforeHost..Position::AfterPort];
         let start = std::time::Instant::now();
@@ -483,7 +496,11 @@ pub fn execute<'a>(
                     target: &url[Position::BeforePath..],
                     method,
                     content_type,
-                    body: body.as_deref(),
+                    body: if lookup_namespace {
+                        None
+                    } else {
+                        body.as_deref()
+                    },
                 },
             )?;
             let request_id = callback_id
@@ -505,7 +522,7 @@ pub fn execute<'a>(
             if let Some(token) = delegated {
                 request = request.set("opc-obo-token", token);
             }
-            if let Some(key) = &customer_key {
+            if let Some(key) = customer_key.as_ref().filter(|_| !lookup_namespace) {
                 request = key.apply(request);
             }
             for &(header, source) in &op.headers {
@@ -557,8 +574,8 @@ pub fn execute<'a>(
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
-                        if lookup_namespace {
-                            return Err(crate::namespace::lookup_error(object_versions).into());
+                        if let Some(parameter) = namespace_parameter {
+                            return Err(crate::namespace::lookup_error(command, parameter).into());
                         }
                         if deleting {
                             return Err(err);
@@ -591,7 +608,7 @@ pub fn execute<'a>(
             return Err(format!("unexpected HTTP status {}", response.status()).into());
         }
         if head {
-            head = false;
+            object_probe = false;
             continue;
         }
         if method == "HEAD" {
@@ -601,7 +618,7 @@ pub fn execute<'a>(
             }
             return crate::output::write_envelope(&mut std::io::stdout().lock(), metadata, &format);
         }
-        if stream {
+        if stream && !lookup_namespace {
             let file = &args["file"][0];
             if file != "-" {
                 if object {
@@ -630,11 +647,11 @@ pub fn execute<'a>(
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
-        if lookup_namespace {
+        if let Some(parameter) = namespace_parameter.take() {
             let Some(namespace) = data.as_str().filter(|namespace| !namespace.is_empty()) else {
-                return Err(crate::namespace::missing_namespace(object_versions).into());
+                return Err(crate::namespace::missing_namespace(command, parameter).into());
             };
-            op = listing;
+            op = operation;
             url = crate::endpoint::for_namespace(
                 url,
                 op.domain,
@@ -642,13 +659,7 @@ pub fn execute<'a>(
                 opts.routing,
                 namespace,
             );
-            let parameter = if object_versions {
-                "namespace_name"
-            } else {
-                "namespace"
-            };
             params.insert(parameter.into(), vec![namespace.to_owned()]);
-            lookup_namespace = false;
             continue;
         }
         let next = if object_names {

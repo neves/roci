@@ -355,7 +355,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    match client::execute(op, &operations, options, &values) {
+    match client::execute(op, &operations, options, &values, &display) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) if error.is::<renew::Declined>() => ExitCode::FAILURE,
         Err(error) if error.is::<output::StdoutError>() => {

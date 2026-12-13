@@ -3025,3 +3025,33 @@ fn object_listing_reports_a_failed_stream_write() {
     assert_eq!(output.status.code(), Some(1));
     assert!(!output.stderr.is_empty());
 }
+
+#[test]
+fn object_storage_resolves_namespaces_before_reads_writes_and_transfers() {
+    for fixture in [
+        include_str!("cases/os-bucket-get.json"),
+        include_str!("cases/os-bucket-create.json"),
+        include_str!("cases/os-object-get.json"),
+    ] {
+        let mut case = serde_json::from_str::<Vec<Case>>(fixture)
+            .unwrap()
+            .remove(0);
+        let namespace = case.argv.iter().position(|arg| arg == "-ns").unwrap();
+        case.argv.drain(namespace..namespace + 2);
+        case.request.as_mut().unwrap().namespace = Some("store".into());
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn object_storage_namespace_lookup_reports_denial_before_the_operation() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "namespace-lookup-denied-before-object-transfer",
+        "argv": ["os", "object", "get", "--bucket-name", "demo", "--name", "thing", "--file", "-", "--no-retry"],
+        "request": {"path": "/n", "reply": {"code": "Forbidden", "message": "denied"}, "status": 403},
+        "stdout": "Usage: oci os object get [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['namespace']\".\n",
+        "stderr": "",
+        "exitCode": 1,
+    })).unwrap();
+    check(&case).unwrap();
+}
