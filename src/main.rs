@@ -100,6 +100,7 @@ fn main() -> ExitCode {
             Err(parameters::Failure::Missing(message))
                 if parameters::image_transfer(path)
                     || parameters::log_analytics_group_by_id(path)
+                    || path == parameters::OS_MANAGEMENT_ANALYTICS
                     || matches!(path, "os object list" | "os object list-object-versions") =>
             {
                 println!("{message}");

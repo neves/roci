@@ -624,7 +624,7 @@ def generate(row):
     if not model and not download and response not in ("dict(str, object)", "str", "Empty"):
         return "unmapped model"
     op = operations.operation(client, row["operation"])
-    if os_package_update:
+    if os_package_update or path == "os-management-hub managed-instance summarize-analytics":
         op.update(render_response_headers=True, stdout_errors=True)
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
@@ -871,6 +871,9 @@ def generate(row):
             body["name"] = model.NAME_ODMS_CLEANUP
         if model.__name__ == "SoftwareSourceVendorSummary":
             body["name"] = model.NAME_ORACLE
+        if model.__name__ == "ManagedInstanceAnalyticSummary":
+            body["name"] = model.NAME_TOTAL_INSTANCE_COUNT
+            op["enums"] = {"name": sorted(value for key, value in inspect.getmembers(model) if key.startswith("NAME_"))}
         if choice:
             body[op["discriminator"]] = choice
         expected = {field: body.get(wire) for wire, field, _ in selected}

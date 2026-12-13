@@ -66,6 +66,8 @@ pub fn log_analytics_group_by_id(path: &str) -> bool {
     )
 }
 
+pub const OS_MANAGEMENT_ANALYTICS: &str = "os-management-hub managed-instance summarize-analytics";
+
 pub fn parse(
     path: &str,
     display: &str,
@@ -78,7 +80,13 @@ pub fn parse(
         rc.aliases(&mut param.flags);
     }
     let mut values = Values::new();
-    let usage = format!("Usage: oci {display} [OPTIONS]\n\nError:");
+    let usage = if path == OS_MANAGEMENT_ANALYTICS {
+        let help = crate::help::lookup(path).expect("embedded analytics help");
+        let (usage, _) = help.split_once("\n\n").expect("embedded analytics usage");
+        format!("{}\n\nError:", usage.replacen(path, display, 1))
+    } else {
+        format!("Usage: oci {display} [OPTIONS]\n\nError:")
+    };
     while let Some(arg) = args.next() {
         let mut parts = arg.splitn(2, '=');
         let flag = parts.next().unwrap();

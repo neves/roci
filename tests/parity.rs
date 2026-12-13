@@ -3965,3 +3965,37 @@ fn os_management_updates_reject_invalid_update_types_before_transport() {
     .unwrap();
     check(&case).unwrap();
 }
+
+#[test]
+fn os_management_analytics_binds_repeated_filters_and_projects_metrics() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"os-management-analytics-filters",
+        "argv":["os-management-hub","managed-instance","summarize-analytics",
+                "--metric-names","total_instance_count","--metric-names","NORMAL_INSTANCE_COUNT",
+                "--group-id","g","--lifecycle-env-id","env","--stage-id","stage",
+                "--location-ne","EC2","--location-ne","GCP","--is-managed-by-alx","false"],
+        "request":{
+            "path":"/20220901/managedInstanceAnalytics?metricNames=TOTAL_INSTANCE_COUNT&metricNames=NORMAL_INSTANCE_COUNT&managedInstanceGroupId=g&lifecycleEnvironmentId=env&lifecycleStageId=stage&locationNotEqualTo=EC2&locationNotEqualTo=GCP&isManagedByAutonomousLinux=false",
+            "reply":{"items":[{"name":"TOTAL_INSTANCE_COUNT","count":3},{"name":"FUTURE_METRIC","count":7},{"name":null}]},
+            "next":"next",
+        },
+        "stdout":"{\n  \"data\": {\n    \"items\": [\n      {\n        \"count\": 3,\n        \"dimensions\": null,\n        \"name\": \"TOTAL_INSTANCE_COUNT\"\n      },\n      {\n        \"count\": 7,\n        \"dimensions\": null,\n        \"name\": \"UNKNOWN_ENUM_VALUE\"\n      },\n      {\n        \"count\": null,\n        \"dimensions\": null,\n        \"name\": null\n      }\n    ]\n  },\n  \"opc-next-page\": \"next\"\n}\n",
+        "stderr":"",
+        "exitCode":0,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn os_management_analytics_requires_a_metric_name() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"os-management-analytics-missing-metrics",
+        "argv":["os-management-hub","managed-instance","summarize-analytics"],
+        "stdout":"Usage: oci os-management-hub managed-instance summarize-analytics \n           [OPTIONS]\n\nError: Missing option(s) --metric-names.\n",
+        "stderr":"",
+        "exitCode":1,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}

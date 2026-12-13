@@ -864,6 +864,7 @@ os-management-hub managed-instance get-analytic-content
 os-management-hub managed-instance install-windows-updates
 os-management-hub managed-instance list
 os-management-hub managed-instance list-modules
+os-management-hub managed-instance summarize-analytics
 os-management-hub managed-instance update
 os-management-hub managed-instance update-packages
 os-management-hub managed-instance-group attach-managed-instances
