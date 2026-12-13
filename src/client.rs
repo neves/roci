@@ -24,6 +24,26 @@ pub struct Options {
 }
 
 impl Options {
+    pub fn apply_defaults(&mut self, rc: &crate::rc::RcFile, path: &str) {
+        let default = |name: &str| rc.value(path, &[name.to_owned()]);
+        for (slot, key, name) in [
+            (&mut self.region, "OCI_CLI_REGION", "region"),
+            (&mut self.endpoint, "OCI_CLI_ENDPOINT", "endpoint"),
+        ] {
+            if slot.is_none() {
+                *slot = std::env::var(key)
+                    .ok()
+                    .or_else(|| default(name).map(str::to_owned));
+            }
+        }
+        self.no_retry |= default("no_retry").is_some_and(|v| {
+            matches!(
+                v.to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "y" | "on" | "t"
+            )
+        });
+    }
+
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
         while let Some(flag) = args.next() {
@@ -77,7 +97,7 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
     let origin = match opts.endpoint {
         Some(origin) => origin,
         None => {
-            let region = opts.region.or_else(|| std::env::var("OCI_CLI_REGION").ok());
+            let region = opts.region;
             let region = match region.as_deref() {
                 Some(r) => r,
                 None => field("region")?,

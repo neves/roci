@@ -133,3 +133,64 @@ fn incomplete_rc_entries_cannot_set_a_profile() {
         .unwrap();
     assert!(result.status.success());
 }
+
+#[test]
+fn explicit_location_overrides_environment_then_rc() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oci");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("config"), "[DEFAULT]\n").unwrap();
+    fs::write(
+        dir.join("oci_cli_rc"),
+        "[DEFAULT]\nregion=bad/region\nos.endpoint=http://invalid.example\niam.no_retry=true\n",
+    )
+    .unwrap();
+    for (command, key, flag, expected) in [
+        (
+            "iam region list",
+            "OCI_CLI_REGION",
+            "--region",
+            "invalid region",
+        ),
+        (
+            "os ns get",
+            "OCI_CLI_ENDPOINT",
+            "--endpoint",
+            "expected an HTTPS origin",
+        ),
+    ] {
+        let good = if flag == "--region" {
+            "IAD"
+        } else {
+            "https://example.invalid"
+        };
+        for mode in 0..3 {
+            let mut cmd = cli(home.path());
+            cmd.args(command.split_whitespace());
+            if mode == 1 {
+                cmd.env(key, good);
+            }
+            if mode == 2 {
+                cmd.env(key, "bad/value").args([flag, good]);
+            }
+            let result = cmd.output().unwrap();
+            let err = String::from_utf8(result.stderr).unwrap();
+            assert!(
+                err.contains(if mode == 0 {
+                    expected
+                } else {
+                    "missing config value tenancy"
+                }),
+                "{err}"
+            );
+        }
+    }
+    let result = cli(home.path())
+        .args(["iam", "region", "list", "--max-retries", "3"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8(result.stdout)
+        .unwrap()
+        .contains("not applicable"));
+}
