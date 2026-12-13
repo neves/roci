@@ -62,6 +62,12 @@ def capture(argv, body):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if request.method == "DELETE" and not request.body:
+            response.status_code = 204
+            response._content = b""
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if request.method == "HEAD":
             response.headers["etag"] = "example-etag"
             response._content = b""
@@ -94,6 +100,9 @@ def capture(argv, body):
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
+    if method == "DELETE" and not result.stdout:
+        return dict(argv=argv, request=dict(path=path, reply=None, method="DELETE", status=204),
+                    stdout="", stderr=result.stderr, exitCode=0)
     if method == "HEAD":
         return dict(argv=argv, request=dict(path=path, reply=None, method="HEAD", etag="example-etag"),
                     stdout=result.stdout, stderr=result.stderr, exitCode=0)
@@ -158,6 +167,8 @@ def generate(row):
     if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         return "parameter mapping"
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
+    if row["verb"] == "DELETE" and wait:
+        return "deletion waiter"
     if wait:
         if hasattr(client, "get_work_request"):
             return "work request waiter"
@@ -231,6 +242,8 @@ def generate(row):
         argv.append("--all")
         rows = expected if array else expected["items"]
         rows.append(dict(rows[0], id="second"))
+    if row["verb"] == "DELETE":
+        argv.append("--force")
     case = capture(argv, body)
     if case is None:
         return "reference callback"
@@ -265,7 +278,7 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD"):
+            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:

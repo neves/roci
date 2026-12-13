@@ -599,3 +599,19 @@ fn head_without_etag_has_no_output() {
     case.stdout.clear();
     check(&case).unwrap();
 }
+
+#[test]
+fn generated_deletions_require_confirmation_before_configuration() {
+    let mut case = generated_case("network cpe delete");
+    assert_eq!(case.argv.pop().as_deref(), Some("--force"));
+    case.stdout = "Are you sure you want to delete this resource? [y/N]: ".into();
+    case.stdin = Some("y\n".into());
+    check(&case).unwrap();
+    case.request = None;
+    case.exit_code = 1;
+    case.stderr = "Abort: \n".into();
+    for input in ["n\n", "\n", ""] {
+        case.stdin = Some(input.into());
+        check(&case).unwrap();
+    }
+}

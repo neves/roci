@@ -144,7 +144,7 @@ fn main() -> ExitCode {
             eprintln!("UsageError: The option --dry-run is applicable only when the --empty option is specified");
             return ExitCode::FAILURE;
         }
-        if !values.contains_key("force") && !confirm_delete() {
+        if !values.contains_key("force") && !confirm_delete(op.name == "delete_bucket") {
             eprintln!("Abort: ");
             return ExitCode::FAILURE;
         }
@@ -170,10 +170,11 @@ fn every_enabled_operation_has_an_index_entry() {
     }
 }
 
-fn confirm_delete() -> bool {
+fn confirm_delete(bucket: bool) -> bool {
     use std::io::Write;
     loop {
-        print!("Are you sure you want to delete this bucket? [y/N]: ");
+        let resource = if bucket { "bucket" } else { "resource" };
+        print!("Are you sure you want to delete this {resource}? [y/N]: ");
         let _ = std::io::stdout().flush();
         let mut input = String::new();
         if std::io::stdin().read_line(&mut input).unwrap_or_default() == 0 {
