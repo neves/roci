@@ -199,3 +199,40 @@ fn explicit_location_overrides_environment_then_rc() {
         .unwrap()
         .contains("not applicable"));
 }
+
+#[test]
+fn auth_flag_overrides_environment_and_profile_defaults() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("auth");
+    fs::write(&path, "[DEFAULT]\nauth=pkcs11\n").unwrap();
+    for (env, flag, code, expected) in [
+        (None, None, 3, "pkcs11"),
+        (Some("instance_obo_user"), None, 3, "instance_obo_user"),
+        (Some("invalid"), None, 2, "Invalid value for OCI_CLI_AUTH"),
+        (
+            Some("invalid"),
+            Some("api_key"),
+            1,
+            "Could not find config file",
+        ),
+    ] {
+        let mut cmd = cli(home.path());
+        cmd.arg("--cli-rc-file")
+            .arg(&path)
+            .args(["iam", "region", "list"]);
+        if let Some(value) = env {
+            cmd.env("OCI_CLI_AUTH", value);
+        }
+        if let Some(value) = flag {
+            cmd.args(["--auth", value]);
+        }
+        let output = cmd.output().unwrap();
+        assert_eq!(output.status.code(), Some(code));
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(text.contains(expected), "{text}");
+    }
+}

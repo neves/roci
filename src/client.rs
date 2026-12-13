@@ -6,6 +6,7 @@ use crate::{config::expand, Result};
 
 #[derive(Default)]
 pub struct Options {
+    pub auth: Option<String>,
     output: Option<String>,
     query: Option<String>,
     resolved: Option<std::result::Result<String, String>>,
@@ -76,6 +77,7 @@ impl Options {
             }
             let slot = match flag.as_str() {
                 "--profile" => &mut opts.profile,
+                "--auth" => &mut opts.auth,
                 "--config-file" => &mut opts.config,
                 "--region" => &mut opts.region,
                 "--query" => &mut opts.query,

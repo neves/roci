@@ -372,5 +372,18 @@
     "stdout": "",
     "stderr": "Option --metadata is not a recognized complex type, so no example JSON can be produced. Invoke help for this command (--help/-h/-?) to see available documentation on this option\n",
     "exitCode": 0
+  },
+  {
+    "id": "auth-option-1",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--auth",
+      "bogus"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--auth': 'bogus' is not one of 'api_key', 'instance_principal', 'security_token', 'instance_obo_user', 'resource_principal', 'oke_workload_identity', 'pkcs11'.\n",
+    "exitCode": 2
   }
 ]

@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R32.** Take the first open item, split broad items into smaller
+**Start with R32b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -129,7 +129,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R31a** Verify the create and read operations used by a DRG lifecycle waiter.
 - [x] **R31b** Follow state transitions, including multiple target states, without repeating the POST.
 - [x] **R31c** Replay terminal errors and timeout with no real waits.
-- [ ] **R32** Add security-token auth with temporary token files.
+- [x] **R32a** Select authentication by flag, environment and RC defaults and reject unsupported modes.
+- [ ] **R32b** Sign with temporary security token files and handle expired and malformed sessions.
 - [ ] **R33** Add instance principals using fake metadata and federation.
 - [ ] **R34** Add resource principals using isolated environment fixtures.
 - [ ] **R35** Audit all remaining Engine keys, transport options and generated

@@ -1,3 +1,4 @@
+mod auth;
 mod body;
 mod client;
 mod config;
@@ -113,6 +114,10 @@ fn main() -> ExitCode {
         }
     };
     options.apply_defaults(&rc, &display);
+    options.auth = match auth::select(options.auth, &rc, &display) {
+        Ok(mode) => Some(mode),
+        Err(code) => return code,
+    };
     if options.no_retry && options.max_retries != 0 {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);
