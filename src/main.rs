@@ -96,7 +96,8 @@ fn main() -> ExitCode {
         values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
-                if parameters::image_transfer(path) || path == "os object list-object-versions" =>
+                if parameters::image_transfer(path)
+                    || matches!(path, "os object list" | "os object list-object-versions") =>
             {
                 println!("{message}");
                 return ExitCode::FAILURE;
@@ -244,16 +245,34 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if path == "os object list-object-versions"
+    if matches!(
+        path.as_str(),
+        "os object list" | "os object list-object-versions"
+    ) && values
+        .get("all_pages")
+        .is_some_and(|value| value[0] == "true")
         && values
-            .get("all_pages")
-            .is_some_and(|value| value[0] == "true")
-        && values.get("limit").is_some_and(|value| value[0] != "0")
+            .get("limit")
+            .is_some_and(|value| path == "os object list" || value[0] != "0")
     {
         println!(
             "UsageError: If you provide the --all option you cannot provide the --limit option"
         );
         return ExitCode::FAILURE;
+    }
+    if path == "os object list" {
+        for (param, wire) in [
+            ("namespace", "namespaceName"),
+            ("bucket_name", "bucketName"),
+        ] {
+            if values
+                .get(param)
+                .is_some_and(|value| value[0].trim().is_empty())
+            {
+                println!("ValueError: Parameter {wire} cannot be None, whitespace or empty string");
+                return ExitCode::FAILURE;
+            }
+        }
     }
     for &name in &op.nonblank {
         if values
@@ -339,6 +358,10 @@ fn main() -> ExitCode {
     match client::execute(op, &operations, options, &values) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) if error.is::<renew::Declined>() => ExitCode::FAILURE,
+        Err(error) if error.is::<output::StdoutError>() => {
+            println!("{error}");
+            ExitCode::FAILURE
+        }
         Err(error) => {
             eprintln!("{error}");
             if error.is::<waiter::Timeout>() {

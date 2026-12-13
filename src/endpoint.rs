@@ -109,6 +109,23 @@ pub fn for_poll(
     endpoint(&service, "/").expect("embedded work-request origin")
 }
 
+pub fn for_namespace(
+    current: Url,
+    template: &str,
+    region: Option<&str>,
+    routing: Routing,
+    namespace: &str,
+) -> Url {
+    region
+        .and_then(|region| {
+            routing
+                .service("object_storage", template, region, Some(namespace))
+                .ok()
+        })
+        .and_then(|service| endpoint(&service, "/").ok())
+        .unwrap_or(current)
+}
+
 pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
     let mut url = Url::parse(origin)?;
     if !(url.scheme() == "https"
@@ -268,6 +285,26 @@ mod tests {
                 "work_request"
             ),
             explicit
+        );
+    }
+
+    #[test]
+    fn discovered_namespace_uses_the_realm_specific_host() {
+        let current =
+            Url::parse("https://objectstorage.us-ashburn-1.oci.customer-oci.com/").unwrap();
+        let routing = Routing {
+            realm: true,
+            dual: false,
+        };
+        let template = "objectstorage.{region}.{domain}";
+        let url = for_namespace(current.clone(), template, Some("iad"), routing, "demo");
+        assert_eq!(
+            url.host_str(),
+            Some("demo.objectstorage.us-ashburn-1.oci.customer-oci.com")
+        );
+        assert_eq!(
+            for_namespace(current.clone(), template, None, routing, "demo"),
+            current
         );
     }
 

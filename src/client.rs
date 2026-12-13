@@ -184,10 +184,16 @@ pub fn execute<'a>(
         raw: opts.raw,
     };
     let object_versions = op.service == "object_storage" && op.name == "list_object_versions";
+    let object_names = op.service == "object_storage" && op.name == "list_objects";
+    let object_listing = object_versions || object_names;
+    let stream_listing = object_names
+        && args
+            .get("stream_output")
+            .is_some_and(|value| value[0] == "true");
     let all = args.get("all_pages").is_some_and(|v| v[0] == "true");
     let number = |key: &str| args.get(key).map(|v| v[0].parse::<i64>().unwrap());
     let limit = number("limit");
-    let total = if object_versions {
+    let total = if object_listing {
         (!all).then_some(limit.unwrap_or(100))
     } else {
         limit
@@ -200,8 +206,8 @@ pub fn execute<'a>(
     }
     let size = number("page_size")
         .filter(|n| *n != 0)
-        .or(object_versions.then_some(100));
-    let object_request_id = object_versions.then(|| {
+        .or(object_listing.then_some(100));
+    let object_request_id = object_listing.then(|| {
         opts.request_id
             .clone()
             .filter(|id| !id.is_empty())
@@ -407,10 +413,18 @@ pub fn execute<'a>(
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut head = object;
     let mut params = args.clone();
-    if object_versions {
+    if object_listing {
         params.entry("fields".into()).or_insert_with(|| {
             vec!["name,size,etag,md5,timeCreated,timeModified,storageTier,archivalState".into()]
         });
+    }
+    if object_names && params.get("start").is_some_and(|value| value[0].is_empty()) {
+        params.remove("start");
+    }
+    let listing = op;
+    let mut lookup_namespace = object_listing && namespace.is_none();
+    if lookup_namespace {
+        op = &reads["os ns get"];
     }
     // The request target uses the remote name, while the upload reads the original path.
     if let Some(name) = params.remove("upload_name") {
@@ -419,6 +433,7 @@ pub fn execute<'a>(
 
     let mut rows = Vec::new();
     let mut prefixes = Vec::new();
+    let mut streamed_items = false;
     let mut seen = std::collections::HashSet::new();
     loop {
         if let Some(limit) = total
@@ -484,7 +499,7 @@ pub fn execute<'a>(
                 .set("authorization", &auth)
                 .set("accept", "application/json")
                 .set("content-type", content_type);
-            if let Some(id) = &object_request_id {
+            if let Some(id) = object_request_id.as_ref().filter(|_| !lookup_namespace) {
                 request = request.set("opc-client-request-id", id);
             }
             if let Some(token) = delegated {
@@ -542,6 +557,9 @@ pub fn execute<'a>(
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
+                        if lookup_namespace {
+                            return Err(crate::namespace::lookup_error(object_versions).into());
+                        }
                         if deleting {
                             return Err(err);
                         }
@@ -612,6 +630,35 @@ pub fn execute<'a>(
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if lookup_namespace {
+            let Some(namespace) = data.as_str().filter(|namespace| !namespace.is_empty()) else {
+                return Err(crate::namespace::missing_namespace(object_versions).into());
+            };
+            op = listing;
+            url = crate::endpoint::for_namespace(
+                url,
+                op.domain,
+                resolved_region.as_deref(),
+                opts.routing,
+                namespace,
+            );
+            let parameter = if object_versions {
+                "namespace_name"
+            } else {
+                "namespace"
+            };
+            params.insert(parameter.into(), vec![namespace.to_owned()]);
+            lookup_namespace = false;
+            continue;
+        }
+        let next = if object_names {
+            data["next-start-with"]
+                .as_str()
+                .filter(|cursor| !cursor.is_empty())
+                .map(str::to_owned)
+        } else {
+            next
+        };
         if matches!(
             op.name,
             "get_rover_node_certificate" | "get_rover_cluster_certificate"
@@ -738,13 +785,26 @@ pub fn execute<'a>(
             }
             return result;
         }
-        if object_versions {
+        if object_listing {
             if let Some(page) = data["prefixes"].as_array_mut() {
                 for prefix in std::mem::take(page) {
                     if !prefixes.contains(&prefix) {
                         prefixes.push(prefix);
                     }
                 }
+            }
+        }
+        if stream_listing {
+            crate::output::stream_object_page(
+                &mut std::io::stdout().lock(),
+                data["items"].take(),
+                data["next-start-with"].is_null(),
+                &mut streamed_items,
+            )?;
+            if next.is_some() && total.is_some_and(|limit| limit != 0) {
+                return Err(crate::output::StdoutError(
+                    "UnboundLocalError: cannot access local variable 'objects' where it is not associated with a value".into(),
+                ).into());
             }
         }
         let collection = matches!(op.response, crate::operation::Response::Collection);
@@ -756,7 +816,7 @@ pub fn execute<'a>(
         if let Some(items) = values.as_array_mut() {
             rows.append(items);
         }
-        if let Some(limit) = total.filter(|_| !object_versions) {
+        if let Some(limit) = total.filter(|_| !object_listing) {
             rows.truncate(limit.max(0) as usize);
         }
         if all || total.is_some_and(|limit| limit > rows.len() as i64) {
@@ -764,16 +824,29 @@ pub fn execute<'a>(
                 if !seen.insert(token.clone()) {
                     return Err("repeated pagination token".into());
                 }
-                params.insert("page".into(), vec![token]);
+                let cursor = if object_names { "start" } else { "page" };
+                params.insert(cursor.into(), vec![token]);
                 continue;
             }
         }
-        if object_versions {
+        if stream_listing {
+            return crate::output::finish_object_stream(&mut std::io::stdout().lock(), &prefixes);
+        }
+        if object_listing {
+            let mut metadata = serde_json::json!({"prefixes": prefixes});
+            let next = if object_names {
+                if let Some(cursor) = next {
+                    metadata["next-start-with"] = cursor.into();
+                }
+                None
+            } else {
+                next
+            };
             return crate::output::write_with_metadata(
                 &mut std::io::stdout().lock(),
                 rows.into(),
                 next,
-                serde_json::json!({"prefixes": prefixes}),
+                metadata,
                 &format,
             );
         }

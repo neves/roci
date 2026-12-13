@@ -374,6 +374,7 @@ def cluster_options(fn, options):
 def generate(row):
     path = row["command"]
     object_versions = path == "os object list-object-versions"
+    object_list = path == "os object list"
     words = path.split()
     command = cli
     for word in words:
@@ -461,8 +462,14 @@ def generate(row):
                 source.extend([("runtimeConfig.functionsRuntimeName", "functions_runtime_name", "str", False),
                                ("handler", "handler", "str", False)])
                 nested["source_details"] = source
+    if object_list:
+        module = inspect.unwrap(command.callback).__globals__["objectstorage_cli"]
+        command = module.list_objects
+        info = classify(command)
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename["namespace_name"] = "namespace"
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or image_transfer or function_route or object_list) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -550,6 +557,8 @@ def generate(row):
     elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
+    if object_list and not any(p["name"] == "namespace" for p in required):
+        required.insert(0, next(p for p in options if p["name"] == "namespace"))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
     write = row["verb"] in ("POST", "PUT", "PATCH")
@@ -780,14 +789,18 @@ def generate(row):
         types = MODULE_TO_TYPE_MAPPINGS[row["spec"]]
         op["model"] = fields(model)
         op["response"] = "Model"
+        item_key = "objects" if object_list else "items"
         items = next((kind[5:-1] for wire, _, kind in op["model"]
-                      if wire == "items" and kind.startswith("list[")), None)
+                      if wire == item_key and kind.startswith("list[")), None)
         collection = not array and not row["operation"].startswith("get_") and items in types
         root = model
         if collection:
             model = types[items]
             op["items"] = fields(model)
             op["response"] = "Collection"
+            if object_list:
+                op["model"] = [(wire, "items" if wire == item_key else field, kind)
+                               for wire, field, kind in op["model"]]
         op.update(variants(model, types))
         choice = next(iter(op.get("variants", {})), None)
         selected = op["variants"][choice] if choice else op.get("items", op["model"])
@@ -803,8 +816,8 @@ def generate(row):
             op["response"] = "Array"
             body, expected = [body], [expected]
         elif collection:
-            body = {"items": [body]}
-            expected = {field: [expected] if wire == "items" else None for wire, field, _ in op["model"]}
+            body = {item_key: [body]}
+            expected = {field: [expected] if wire == item_key else None for wire, field, _ in op["model"]}
         if op["response"] in ("Array", "Collection") and any(p["name"] == "all_pages" for p in options):
             op["paginate"] = True
         if collection and "awr-result-type" in expected and hasattr(root, "get_subtype"):
@@ -936,7 +949,7 @@ def generate(row):
         return op, case
     if certificate or download or (response == "Empty" and not case["stdout"]):
         return op, case
-    envelope = {"data": expected["items"], "prefixes": []} if object_versions else {"data": expected}
+    envelope = {"data": expected["items"], "prefixes": []} if object_list or object_versions else {"data": expected}
     if json.loads(case["stdout"]) != envelope:
         return "response conversion"
     return op, case

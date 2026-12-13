@@ -2996,3 +2996,32 @@ fn object_version_listing_rejects_conflicting_or_blank_options() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn object_listing_replays_body_cursors_and_streams_pages() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("object-listing.json")).unwrap();
+    assert_eq!(cases.len(), 17);
+    for case in cases {
+        check(&case).unwrap();
+    }
+}
+
+#[test]
+fn object_listing_reports_a_failed_stream_write() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("object-listing.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case.id == "os-object-list-stream-single")
+        .unwrap();
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .stdout(std::process::Stdio::from(writer))
+        .args(&case.argv);
+    let output = support::run(&mut command, case.request.as_ref().unwrap()).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!output.stderr.is_empty());
+}

@@ -1,0 +1,487 @@
+[
+  {
+    "id": "os-object-list-cursor",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--limit",
+      "2",
+      "--page-size",
+      "1"
+    ],
+    "stdout": "{\n  \"data\": [\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"first\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    },\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"second\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    }\n  ],\n  \"prefixes\": [\n    \"a/\",\n    \"b/\"\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=1&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [
+          {
+            "name": "first"
+          }
+        ],
+        "prefixes": [
+          "a/"
+        ],
+        "nextStartWith": "cursor-2"
+      },
+      "pages": [
+        {
+          "path": "/n/example0/b/example1/o?start=cursor-2&limit=1&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "objects": [
+              {
+                "name": "second"
+              }
+            ],
+            "prefixes": [
+              "a/",
+              "b/"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-object-list-continuation",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--limit",
+      "1",
+      "--fields",
+      "name",
+      "--start",
+      "",
+      "--opc-request-id",
+      "list-case"
+    ],
+    "stdout": "{\n  \"data\": [\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"first\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    }\n  ],\n  \"next-start-with\": \"cursor-2\",\n  \"prefixes\": [\n    \"p/\"\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=1&fields=name",
+      "reply": {
+        "objects": [
+          {
+            "name": "first"
+          }
+        ],
+        "prefixes": [
+          "p/"
+        ],
+        "nextStartWith": "cursor-2"
+      },
+      "headers": {
+        "opc-client-request-id": "list-case"
+      }
+    }
+  },
+  {
+    "id": "os-object-list-stream",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--all",
+      "--stream-output",
+      "--query",
+      "data[0].name",
+      "--output",
+      "table"
+    ],
+    "stdout": "{\n  \"data\": [\n     {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"first\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    },\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"caf\u00e9\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \n    },\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"second\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \n    }\n  ],\n  \"prefixes\": ['a/', 'b/']\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [
+          {
+            "name": "first"
+          },
+          {
+            "name": "caf\u00e9"
+          }
+        ],
+        "prefixes": [
+          "a/"
+        ],
+        "nextStartWith": "cursor-2"
+      },
+      "pages": [
+        {
+          "path": "/n/example0/b/example1/o?start=cursor-2&limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "objects": [
+              {
+                "name": "second"
+              }
+            ],
+            "prefixes": [
+              "a/",
+              "b/"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-object-list-stream-leading-empty",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--all",
+      "--stream-output"
+    ],
+    "stdout": "{\n  \"data\": [\n     {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"second\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \n    }\n  ],\n  \"prefixes\": ['a/', \"b'c/\", 'c\\'\"\\\\\\n\\r\\t\\x01\\x7f/', 'z\u00e9/']\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [],
+        "prefixes": [
+          "a/"
+        ],
+        "nextStartWith": "cursor-2"
+      },
+      "pages": [
+        {
+          "path": "/n/example0/b/example1/o?start=cursor-2&limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "objects": [],
+            "prefixes": [
+              "b'c/"
+            ],
+            "nextStartWith": "cursor-3"
+          }
+        },
+        {
+          "path": "/n/example0/b/example1/o?start=cursor-3&limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "objects": [
+              {
+                "name": "second"
+              }
+            ],
+            "prefixes": [
+              "c'\"\\\n\r\t\u0001\u007f/",
+              "z\u00e9/"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-object-list-stream-empty",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--all",
+      "--stream-output"
+    ],
+    "stdout": "  \"prefixes\": []\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [],
+        "prefixes": []
+      }
+    }
+  },
+  {
+    "id": "os-object-list-stream-single",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--stream-output"
+    ],
+    "stdout": "{\n  \"data\": [\n     {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"example\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \n    }\n  ],\n  \"prefixes\": []\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [
+          {
+            "name": "example"
+          }
+        ],
+        "prefixes": []
+      }
+    }
+  },
+  {
+    "id": "os-object-list-stream-no-all",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--stream-output"
+    ],
+    "stdout": "{\n  \"data\": [\n     {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"example\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \nUnboundLocalError: cannot access local variable 'objects' where it is not associated with a value\n",
+    "stderr": "",
+    "exitCode": 1,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [
+          {
+            "name": "example"
+          }
+        ],
+        "prefixes": [],
+        "nextStartWith": "cursor-2"
+      }
+    }
+  },
+  {
+    "id": "os-object-list-stream-empty-cursor",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--all",
+      "--stream-output"
+    ],
+    "stdout": "{\n  \"data\": [\n     {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"example\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    \n  \"prefixes\": []\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+      "reply": {
+        "objects": [
+          {
+            "name": "example"
+          }
+        ],
+        "prefixes": [],
+        "nextStartWith": ""
+      }
+    }
+  },
+  {
+    "id": "os-object-list-conflicting-limit",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      "example1",
+      "--all",
+      "--limit",
+      "0"
+    ],
+    "stdout": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "id": "os-object-list-implicit-namespace",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--bucket-name",
+      "example1"
+    ],
+    "stdout": "{\n  \"data\": [\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"md5\": null,\n      \"name\": \"example\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null\n    }\n  ],\n  \"prefixes\": []\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "example0",
+      "pages": [
+        {
+          "path": "/n/example0/b/example1/o?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "objects": [
+              {
+                "name": "example"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-object-list-blank-namespace",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      " ",
+      "--bucket-name",
+      "example1"
+    ],
+    "stdout": "ValueError: Parameter namespaceName cannot be None, whitespace or empty string\n",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "id": "os-object-list-blank-bucket",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0",
+      "--bucket-name",
+      " "
+    ],
+    "stdout": "ValueError: Parameter bucketName cannot be None, whitespace or empty string\n",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "id": "os-object-list-missing-bucket",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--namespace-name",
+      "example0"
+    ],
+    "stdout": "Usage: oci os object list [OPTIONS]\n\nError: Missing option(s) --bucket-name.\n",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "id": "os-object-list-lookup-denied",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--bucket-name",
+      "example1",
+      "--no-retry"
+    ],
+    "stdout": "Usage: oci os object list [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['namespace']\".\n",
+    "stderr": "",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": {
+        "code": "Forbidden",
+        "message": "denied"
+      },
+      "status": 403
+    }
+  },
+  {
+    "id": "os-object-list-lookup-empty",
+    "argv": [
+      "os",
+      "object",
+      "list",
+      "--bucket-name",
+      "example1",
+      "--no-retry"
+    ],
+    "stdout": "Usage: oci os object list [OPTIONS]\n\nError: Missing option(s) --namespace.\n",
+    "stderr": "",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": ""
+    }
+  },
+  {
+    "id": "os-object-list-versions-lookup",
+    "argv": [
+      "os",
+      "object",
+      "list-object-versions",
+      "--bucket-name",
+      "example1"
+    ],
+    "stdout": "{\n  \"data\": [\n    {\n      \"archival-state\": null,\n      \"etag\": null,\n      \"is-delete-marker\": null,\n      \"md5\": null,\n      \"name\": \"example\",\n      \"size\": null,\n      \"storage-tier\": null,\n      \"time-created\": null,\n      \"time-modified\": null,\n      \"version-id\": null\n    }\n  ],\n  \"prefixes\": []\n}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "request": {
+      "path": "/n",
+      "reply": "example0",
+      "pages": [
+        {
+          "path": "/n/example0/b/example1/objectversions?limit=100&fields=name%2Csize%2Cetag%2Cmd5%2CtimeCreated%2CtimeModified%2CstorageTier%2CarchivalState",
+          "reply": {
+            "items": [
+              {
+                "name": "example"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-object-list-versions-lookup-denied",
+    "argv": [
+      "os",
+      "object",
+      "list-object-versions",
+      "--bucket-name",
+      "example1",
+      "--no-retry"
+    ],
+    "stdout": "Usage: oci os object list-object-versions [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['namespace-name']\".\n",
+    "stderr": "",
+    "exitCode": 1,
+    "request": {
+      "path": "/n",
+      "reply": {
+        "code": "Forbidden",
+        "message": "denied"
+      },
+      "status": 403
+    }
+  }
+]

@@ -85,6 +85,19 @@ mod tests {
     }
 
     #[test]
+    fn object_stream_reports_each_write_failure() {
+        for (objects, last, mut started) in [
+            (json!([{"name": "first"}]), false, false),
+            (json!([{"name": "next"}]), false, true),
+            (json!([]), true, true),
+        ] {
+            assert!(
+                stream_object_page(&mut &mut [0u8; 0][..], objects, last, &mut started).is_err()
+            );
+        }
+    }
+
+    #[test]
     fn failed_output_is_reported() {
         let missing = Format {
             query: Some(Err("missing query".into())),
@@ -143,4 +156,85 @@ mod tests {
             .is_err());
         }
     }
+}
+
+#[derive(Debug)]
+pub struct StdoutError(pub String);
+
+impl std::fmt::Display for StdoutError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for StdoutError {}
+
+pub fn stream_object_page(
+    output: &mut dyn std::io::Write,
+    objects: Value,
+    last: bool,
+    started: &mut bool,
+) -> Result<()> {
+    let mut frame = String::new();
+    if objects.as_array().is_some_and(|rows| !rows.is_empty()) {
+        let mut page = json!({"data": objects});
+        page.sort_all_objects();
+        let page = serde_json::to_string_pretty(&page).expect("serialize object page");
+        // The reference leaves the final object open until the next page arrives.
+        let fragment = page
+            .strip_prefix("{\n  \"data\": [\n")
+            .and_then(|page| page.strip_suffix("}\n  ]\n}"))
+            .expect("pretty-printed nonempty object page");
+        let prefix = if *started {
+            "    },\n"
+        } else {
+            *started = true;
+            "{\n  \"data\": [\n "
+        };
+        frame = format!("{prefix}{fragment}\n");
+    }
+    if last && *started {
+        frame.push_str("    }\n  ],\n");
+    }
+    output
+        .write_all(frame.as_bytes())
+        .and_then(|()| output.flush())
+        .map_err(Into::into)
+}
+
+pub fn finish_object_stream(output: &mut dyn std::io::Write, prefixes: &[Value]) -> Result<()> {
+    let repr = prefixes
+        .iter()
+        .filter_map(Value::as_str)
+        .map(python_string_literal)
+        .collect::<Vec<_>>()
+        .join(", ");
+    writeln!(output, "  \"prefixes\": [{repr}]\n}}").map_err(Into::into)
+}
+
+fn python_string_literal(value: &str) -> String {
+    use std::fmt::Write as _;
+    let quote = if value.contains('\'') && !value.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut output = String::from(quote);
+    for character in value.chars() {
+        match character {
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            character if character == quote || character == '\\' => {
+                output.push('\\');
+                output.push(character);
+            }
+            character if character.is_control() => {
+                write!(output, "\\x{:02x}", character as u32).expect("write to string");
+            }
+            character => output.push(character),
+        }
+    }
+    output.push(quote);
+    output
 }

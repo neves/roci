@@ -137,8 +137,11 @@ pub fn parse(
             }
         }
         let Some(items) = values.get_mut(&param.name) else {
-            if param.required {
-                let flag = if image_transfer(path) {
+            let infer_namespace =
+                matches!(path, "os object list" | "os object list-object-versions")
+                    && matches!(param.name.as_str(), "namespace" | "namespace_name");
+            if param.required && !infer_namespace {
+                let flag = if image_transfer(path) || path == "os object list" {
                     param
                         .flags
                         .iter()
