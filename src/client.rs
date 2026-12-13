@@ -204,7 +204,7 @@ pub fn execute<'a>(
                 &key_id,
                 crate::signer::Request {
                     date: &date,
-                    host,
+                    host: Some(host),
                     target: &url[Position::BeforePath..],
                     method,
                     body: body.as_deref(),

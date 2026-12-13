@@ -107,7 +107,7 @@ fn encode_signature(
 
 pub struct Request<'a> {
     pub date: &'a str,
-    pub host: &'a str,
+    pub host: Option<&'a str>,
     pub target: &'a str,
     pub method: &'a str,
     pub body: Option<&'a str>,
@@ -129,8 +129,12 @@ pub fn sign_request(
         body,
     } = request;
     let method = method.to_ascii_lowercase();
-    let mut message = format!("date: {date}\n(request-target): {method} {target}\nhost: {host}");
-    let mut headers = String::from("date (request-target) host");
+    let mut message = format!("date: {date}\n(request-target): {method} {target}");
+    let mut headers = String::from("date (request-target)");
+    if let Some(host) = host {
+        message.push_str(&format!("\nhost: {host}"));
+        headers.push_str(" host");
+    }
     let digest = body.map(|body| {
         let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
         headers.push_str(" content-length content-type x-content-sha256");
@@ -178,5 +182,52 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(error.to_string(), "RSA signing failed");
+    }
+}
+
+#[cfg(test)]
+mod federation_tests {
+    use super::*;
+    use ring::signature::{KeyPair, UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
+    use rsa::pkcs8::EncodePrivateKey;
+
+    #[test]
+    fn federation_signatures_omit_host_and_cover_the_body() {
+        let key = rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap();
+        let pair = RsaKeyPair::from_pkcs8(key.to_pkcs8_der().unwrap().as_bytes()).unwrap();
+        for id in ["valid", "bad\n"] {
+            let signed = sign_request(
+                &pair,
+                id,
+                Request {
+                    date: "test",
+                    target: "/",
+                    method: "GET",
+                    body: None,
+                    host: Some("localhost"),
+                },
+            );
+            assert_eq!(signed.is_ok(), id == "valid");
+        }
+        let req = Request {
+            date: "test",
+            target: "/v1/x509",
+            host: None,
+            method: "POST",
+            body: Some("{}"),
+        };
+        let (authorization, digest) = sign_request(&pair, "test/fed-x509/id", req).unwrap();
+        assert!(authorization.contains(
+            "headers=\"date (request-target) content-length content-type x-content-sha256\""
+        ));
+        let encoded = authorization
+            .split("signature=\"")
+            .nth(1)
+            .unwrap()
+            .trim_end_matches('"');
+        let message=format!("date: test\n(request-target): post /v1/x509\ncontent-length: 2\ncontent-type: application/json\nx-content-sha256: {}",digest.unwrap());
+        UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, pair.public_key().as_ref())
+            .verify(message.as_bytes(), &STANDARD.decode(encoded).unwrap())
+            .unwrap();
     }
 }
