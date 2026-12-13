@@ -47,6 +47,7 @@ def setup(home):
 
 def capture(argv, body, op):
     seen = []
+    payloads = []
     headers = {}
     waiting = "--wait-for-state" in argv and "--force" in argv
     work = waiting and "work_poll" in op
@@ -61,6 +62,8 @@ def capture(argv, body, op):
 
     def intercept(session, request, **kwargs):
         url = urlsplit(request.url)
+        payload = request.body or ""
+        payloads.append(payload.decode() if isinstance(payload, bytes) else payload)
         if "opc-compartment-id" in request.headers:
             headers["opc-compartment-id"] = request.headers["opc-compartment-id"]
         seen.append((request.method, url.path + ("?" + url.query if url.query else "")))
@@ -143,6 +146,11 @@ def capture(argv, body, op):
     if method == "HEAD":
         return dict(argv=argv, request=dict(path=path, reply=None, method="HEAD", etag="example-etag"),
                     stdout=result.stdout, stderr=result.stderr, exitCode=0)
+    if method in ("POST","PUT","PATCH"):
+        if not payloads[0].startswith("{"):
+            return None
+        return dict(argv=argv, request=dict(path=path, reply=body, method=method, body=payloads[0],
+                    **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
     return dict(argv=argv, request=dict(path=path, reply=body, **({"headers": headers} if headers else {})), stdout=result.stdout, stderr=result.stderr, exitCode=0)
@@ -213,6 +221,26 @@ def delete_waiter(command, row, client, op, wait):
     return None
 
 
+def write_fields(command, options):
+    params = {p["name"]: p for p in options}
+    fields = []
+    assignments = [n for n in operations.nodes(inspect.unwrap(command.callback)) if isinstance(n, ast.Assign)]
+    for node in sorted(assignments, key=lambda n:n.lineno):
+        dest = node.targets[0]
+        if not isinstance(dest, ast.Subscript) or ast.unparse(dest.value) != "_details":
+            continue
+        value = node.value
+        if isinstance(value, ast.Call) and getattr(value.func, "attr", None) == "parse_json_parameter":
+            source, kind = value.args[1].id, "json"
+        elif isinstance(value, ast.Name) and value.id in params:
+            source = value.id
+            kind = {"boolean": "bool", "integer": "int", "float": "float"}.get(params[source]["type"], "str")
+        else:
+            return None
+        fields.append((ast.literal_eval(dest.slice),source,kind))
+    return fields
+
+
 def generate(row):
     path = row["command"]
     words = path.split()
@@ -221,6 +249,14 @@ def generate(row):
         command = command.commands[word]
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     required = [p for p in options if p.get("required")]
+    write = row["verb"] in ("POST", "PUT", "PATCH")
+    if write:
+        if any(p["name"] == "wait_for_state" for p in options):
+            return "write waiter"
+        if any(p["name"] == "force" for p in options):
+            return "write confirmation"
+        if any(p["type"] == "filename" for p in options):
+            return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
     if any(p["type"] not in {"text", "integer", "float", "choice", "filename", "datetime", "boolean"} for p in required):
         return "typed inputs"
@@ -233,9 +269,14 @@ def generate(row):
     op = operations.operation(client, row["operation"])
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
+    if write:
+        op["body"] = write_fields(command, options)
+        if op["body"] is None:
+            return "complex request"
     if not op["path"].startswith("/"):
         return "dynamic path"
     names = {p["name"] for p in required if p["name"] != "file"}
+    names -= {source for _, source, _ in op["body"]}
     if not {name for _, name in op["path_params"]} <= names or not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         aliases = {arg.arg: arg.value.id
                    for call in operations.nodes(inspect.unwrap(command.callback))
@@ -307,8 +348,14 @@ def generate(row):
                                 if name.startswith("AWR_RESULT_TYPE_"))}
                         break
     argv = words.copy()
+    if write and not any(p["name"] in {source for _,source,_ in op["body"]} for p in required):
+        extra = next((p for p in options if p["name"] == "display_name" and p["type"] == "text"), None)
+        if extra:
+            required.append(extra)
     for n, p in enumerate(required):
         value = {"datetime":"2020-01-01T11:12:13Z", "boolean":"true", "filename": "-", "integer": "12", "float": "1.5"}.get(p["type"], f"example{n}")
+        if any(source == p["name"] and kind == "json" for _, source, kind in op["body"]):
+            value = "{}"
         if p["type"] == "choice":
             value = p["choices"][0]
         argv.extend([p["flags"][0], value])
@@ -330,6 +377,12 @@ def generate(row):
     case = capture(argv, body, op)
     if case is None:
         return "reference callback"
+    if write:
+        payload = json.loads(case["request"]["body"])
+        if not op["body"] or not payload:
+            return "empty body"
+        if not set(payload) <= {wire for wire, _, _ in op["body"]}:
+            return "implicit body field"
     case["id"] = "generated-" + "-".join(words)
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:
         return op, case
@@ -363,7 +416,7 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE"):
+            if row["command"] in operations.ENABLED or row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:
