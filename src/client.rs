@@ -14,6 +14,7 @@ pub struct Options {
     query: Option<String>,
     resolved: Option<std::result::Result<String, String>>,
     raw: bool,
+    debug: bool,
     config: Option<String>,
     profile: Option<String>,
     endpoint: Option<String>,
@@ -89,6 +90,10 @@ impl Options {
                 opts.routing.realm = true;
                 continue;
             }
+            if matches!(flag.as_str(), "--debug" | "-d") {
+                opts.debug = true;
+                continue;
+            }
             if flag == "--raw-output" {
                 opts.raw = true;
                 continue;
@@ -146,6 +151,14 @@ pub fn execute<'a>(
     opts: Options,
     args: &crate::parameters::Values,
 ) -> Result<()> {
+    if opts.debug {
+        eprintln!(
+            "DEBUG: oci {} on {} {}",
+            crate::REFERENCE_VERSION,
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
+    }
     if opts.max_retries < 0 {
         return Err(
             "ValueError: The max number of attempts must be >= 1, with 1 indicating no retries"
@@ -331,6 +344,13 @@ pub fn execute<'a>(
         let mut refreshed = false;
         let response = loop {
             attempt += 1;
+            // Paths, queries, headers and bodies can contain credentials.
+            if opts.debug {
+                eprintln!(
+                    "DEBUG: {method} {} (attempt {attempt})",
+                    &url[..Position::AfterPort]
+                );
+            }
             let date = httpdate::fmt_http_date(SystemTime::now());
             let (auth, digest) = crate::signer::sign_request(
                 key.as_ref(),
@@ -374,7 +394,12 @@ pub fn execute<'a>(
                 None => request.call(),
             };
             match response {
-                Ok(response) => break response,
+                Ok(response) => {
+                    if opts.debug {
+                        eprintln!("DEBUG: HTTP {}", response.status());
+                    }
+                    break response;
+                }
                 Err(error) => {
                     if principal_auth && !refreshed && matches!(error, ureq::Error::Status(401, _))
                     {
@@ -614,6 +639,23 @@ fn backoff(attempt: i64, jitter: f64) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn parses_combined_global_options_and_validates_values() {
+        fn parse(args: &str) -> Result<Options> {
+            Options::parse(args.split_whitespace().map(str::to_owned))
+        }
+        let opts=parse("--profile demo --opc-request-id id --enable-propagation True --auth instance_principal --config-file config --region iad --query data --output table --proxy http://localhost --auth-purpose SERVICE --cert-bundle ca --federation-endpoint auth --endpoint service --raw-output --no-retry --debug --realm-specific-endpoint --enable-dual-stack --connection-timeout 2 --read-timeout 3 --max-retries 4").unwrap();
+        assert_eq!((opts.connect, opts.read, opts.max_retries), (2, 3, 4));
+        assert!(opts.debug && opts.raw && opts.no_retry && opts.routing.realm && opts.routing.dual);
+        assert_eq!(opts.purpose.as_deref(), Some("SERVICE"));
+        assert_eq!(opts.endpoint.as_deref(), Some("service"));
+        assert_eq!(opts.profile.as_deref(), Some("demo"));
+        assert!(parse("").unwrap().output.is_none());
+        assert!(parse("--output wrong").is_err());
+        assert!(parse("--read-timeout wrong").is_err());
+        let error = parse("--unknown").err().unwrap();
+        assert_eq!(error.to_string(), "unsupported option --unknown");
+    }
     #[test]
     fn retry_caps_and_jitter() {
         assert!(can_retry(7, 8, Duration::ZERO));

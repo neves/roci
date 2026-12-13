@@ -75,30 +75,19 @@ fn root_help_aliases_and_no_arguments() {
 }
 
 #[test]
-fn accepted_leaf_arguments_reach_dispatch() {
-    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
-        .env_remove("HOME")
-        .env_remove("OCI_CLI_RC_FILE")
-        .args(
-            "os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all --debug"
-                .split_whitespace(),
-        )
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert_eq!(output.stderr, b"unsupported option --debug\n");
-}
-
-#[test]
-fn unavailable_global_options_are_reported() {
-    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
-        .env_remove("HOME")
-        .env_remove("OCI_CLI_RC_FILE")
-        .args(["iam", "region", "list", "--debug"])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    assert_eq!(output.stderr, b"unsupported option --debug\n");
+fn debug_aliases_accept_leaf_arguments_and_do_not_log_credentials() {
+    let root = tempfile::tempdir().unwrap();
+    for flag in ["-d", "--debug"] {
+        let output=Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear().envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("HOME",root.path()).env("OCI_CLI_PASSPHRASE","secret-value")
+        .args("os bucket list -ns mock --compartment-id example --fields tags --fields=TAGS --all".split_whitespace())
+        .arg(flag).output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let err = String::from_utf8(output.stderr).unwrap();
+        assert!(err.contains("DEBUG: oci 3.98.0"), "{err}");
+        assert!(!err.contains("secret-value"));
+    }
 }
 
 #[test]
@@ -112,12 +101,12 @@ fn valid_scalar_options_pass_conversion() {
         let result = Command::new(env!("CARGO_BIN_EXE_roci"))
             .env_clear().envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
             .args(invocation.split_whitespace())
-            .arg("--debug")
+            .args(["--config-file","missing-config","--debug"])
             .output()
             .unwrap();
         match result.status.code() {
             Some(3) => assert!(result.stderr.ends_with(b"is not implemented yet\n")),
-            Some(2) => assert_eq!(result.stderr, b"unsupported option --debug\n"),
+            Some(1) => assert!(String::from_utf8_lossy(&result.stdout).contains("Could not find config file"),"{result:?}"),
             _ => panic!("unexpected dispatch result {result:?}"),
         }
     }

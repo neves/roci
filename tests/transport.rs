@@ -95,7 +95,7 @@ fn ca_bundle_priority_and_untrusted_server() {
         } else {
             format!("https://{}", listener.local_addr().unwrap())
         };
-        cmd.args(["--endpoint", &endpoint])
+        cmd.args(["--endpoint", &endpoint, "-d"])
             .env("CURL_CA_BUNDLE", "other");
         match mode {
             "proxy" | "proxy-rc" => {
@@ -194,6 +194,12 @@ fn ca_bundle_priority_and_untrusted_server() {
         drop(stream);
         let out = child.join().unwrap();
         assert_eq!(out.status.success(), mode != "unknown", "{out:?}");
+        let debug = String::from_utf8_lossy(&out.stderr);
+        assert!(debug.contains("GET https://127.0.0.1:"), "{debug}");
+        assert!(!debug.contains("test/test/00") && !debug.contains("user:pass"));
+        if mode != "unknown" {
+            assert!(debug.contains("HTTP 200"));
+        }
     }
 }
 

@@ -20,6 +20,12 @@ default values. Use standard user, tenancy, fingerprint, region and key_file ent
 Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
+Use `--debug` or `-d` to see the platform, service origin, request attempts
+and successful HTTP status codes on stderr. The diagnostic format is specific
+to roci. It omits request paths, queries, headers, bodies and credential values.
+When propagation is enabled, `OCI_PYSDK_PROPAGATION_REQUEST_ID_FILE` overrides
+the standalone default of `~/.oci/sdk_propagation.txt`.
+
 Offline tests exercise API keys, security tokens, instance principals,
 delegation, OKE workload identity, and resource principals 1.1, 2.1,
 2.1.1, 2.1.2, 2.2 and 3.0. Authentication, general options and error
