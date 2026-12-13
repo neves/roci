@@ -116,6 +116,7 @@ pub fn parse(
                 ))
             };
             match param.kind.as_str() {
+                "datetime" => *value = crate::datetime::convert(value).map_err(invalid)?,
                 "integer" | "integer range" => {
                     let number = value
                         .trim()
