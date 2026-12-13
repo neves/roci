@@ -17,12 +17,23 @@ pub struct Options {
     profile: Option<String>,
     endpoint: Option<String>,
     region: Option<String>,
+    connect: i64,
+    read: i64,
 }
 
 impl Options {
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
         while let Some(flag) = args.next() {
+            if matches!(flag.as_str(), "--connection-timeout" | "--read-timeout") {
+                let value = args.next().unwrap_or_default();
+                let seconds=value.parse::<i64>().map_err(|_|format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '{flag}': '{value}' is not a valid integer."))?;
+                match flag.as_str() {
+                    "--connection-timeout" => opts.connect = seconds,
+                    _ => opts.read = seconds,
+                }
+                continue;
+            }
             let slot = match flag.as_str() {
                 "--profile" => &mut opts.profile,
                 "--config-file" => &mut opts.config,
@@ -40,6 +51,7 @@ impl Options {
 }
 
 pub fn execute(op: &Operation, opts: Options) -> Result<()> {
+    let timeouts = durations(opts.connect, opts.read)?;
     let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
         values
@@ -80,7 +92,8 @@ pub fn execute(op: &Operation, opts: Options) -> Result<()> {
     )?;
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
-        .timeout(Duration::from_secs(30))
+        .timeout_connect(timeouts.0)
+        .timeout_read(timeouts.1)
         .build();
     let request_id = uuid::Uuid::new_v4()
         .simple()
@@ -107,6 +120,21 @@ fn read_body(mut input: impl std::io::Read) -> Result<String> {
     let mut text = String::new();
     input.read_to_string(&mut text)?;
     Ok(text)
+}
+
+fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
+    if connect < 0 || read < 0 {
+        let display = |v: i64, default: &str| {
+            if v == 0 {
+                default.to_owned()
+            } else {
+                v.to_string()
+            }
+        };
+        return Err(format!("ValueError: Invalid timeout ({}, {}). Pass a (connect, read) timeout tuple, or a single float to set both timeouts to the same value",display(connect,"10.0"),display(read,"60.0")).into());
+    }
+    let seconds = |v: i64, default| Duration::from_secs(if v == 0 { default } else { v as u64 });
+    Ok((seconds(connect, 10), seconds(read, 60)))
 }
 
 #[cfg(test)]

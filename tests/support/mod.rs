@@ -19,6 +19,8 @@ pub struct Exchange {
     path: String,
     reply: serde_json::Value,
     status: Option<u16>,
+    #[serde(default, rename = "delayMs")]
+    delay_ms: u64,
     #[serde(default)]
     raw: bool,
     #[serde(default)]
@@ -117,6 +119,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut observed = vec![];
             while let Ok(req) = server.recv() {
                 observed.push(verify(&req, &exchange.path, &host));
+                thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
                 let response = Response::from_string(if exchange.raw {
                     exchange.reply.as_str().unwrap().to_owned()
                 } else {

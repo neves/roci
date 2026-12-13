@@ -13,5 +13,10 @@
     "key": "os ns get",
     "kind": "leaf",
     "cases": "os-ns-get.json"
+  },
+  {
+    "key": "--connection-timeout",
+    "kind": "engine",
+    "cases": "timeouts.json"
   }
 ]
