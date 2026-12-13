@@ -295,3 +295,79 @@ fn missing_and_expired_tokens_do_not_send_requests() {
         }
     }
 }
+
+#[test]
+fn all_global_aliases_validate_arity_before_dispatch() {
+    let home = tempfile::tempdir().unwrap();
+    let mut aliases = std::collections::BTreeSet::new();
+    for line in include_str!("../data/global-options.txt").lines() {
+        let (flag, kind) = line.split_once(' ').unwrap();
+        assert!(aliases.insert(flag));
+        let (arg, message) = match kind {
+            "flag" => (format!("{flag}=bad"), "does not take a value."),
+            "value" => (flag.to_owned(), "requires an argument."),
+            unknown => panic!("unknown option type {unknown}"),
+        };
+        let result = cli(home.path())
+            .args(["iam", "region", "list", &arg])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2), "{flag}");
+        assert_eq!(
+            String::from_utf8(result.stderr).unwrap(),
+            format!("Error: Option '{flag}' {message}\n")
+        );
+    }
+    assert_eq!(aliases.len(), 37);
+}
+
+#[test]
+fn defaults_select_templates_and_diagnostics_without_credentials() {
+    let home = tempfile::tempdir().unwrap();
+    let rc = home.path().join("rc");
+    let run = |setting: &str, extra: &[&str]| {
+        fs::write(&rc, format!("[DEFAULT]\n{setting}\n")).unwrap();
+        cli(home.path())
+            .args([
+                "os",
+                "bucket",
+                "create",
+                "--namespace",
+                "store",
+                "--name",
+                "bucket",
+                "--compartment-id",
+                "test",
+                "--defaults-file",
+            ])
+            .arg(&rc)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    for (setting, flag) in [
+        (
+            "generate-full-command-json-input=true",
+            "--generate-full-command-json-input",
+        ),
+        (
+            "generate-param-json-input=freeform-tags",
+            "--generate-param-json-input=freeform-tags",
+        ),
+    ] {
+        let expected = run("", &[flag]);
+        assert!(
+            expected.status.success() && !expected.stdout.is_empty(),
+            "{expected:?}"
+        );
+        let result = run(setting, &[]);
+        assert_eq!(result.stdout, expected.stdout, "{setting}");
+        assert!(result.status.success());
+    }
+    let result = run("debug=true\ncert-bundle=missing", &[]);
+    let err = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        err.contains("DEBUG: oci") && err.contains("Cannot find cert_bundle file"),
+        "{result:?}"
+    );
+}

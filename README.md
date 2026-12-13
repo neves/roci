@@ -15,8 +15,11 @@ and prints the region keys and names as JSON. An empty list produces no output.
 
 Use `roci iam region list [--profile NAME] [--config-file PATH] [--endpoint URL]`.
 The defaults are `DEFAULT` and `~/.oci/config`. The corresponding environment
-variables are `OCI_CLI_PROFILE` and `OCI_CLI_CONFIG_FILE`. Named profiles inherit
-default values. Use standard user, tenancy, fingerprint, region and key_file entries.
+variables are `OCI_CLI_PROFILE` and `OCI_CLI_CONFIG_FILE`. Named profiles inherit default values.
+To skip profile loading for API keys, supply `OCI_CLI_USER`, `OCI_CLI_TENANCY`,
+`OCI_CLI_FINGERPRINT`, a region, and either `OCI_CLI_KEY_FILE` or
+`OCI_CLI_KEY_CONTENT`. Partial environment settings override profile fields.
+Use standard user, tenancy, fingerprint, region and key_file entries.
 Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 

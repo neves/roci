@@ -74,6 +74,15 @@ fn main() -> ExitCode {
     let leaf = index::lookup(&path);
     let mut values = parameters::Values::new();
     if let Some(path) = leaf {
+        if invocation.template.is_none() {
+            let default = |name: &str| rc.value(&display, &[name.to_owned()]);
+            invocation.template =
+                if default("generate-full-command-json-input").is_some_and(client::truthy) {
+                    Some(String::new())
+                } else {
+                    default("generate-param-json-input").map(str::to_owned)
+                };
+        }
         if !invocation.help
             && invocation
                 .template

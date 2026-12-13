@@ -30,7 +30,7 @@ pub struct Options {
     pub max_retries: i64,
 }
 
-fn truthy(v: &str) -> bool {
+pub fn truthy(v: &str) -> bool {
     matches!(
         v.to_ascii_lowercase().as_str(),
         "1" | "true" | "yes" | "y" | "on" | "t"
@@ -80,6 +80,12 @@ impl Options {
         self.raw |= default("raw_output").is_some_and(truthy);
         if self.output.is_none() {
             self.output = default("output").map(str::to_owned);
+        }
+        self.debug |= default("debug").is_some_and(truthy);
+        if self.cert_bundle.is_none() {
+            self.cert_bundle = std::env::var("OCI_CLI_CERT_BUNDLE")
+                .ok()
+                .or_else(|| default("cert-bundle").map(str::to_owned));
         }
         self.no_retry |= default("no_retry").is_some_and(truthy);
     }
