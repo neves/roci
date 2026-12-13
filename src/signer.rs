@@ -105,17 +105,44 @@ fn encode_signature(
     Ok(STANDARD.encode(signature))
 }
 
-pub fn sign_get(
+pub struct Request<'a> {
+    pub date: &'a str,
+    pub host: &'a str,
+    pub target: &'a str,
+    pub method: &'a str,
+    pub body: Option<&'a str>,
+}
+
+pub fn sign_request(
     key_path: PathBuf,
     pass: Option<&str>,
     key_id: &str,
-    date: &str,
-    host: &str,
-    target: &str,
-) -> Result<String> {
-    let message = format!("date: {date}\n(request-target): get {target}\nhost: {host}");
-    sign(load(key_path, pass)?, &message).map(|signature|format!(
-        r#"Signature version="1",keyId="{key_id}",algorithm="rsa-sha256",headers="date (request-target) host",signature="{signature}""#
+    request: Request<'_>,
+) -> Result<(String, Option<String>)> {
+    let Request {
+        date,
+        host,
+        target,
+        method,
+        body,
+    } = request;
+    let method = method.to_ascii_lowercase();
+    let mut message = format!("date: {date}\n(request-target): {method} {target}\nhost: {host}");
+    let mut headers = String::from("date (request-target) host");
+    let digest = body.map(|body| {
+        let hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body.as_bytes()));
+        headers.push_str(" content-length content-type x-content-sha256");
+        message.push_str(&format!(
+            "\ncontent-length: {}\ncontent-type: application/json\nx-content-sha256: {hash}",
+            body.len()
+        ));
+        hash
+    });
+    sign(load(key_path,pass)?,&message).map(|signature|(
+        format!(
+            r#"Signature version="1",keyId="{key_id}",algorithm="rsa-sha256",headers="{headers}",signature="{signature}""#
+        ),
+        digest,
     ))
 }
 #[cfg(test)]

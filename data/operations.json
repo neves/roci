@@ -1,5 +1,207 @@
 {
+  "os bucket create": {
+    "method": "POST",
+    "body": [
+      [
+        "name",
+        "name",
+        "str"
+      ],
+      [
+        "compartmentId",
+        "compartment_id",
+        "str"
+      ],
+      [
+        "metadata",
+        "metadata",
+        "dict(str, str)"
+      ],
+      [
+        "publicAccessType",
+        "public_access_type",
+        "str"
+      ],
+      [
+        "storageTier",
+        "storage_tier",
+        "str"
+      ],
+      [
+        "objectEventsEnabled",
+        "object_events_enabled",
+        "bool"
+      ],
+      [
+        "freeformTags",
+        "freeform_tags",
+        "dict(str, str)"
+      ],
+      [
+        "definedTags",
+        "defined_tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "kmsKeyId",
+        "kms_key_id",
+        "str"
+      ],
+      [
+        "isBucketKeyEnabled",
+        "is_bucket_key_enabled",
+        "bool"
+      ],
+      [
+        "versioning",
+        "versioning",
+        "str"
+      ],
+      [
+        "autoTiering",
+        "auto_tiering",
+        "str"
+      ],
+      [
+        "bucketScope",
+        "bucket_scope",
+        "str"
+      ]
+    ],
+    "headers": [],
+    "model": [
+      [
+        "namespace",
+        "namespace",
+        "str"
+      ],
+      [
+        "name",
+        "name",
+        "str"
+      ],
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "metadata",
+        "metadata",
+        "dict(str, str)"
+      ],
+      [
+        "createdBy",
+        "created-by",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "etag",
+        "etag",
+        "str"
+      ],
+      [
+        "publicAccessType",
+        "public-access-type",
+        "str"
+      ],
+      [
+        "storageTier",
+        "storage-tier",
+        "str"
+      ],
+      [
+        "objectEventsEnabled",
+        "object-events-enabled",
+        "bool"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "kmsKeyId",
+        "kms-key-id",
+        "str"
+      ],
+      [
+        "isBucketKeyEnabled",
+        "is-bucket-key-enabled",
+        "bool"
+      ],
+      [
+        "objectLifecyclePolicyEtag",
+        "object-lifecycle-policy-etag",
+        "str"
+      ],
+      [
+        "approximateCount",
+        "approximate-count",
+        "int"
+      ],
+      [
+        "approximateSize",
+        "approximate-size",
+        "int"
+      ],
+      [
+        "replicationEnabled",
+        "replication-enabled",
+        "bool"
+      ],
+      [
+        "isReadOnly",
+        "is-read-only",
+        "bool"
+      ],
+      [
+        "id",
+        "id",
+        "str"
+      ],
+      [
+        "versioning",
+        "versioning",
+        "str"
+      ],
+      [
+        "autoTiering",
+        "auto-tiering",
+        "str"
+      ],
+      [
+        "bucketScope",
+        "bucket-scope",
+        "str"
+      ]
+    ],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace_name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "create_bucket",
+    "path": "/n/{namespaceName}/b",
+    "response": "Bucket",
+    "query": []
+  },
   "os bucket list": {
+    "method": "GET",
+    "body": [],
     "headers": [],
     "model": [
       [
@@ -79,6 +281,8 @@
     ]
   },
   "os bucket get": {
+    "method": "GET",
+    "body": [],
     "headers": [
       [
         "if-match",
@@ -229,6 +433,8 @@
     ]
   },
   "iam region list": {
+    "method": "GET",
+    "body": [],
     "headers": [],
     "model": [],
     "path_params": [],
@@ -240,6 +446,8 @@
     "query": []
   },
   "os ns get": {
+    "method": "GET",
+    "body": [],
     "headers": [],
     "model": [],
     "path_params": [],

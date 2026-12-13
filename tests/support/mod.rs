@@ -24,6 +24,9 @@ struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    method: Option<String>,
+    #[serde(default)]
+    body: String,
     rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
@@ -48,7 +51,13 @@ fn key() -> &'static RsaPrivateKey {
     KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap())
 }
 
-fn verify(req: &Request, path: &str, host: &str, no_retry: bool) -> Result<(), String> {
+fn verify(
+    req: &Request,
+    path: &str,
+    host: &str,
+    no_retry: bool,
+    exchange: &Exchange,
+) -> Result<(), String> {
     let header = |name: &'static str| {
         req.headers()
             .iter()
@@ -56,12 +65,12 @@ fn verify(req: &Request, path: &str, host: &str, no_retry: bool) -> Result<(), S
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
-    if req.method().as_str() != "GET"
+    if req.method().as_str() != exchange.method.as_deref().unwrap_or("GET")
         || req.url() != path
         || header("host") != host
-        || req.body_length().unwrap_or(0) != 0
+        || req.body_length().unwrap_or(0) != exchange.body.len()
     {
-        return Err("unexpected GET target, host or body".into());
+        return Err("unexpected request target, host or body".into());
     }
     for (name, value) in [
         ("accept", "application/json"),
@@ -91,7 +100,14 @@ fn verify(req: &Request, path: &str, host: &str, no_retry: bool) -> Result<(), S
     for (name, value) in [
         ("version", "1"),
         ("algorithm", "rsa-sha256"),
-        ("headers", "date (request-target) host"),
+        (
+            "headers",
+            if exchange.body.is_empty() {
+                "date (request-target) host"
+            } else {
+                "date (request-target) host content-length content-type x-content-sha256"
+            },
+        ),
         ("keyId", "test-tenancy/test-user/test-fingerprint"),
     ] {
         if fields.get(name) != Some(&value) {
@@ -102,7 +118,21 @@ fn verify(req: &Request, path: &str, host: &str, no_retry: bool) -> Result<(), S
         .decode(fields.get("signature").ok_or("missing signature")?)
         .map_err(|_| "invalid signature encoding")?;
     let public = key().to_public_key().to_pkcs1_der().unwrap();
-    let message = format!("date: {date}\n(request-target): get {path}\nhost: {host}");
+    let method = req.method().as_str().to_ascii_lowercase();
+    let mut message = format!("date: {date}\n(request-target): {method} {path}\nhost: {host}");
+    if !exchange.body.is_empty() {
+        let digest = STANDARD.encode(ring::digest::digest(
+            &ring::digest::SHA256,
+            exchange.body.as_bytes(),
+        ));
+        if header("x-content-sha256") != digest {
+            return Err("incorrect content digest".into());
+        }
+        message.push_str(&format!(
+            "\ncontent-length: {}\ncontent-type: application/json\nx-content-sha256: {digest}",
+            exchange.body.len()
+        ));
+    }
     UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public.as_bytes())
         .verify(message.as_bytes(), &signature)
         .map_err(|_| "signature verification failed".into())
@@ -138,7 +168,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         let handler = scope.spawn(|| {
             let mut observed = vec![];
             let mut request_ids = std::collections::BTreeSet::new();
-            while let Ok(req) = server.recv() {
+            while let Ok(mut req) = server.recv() {
                 let id = req
                     .headers()
                     .iter()
@@ -169,7 +199,16 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     Some(page) => (&page.path, &page.reply, &page.next),
                     None => (&exchange.path, &exchange.reply, &exchange.next),
                 };
-                observed.push(verify(&req, path, &host, no_retry));
+                let mut sent = Vec::new();
+                req.as_reader().read_to_end(&mut sent).unwrap();
+                observed.push(if sent == exchange.body.as_bytes() {
+                    verify(&req, path, &host, no_retry, exchange)
+                } else {
+                    Err(format!(
+                        "unexpected request body: {}",
+                        String::from_utf8_lossy(&sent)
+                    ))
+                });
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
                 let response = Response::from_string(if prior.is_some() {
                     r#"{"code":"IncorrectState","message":"try again"}"#.to_owned()

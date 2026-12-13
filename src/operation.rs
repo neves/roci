@@ -3,6 +3,8 @@ use std::collections::HashMap;
 
 #[derive(Deserialize)]
 pub struct Operation {
+    pub method: &'static str,
+    pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,
     pub domain: &'static str,
     pub name: &'static str,

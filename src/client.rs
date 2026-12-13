@@ -117,6 +117,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         );
     }
     let size = number("page_size").filter(|n| *n != 0);
+    let body = crate::body::serialize(op, args)?;
     let timeouts = durations(opts.connect, opts.read)?;
     let values = crate::config::load(opts.config, opts.profile)?;
     let field = |key: &str| {
@@ -176,21 +177,25 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         let response = loop {
             attempt += 1;
             let date = httpdate::fmt_http_date(SystemTime::now());
-            let auth = crate::signer::sign_get(
+            let (auth, digest) = crate::signer::sign_request(
                 expand(field("key_file")?)?,
                 pass.as_deref()
                     .or_else(|| values.get("pass_phrase").map(String::as_str)),
                 &key_id,
-                &date,
-                host,
-                &url[Position::BeforePath..],
+                crate::signer::Request {
+                    date: &date,
+                    host,
+                    target: &url[Position::BeforePath..],
+                    method: op.method,
+                    body: body.as_deref(),
+                },
             )?;
             let request_id = uuid::Uuid::new_v4()
                 .simple()
                 .to_string()
                 .to_ascii_uppercase();
             let mut request = agent
-                .get(url.as_str())
+                .request(op.method, url.as_str())
                 .set("date", &date)
                 .set("opc-request-id", &request_id)
                 .set("authorization", &auth)
@@ -204,12 +209,26 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             if !opts.no_retry {
                 request = request.set("opc-client-retries", "true");
             }
-            match request.call() {
+            let response = match digest {
+                Some(hash) => request
+                    .set("x-content-sha256", &hash)
+                    .send_bytes(body.as_ref().unwrap().as_bytes()),
+                None => request.call(),
+            };
+            match response {
                 Ok(response) => break response,
                 Err(error) => {
-                    let (transient, err) =
-                        crate::service_error::format_error(error, op.service, op.name, &request_id);
-                    if !transient || !can_retry(attempt, limit, start.elapsed()) {
+                    let (transient, err) = crate::service_error::format_error(
+                        error,
+                        op.method,
+                        op.service,
+                        op.name,
+                        &request_id,
+                    );
+                    if op.method != "GET"
+                        || !transient
+                        || !can_retry(attempt, limit, start.elapsed())
+                    {
                         return Err(err);
                     }
                     let random = uuid::Uuid::new_v4();

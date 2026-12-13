@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 pub fn format_error(
     error: ureq::Error,
+    method: &str,
     service: &str,
     operation: &str,
     request_id: &str,
@@ -53,7 +54,7 @@ pub fn format_error(
         "message":body["message"],
         "opc-request-id":id,
         "operation_name":operation,
-        "request_endpoint":format!("GET {endpoint}"),
+        "request_endpoint":format!("{method} {endpoint}"),
         "status":status,
         "target_service":service,
         "timestamp":now.to_rfc3339_opts(SecondsFormat::Micros,false),

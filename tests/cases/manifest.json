@@ -48,5 +48,10 @@
     "key": "os bucket list",
     "kind": "leaf",
     "cases": "os-bucket-list.json"
+  },
+  {
+    "key": "os bucket create",
+    "kind": "leaf",
+    "cases": "os-bucket-create.json"
   }
 ]

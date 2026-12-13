@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "os bucket create": (oci.object_storage.ObjectStorageClient, "create_bucket"),
     "os bucket list": (oci.object_storage.ObjectStorageClient, "list_buckets"),
     "os bucket get": (oci.object_storage.ObjectStorageClient, "get_bucket"),
     "iam region list": (oci.identity.IdentityClient, "list_regions"),
@@ -54,14 +55,18 @@ def operation(client, method):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
             fields["response"] = ast.literal_eval(node.value)
-    assert fields["method"] == "GET"
+    assert fields["method"] in ("GET", "POST")
+    body = []
+    if method == "create_bucket":
+        details = oci.object_storage.models.CreateBucketDetails()
+        body = [(wire, name, details.swagger_types[name]) for name, wire in details.attribute_map.items()]
     model = []
     model_name = fields["response"].removeprefix("list[").removesuffix("]")
     if model_name in ("Bucket", "BucketSummary"):
         definition = getattr(oci.object_storage.models, model_name)()
         model = [(wire, name.replace("_", "-"), definition.swagger_types[name])
                  for name, wire in definition.attribute_map.items()]
-    return dict(headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],
+    return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=client.__module__.split(".")[1],
                 domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
                 response=fields["response"], query=query)
