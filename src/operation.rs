@@ -12,6 +12,8 @@ pub struct Operation {
     pub name: &'static str,
     pub path: &'static str,
     pub model: Model,
+    #[serde(default)]
+    pub unavailable_waiter: bool,
     pub discriminator: Option<&'static str>,
     #[serde(default)]
     pub variants: HashMap<&'static str, Model>,

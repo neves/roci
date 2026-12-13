@@ -330,7 +330,9 @@ pub fn execute<'a>(
         let next = response.header("opc-next-page").map(str::to_owned);
         let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if let Some(states) = args.get("wait_for_state") {
-            if let Some(wait) = &mut waiter {
+            if op.unavailable_waiter {
+                eprintln!("Unable to wait for the work request to enter the specified state");
+            } else if let Some(wait) = &mut waiter {
                 if !states.iter().any(|s| data["lifecycle-state"] == *s) {
                     if wait.pause() {
                         continue;

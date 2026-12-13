@@ -66,7 +66,9 @@ def capture(argv, body):
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
-    if result.exit_code or result.stderr or len(seen) != 1:
+    if result.exit_code or len(seen) != 1:
+        return None
+    if result.stderr and result.stderr != "Unable to wait for the work request to enter the specified state\n":
         return None
     method, path = seen[0]
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
@@ -74,7 +76,7 @@ def capture(argv, body):
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
-    return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr="", exitCode=0)
+    return dict(argv=argv, request=dict(path=path, reply=body), stdout=result.stdout, stderr=result.stderr, exitCode=0)
 
 
 def fields(model):
@@ -131,8 +133,11 @@ def generate(row):
         return "path alias"
     if not names <= {name for _, name in op["path_params"] + op["query"] + op["headers"]}:
         return "parameter mapping"
-    if any(p["name"] == "wait_for_state" for p in options):
-        return "waiter"
+    wait = next((p for p in options if p["name"] == "wait_for_state"), None)
+    if wait:
+        if hasattr(client, "get_work_request"):
+            return "work request waiter"
+        op["unavailable_waiter"] = True
     if download:
         op.update(model=[], response="Download")
         body = b"\x00example\xff\n"
@@ -166,6 +171,8 @@ def generate(row):
         if param and param.get("multiple") and len(param.get("choices", [])) >= 2:
             for value in param["choices"][:2]:
                 argv.extend([param["flags"][0], value])
+    if wait:
+        argv.extend(["--wait-for-state", wait["choices"][0]])
     case = capture(argv, body)
     if case is None:
         return "reference callback"
