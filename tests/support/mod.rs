@@ -13,12 +13,12 @@ use std::{
 };
 use tiny_http::{Request, Response, Server};
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Page {
-    status: Option<u16>,
+pub struct Page {
+    pub status: Option<u16>,
     path: String,
-    reply: serde_json::Value,
+    pub reply: serde_json::Value,
     next: Option<String>,
 }
 
@@ -35,7 +35,7 @@ pub struct Exchange {
     rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
-    pages: Vec<Page>,
+    pub pages: Vec<Page>,
     path: String,
     #[serde(default)]
     headers: std::collections::HashMap<String, String>,

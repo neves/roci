@@ -1,9 +1,15 @@
 use std::time::{Duration, Instant};
 
 #[derive(Debug)]
-pub struct Timeout;
+pub enum Timeout {
+    Resource,
+    Deletion,
+}
 impl std::fmt::Display for Timeout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if matches!(self, Self::Deletion) {
+            return f.write_str("Failed to wait until the resource entered the specified state. Please retrieve the resource to find its current state");
+        }
         f.write_str("Failed to wait until the resource entered the specified state. Outputting last known resource state")
     }
 }

@@ -48,6 +48,7 @@ def setup(home):
 def capture(argv, body):
     seen = []
     headers = {}
+    waiting = "--wait-for-state" in argv and "--force" in argv
     pages = "--all" in argv
     second = json.loads(json.dumps(body)) if pages else None
     if pages:
@@ -62,6 +63,12 @@ def capture(argv, body):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if waiting and request.method == "GET":
+            response.status_code = 404
+            response._content = b'{"code":"NotFound","message":"absent"}'
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if request.method == "DELETE" and not request.body:
             response.status_code = 204
             response._content = b""
@@ -88,6 +95,12 @@ def capture(argv, body):
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+    if waiting:
+        if result.exit_code or len(seen) != 2 or seen[0][0] != "DELETE" or seen[1][0] != "GET":
+            return None
+        request = dict(path=seen[0][1], reply=None, method="DELETE", status=204,
+                       pages=[dict(path=seen[1][1], reply={"code":"NotFound","message":"absent"},status=404)])
+        return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if result.exit_code or len(seen) != (2 if pages else 1):
         return None
     if result.stderr and result.stderr != "Unable to wait for the work request to enter the specified state\n":
@@ -132,6 +145,35 @@ def variants(model, mapping):
     return {"discriminator": key, "variants": choices}
 
 
+def delete_waiter(command, row, client, op, wait):
+    calls = [node for node in operations.nodes(inspect.unwrap(command.callback))
+             if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "wait_until"]
+    if not calls:
+        return "missing poll method"
+    call = calls[0]
+    getter = call.args[1]
+    method = getter.func.attr
+    if not hasattr(client, method):
+        return "missing poll client"
+    work = "opc-work-request-id" in ast.unparse(getter)
+    if work:
+        return "work request waiter"
+    if not any(k.arg == "succeed_on_not_found" for k in call.keywords):
+        return "strict lifecycle waiter"
+    poll = operations.operation(client, method)
+    if poll["method"] != "GET" or poll["domain"] != op["domain"]:
+        return "external poll"
+    names = list(inspect.signature(getattr(client, method)).parameters)[1:]
+    bind = {name: arg.id for name, arg in zip(names, getter.args) if isinstance(arg, ast.Name)}
+    bind.update({arg.arg: arg.value.id for arg in getter.keywords if isinstance(arg.value, ast.Name)})
+    poll["path_params"] = [(key, bind[name]) for key, name in poll["path_params"]]
+    poll["query"] = [(key, bind[name]) for key, name in poll["query"] if name in bind]
+    poll["headers"] = []
+    poll["response"] = "Json"
+    op["delete_poll"] = poll
+    return None
+
+
 def generate(row):
     path = row["command"]
     words = path.split()
@@ -168,8 +210,10 @@ def generate(row):
         return "parameter mapping"
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
     if row["verb"] == "DELETE" and wait:
-        return "deletion waiter"
-    if wait:
+        gap = delete_waiter(command, row, client, op, wait)
+        if gap:
+            return gap
+    elif wait:
         if hasattr(client, "get_work_request"):
             return "work request waiter"
         op["unavailable_waiter"] = True

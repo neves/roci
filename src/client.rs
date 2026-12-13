@@ -128,6 +128,7 @@ pub fn execute<'a>(
     let size = number("page_size").filter(|n| *n != 0);
     let mut body = crate::body::serialize(op, args)?;
 
+    let deleting = op.delete_poll.is_some();
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
     let agent = ureq::AgentBuilder::new()
@@ -268,6 +269,10 @@ pub fn execute<'a>(
             match response {
                 Ok(response) => break response,
                 Err(error) => {
+                    if deleting && waiter.is_some() && matches!(error, ureq::Error::Status(404, _))
+                    {
+                        return Ok(());
+                    }
                     let (transient, err) = crate::service_error::format_error(
                         error,
                         method,
@@ -279,6 +284,9 @@ pub fn execute<'a>(
                         || !transient
                         || !can_retry(attempt, limit, start.elapsed())
                     {
+                        if deleting {
+                            return Err(err);
+                        }
                         if let Some(wait) = &mut waiter {
                             eprintln!("Encountered error while waiting for resource to enter the specified state. Outputting last known resource state");
                             return crate::output::write(
@@ -340,9 +348,17 @@ pub fn execute<'a>(
             if op.unavailable_waiter {
                 eprintln!("Unable to wait for the work request to enter the specified state");
             } else if let Some(wait) = &mut waiter {
-                if !states.iter().any(|s| data["lifecycle-state"] == *s) {
+                let key = if deleting {
+                    "lifecycleState"
+                } else {
+                    "lifecycle-state"
+                };
+                if !states.iter().any(|s| data[key] == *s) {
                     if wait.pause() {
                         continue;
+                    }
+                    if deleting {
+                        return Err(crate::waiter::Timeout::Deletion.into());
                     }
                     return crate::output::write(
                         &mut std::io::stdout().lock(),
@@ -350,20 +366,27 @@ pub fn execute<'a>(
                         None,
                         &format,
                     )
-                    .and(Err(crate::waiter::Timeout.into()));
+                    .and(Err(crate::waiter::Timeout::Resource.into()));
+                }
+                if deleting {
+                    return Ok(());
                 }
             } else {
-                let Some(id) = data["id"].as_str() else {
-                    return Err("missing resource ID for waiter".into());
-                };
-                params.insert("drg_id".into(), vec![id.to_owned()]);
+                if let Some(poll) = op.delete_poll.as_deref() {
+                    op = poll;
+                } else {
+                    let Some(id) = data["id"].as_str() else {
+                        return Err("missing resource ID for waiter".into());
+                    };
+                    params.insert("drg_id".into(), vec![id.to_owned()]);
+                    op = &reads["network drg get"];
+                }
                 waiter = Some(crate::waiter::Waiter::begin(
                     states,
                     data,
                     number("max_wait_seconds"),
                     number("wait_interval_seconds"),
                 ));
-                op = &reads["network drg get"];
                 body = None;
                 continue;
             }

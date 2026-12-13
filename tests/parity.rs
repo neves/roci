@@ -615,3 +615,41 @@ fn generated_deletions_require_confirmation_before_configuration() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn deletion_waits_for_state_without_repeating_the_delete() {
+    let mut case = generated_case("network vcn delete");
+    case.argv
+        .extend(["--wait-interval-seconds".into(), "0".into()]);
+    let request = case.request.as_mut().unwrap();
+    request.pages[0].status = Some(200);
+    request.pages[0].reply = serde_json::json!({"lifecycleState":"PROVISIONING"});
+    let mut first = request.pages[0].clone();
+    first.reply = serde_json::json!({"lifecycleState":"TERMINATING"});
+    request.pages.insert(0, first);
+    check(&case).unwrap();
+    case.request.as_mut().unwrap().pages.truncate(1);
+    case.argv.extend(["--max-wait-seconds".into(), "0".into()]);
+    case.stderr.push_str("Failed to wait until the resource entered the specified state. Please retrieve the resource to find its current state\n");
+    case.exit_code = 2;
+    check(&case).unwrap();
+}
+
+#[test]
+fn deletion_poll_only_accepts_not_found_as_success() {
+    let mut case = generated_case("network vcn delete");
+    let request = case.request.as_mut().unwrap();
+    request.pages[0].status = Some(403);
+    request.pages[0].reply = serde_json::json!({"code":"Forbidden","message":"denied"});
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(case.argv);
+    let output = support::run(&mut command, request).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("Forbidden"));
+}

@@ -18,6 +18,7 @@ pub struct Operation {
     pub enums: HashMap<&'static str, Vec<&'static str>>,
     #[serde(default)]
     pub unavailable_waiter: bool,
+    pub delete_poll: Option<Box<Operation>>,
     #[serde(default)]
     pub paginate: bool,
     pub discriminator: Option<&'static str>,
