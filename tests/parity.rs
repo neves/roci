@@ -694,3 +694,14 @@ fn work_request_errors_show_the_poll_failure_and_stop() {
     assert!(stderr.contains("Encountered error while waiting for work request"));
     assert!(stderr.contains("Forbidden"));
 }
+
+#[test]
+fn lookup_wait_preserves_the_reference_argument_error_without_a_poll() {
+    let mut case = generated_case("log-analytics lookup delete");
+    case.argv
+        .extend(["--wait-for-state".into(), "ACCEPTED".into()]);
+    case.request.as_mut().unwrap().work = Some("example".into());
+    case.stderr="Action completed. Waiting until the work request has entered state: ('ACCEPTED',)\nEncountered error while waiting for work request to enter the specified state. Outputting last known resource state\nTypeError: LogAnalyticsClient.get_config_work_request() missing 1 required positional argument: 'work_request_id'\n".into();
+    case.exit_code = 1;
+    check(&case).unwrap();
+}

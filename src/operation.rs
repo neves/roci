@@ -20,6 +20,7 @@ pub struct Operation {
     pub unavailable_waiter: bool,
     pub delete_poll: Option<Box<Operation>>,
     pub work_poll: Option<Box<Operation>>,
+    pub work_error: Option<&'static str>,
     pub state_field: Option<&'static str>,
     #[serde(default)]
     pub paginate: bool,

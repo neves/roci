@@ -130,6 +130,7 @@ pub fn execute<'a>(
 
     let deleting = op.delete_poll.is_some();
     let work = op.work_poll.is_some();
+    let work_error = op.work_error;
     let state_field = op.state_field.unwrap_or("lifecycle-state");
     let mut waiter: Option<crate::waiter::Waiter> = None;
     let timeouts = durations(opts.connect, opts.read)?;
@@ -409,6 +410,10 @@ pub fn execute<'a>(
                     number("max_wait_seconds"),
                     number("wait_interval_seconds"),
                 ));
+                if let Some(error) = work_error {
+                    eprintln!("Encountered error while waiting for work request to enter the specified state. Outputting last known resource state");
+                    return Err(error.into());
+                }
                 body = None;
                 continue;
             }

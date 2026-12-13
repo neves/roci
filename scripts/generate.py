@@ -49,7 +49,7 @@ def capture(argv, body, op):
     seen = []
     headers = {}
     waiting = "--wait-for-state" in argv and "--force" in argv
-    work = "work_poll" in op
+    work = waiting and "work_poll" in op
     if work:
         wire = "status" if op["state_field"] == "status" else "lifecycleState"
         result_body = {wire: argv[argv.index("--wait-for-state")+1]}
@@ -78,7 +78,7 @@ def capture(argv, body, op):
             response._content_consumed = True
             response.url, response.request = request.url, request
             return response
-        if request.method == "DELETE" and not request.body:
+        if request.method == "DELETE" and not request.body and op["response"] == "Empty":
             if work:
                 response.headers["opc-work-request-id"] = "work-example"
             response.status_code = 204
@@ -135,6 +135,8 @@ def capture(argv, body, op):
     if isinstance(body, bytes) and method == "GET" and result.stdout_bytes == body:
         return dict(argv=argv, request=dict(path=path, binary=list(body), reply=None, preflight=False),
                     stdoutBytes=list(body), stdout="", stderr="", exitCode=0)
+    if method == "DELETE" and result.stdout:
+        return dict(argv=argv, request=dict(path=path, reply=body, method="DELETE", status=200), stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if method == "DELETE" and not result.stdout:
         return dict(argv=argv, request=dict(path=path, reply=None, method="DELETE", status=204),
                     stdout="", stderr=result.stderr, exitCode=0)
@@ -186,6 +188,10 @@ def delete_waiter(command, row, client, op, wait):
         model = MODULE_TO_TYPE_MAPPINGS[row["spec"]][poll["response"]]
         poll["model"] = fields(model)
         poll["response"] = "Model"
+        if len(poll["path_params"]) > 1:
+            # The generated callback supplies just the work ID to a two-argument getter.
+            op["work_error"] = (f"TypeError: {client.__name__}.{method}() missing 1 required "
+                                "positional argument: 'work_request_id'")
         poll["path_params"] = [(wire, "work_request_id") for wire, _ in poll["path_params"]]
         poll.update(query=[], headers=[])
         op["work_poll"] = poll
@@ -313,7 +319,7 @@ def generate(row):
         if param and param.get("multiple") and len(param.get("choices", [])) >= 2:
             for value in param["choices"][:2]:
                 argv.extend([param["flags"][0], value])
-    if wait:
+    if wait and not op.get("work_error"):
         argv.extend(["--wait-for-state", wait["choices"][0]])
     if path in {"compute instance list", "network vcn list", "compute compute-cluster list"}:
         argv.append("--all")
