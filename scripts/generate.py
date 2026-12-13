@@ -67,6 +67,8 @@ def capture(argv, body, op):
     def intercept(session, request, **kwargs):
         url = urlsplit(request.url)
         payload = request.body or ""
+        if hasattr(payload, "read"):
+            payload = payload.read()
         payloads.append(payload.decode() if isinstance(payload, bytes) else payload)
         for header, _ in op["headers"]:
             if header in request.headers:
@@ -391,6 +393,16 @@ def generate(row):
         nonblank.append(f"{resource}_id")
     upload = path in {"log-analytics content-import import-custom-content", "log-analytics lookup append-data",
                       "log-analytics lookup register-lookup", "log-analytics lookup update-data"}
+    file_input = {
+        "data-science job create-job-artifact": "job_artifact_file",
+        "data-science model create-model-artifact": "model_artifact_file",
+        "data-science pipeline create-step-artifact": "step_artifact",
+        "log-analytics entity upload-discovery-data": "file",
+        "log-analytics upload upload-log-events-file": "file",
+        "log-analytics upload upload-log-file": "file",
+        "artifacts generic artifact upload-by-path": "content_body",
+        "data-science ml-app-implementation upload-package": "ml_app_package_file",
+    }.get(path)
     certificate = rover and rover[2] == "get-certificate"
     if certificate:
         nonblank.append("output_file_path")
@@ -476,7 +488,9 @@ def generate(row):
                         source = "key_details" if path.startswith("bastion ") else "public_key"
                     files[source] = name
         command = delegate(fn, ast.parse(ref, mode="eval").body)
-    if upload:
+    if file_input:
+        files[file_input] = file_input
+    elif upload:
         files["file"] = "file"
     required = [p for p in options if p.get("required")]
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
@@ -513,8 +527,12 @@ def generate(row):
         op["confirmation"] = tests
     if write:
         inner = [parameters.option(p) for p in command.params if p.name != "help"]
-        if upload:
-            op["upload"] = "file"
+        if file_input or upload:
+            op["upload"] = file_input or "file"
+            if file_input:
+                op["headers"].append(("content-type", "upload_content_type"))
+                op.setdefault("fixed", []).append(("upload_content_type", "application/octet-stream"))
+                op["file_only"] = path.startswith(("log-analytics ", "artifacts ")) or path.endswith("-artifact")
             op["body"] = []
         else:
             op["body"] = write_fields(command, inner)
@@ -586,6 +604,8 @@ def generate(row):
             op["nullable"] = nullable
         op["body"] = bindings
     names = {p["name"] for p in required if p["name"] != "file"}
+    if file_input:
+        names.discard(file_input)
     if certificate:
         names.discard("output_file_path")
     names -= {source for _, source, _ in op["body"]} - {source for _,source in op["path_params"]}
@@ -779,7 +799,7 @@ def generate(row):
         case = capture(argv, body, op)
     if case is None:
         return "reference callback"
-    if write and not op.get("payload") and not upload:
+    if write and not op.get("payload") and not (upload or file_input):
         payload = json.loads(case["request"]["body"] or "{}")
         if not op["body"] and not op.get("no_payload"):
             op["empty_object"] = True

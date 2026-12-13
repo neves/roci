@@ -55,6 +55,7 @@ artifacts generic artifact download-by-path
 artifacts generic artifact get-by-path
 artifacts generic artifact list
 artifacts generic artifact update-by-path
+artifacts generic artifact upload-by-path
 artifacts repository list
 audit config update
 audit event list
@@ -186,6 +187,7 @@ data-science ds-private-endpoint get
 data-science ds-private-endpoint list
 data-science ds-private-endpoint update
 data-science job create
+data-science job create-job-artifact
 data-science job update
 data-science job-run create
 data-science ml-app change-compartment
@@ -200,6 +202,7 @@ data-science ml-app-implementation download-package
 data-science ml-app-implementation get
 data-science ml-app-implementation list
 data-science ml-app-implementation update
+data-science ml-app-implementation upload-package
 data-science ml-app-implementation-version download-package
 data-science ml-app-implementation-version get
 data-science ml-app-implementation-version list
@@ -220,8 +223,10 @@ data-science ml-app-instance-view list
 data-science ml-app-instance-view recover
 data-science ml-app-instance-view trigger
 data-science ml-app-instance-view update
+data-science model create-model-artifact
 data-science notebook-session create
 data-science notebook-session update
+data-science pipeline create-step-artifact
 data-science pipeline list
 data-science pipeline-run list
 data-science work-request list-work-request-logs
@@ -628,6 +633,7 @@ log-analytics entity list
 log-analytics entity list-associations
 log-analytics entity remove-associations
 log-analytics entity update
+log-analytics entity upload-discovery-data
 log-analytics entity-topology list
 log-analytics entity-type delete
 log-analytics entity-type get
@@ -649,6 +655,8 @@ log-analytics source upsert-source
 log-analytics source validate-source
 log-analytics source validate-source-extfield-details
 log-analytics storage recall-archived-data
+log-analytics upload upload-log-events-file
+log-analytics upload upload-log-file
 logging agent-configuration change-compartment
 logging agent-configuration create-log-configuration
 logging agent-configuration delete

@@ -201,7 +201,7 @@ pub fn execute<'a>(
     // Retain the exact bytes for signing and retries, including non-UTF-8 input.
     let mut body = if let Some(source) = op.upload {
         let path = &args[source][0];
-        Some(if path == "-" {
+        Some(if path == "-" && !op.file_only {
             use std::io::Read;
             let mut bytes = Vec::new();
             std::io::stdin().read_to_end(&mut bytes).map(|_| bytes)

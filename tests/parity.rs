@@ -2040,3 +2040,55 @@ fn log_analytics_missing_input() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(out.stdout.is_empty() && !out.stderr.is_empty());
 }
+
+#[test]
+fn binary_file_upload_content_type() {
+    for key in [
+        "data-science job create-job-artifact",
+        "data-science model create-model-artifact",
+        "data-science pipeline create-step-artifact",
+        "artifacts generic artifact upload-by-path",
+        "data-science ml-app-implementation upload-package",
+        "log-analytics entity upload-discovery-data",
+        "log-analytics upload upload-log-events-file",
+        "log-analytics upload upload-log-file",
+    ] {
+        let mut case = generated_case(key);
+        let mut request = case.request.take().unwrap();
+        let bytes = [0, 255, 2, 0, 128];
+        request.body_bytes = Some(bytes.to_vec());
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), bytes).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+        command
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"));
+        for arg in &case.argv {
+            if case.files.contains_key(arg) {
+                command.arg(file.path());
+            } else {
+                command.arg(arg);
+            }
+        }
+        let out = support::run(&mut command, &request).unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, case.stdout.as_bytes());
+        assert!(out.stderr.is_empty());
+    }
+}
+
+#[test]
+fn artifact_dash_is_a_filename() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut case = generated_case("artifacts generic artifact upload-by-path");
+    *case.argv.last_mut().unwrap() = "-".into();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+    cmd.current_dir(dir.path())
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .args(case.argv);
+    let req = case.request.unwrap();
+    std::fs::write(dir.path().join("-"), &req.body).unwrap();
+    let out = support::run(&mut cmd, &req).unwrap();
+    assert!(out.status.success(), "{out:?}");
+}
