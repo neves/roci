@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R35f4.** Take the first open item, split broad items into smaller
+**Start with R35f5.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -169,7 +169,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R35f2** Replay 1.1 token exchange using local instance and federation endpoints.
 - [x] **R35f3** Replay 2.1, 2.1.1 and 2.1.2 token exchange with environment credentials,
   including version-specific security context and token path handling.
-- [ ] **R35f4** Replay a 3.0 chain through a leaf principal and parent token exchange.
+- [x] **R35f4** Replay a 3.0 chain through a leaf principal and parent token exchange.
 - [ ] **R35f5** Test instance delegation, OKE workload identity and PKCS#11 separately.
 - [ ] **R35f6** Add explicit session reauthentication after an expired security token.
 - [ ] **R35f** Audit transport flags, authentication, output options and validation.

@@ -1048,3 +1048,305 @@ fn resource_key_pair_rejects_broken_sources_and_endpoints() {
         }
     }
 }
+
+#[test]
+fn nested_resource_session_uses_leaf_then_parent_credentials() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    use tiny_http::{Header, Response, Server};
+    let pem = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let leaf = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
+    let parent = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.ZGVm";
+    let root = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.Z2hp";
+    for next in [None, Some("/parent"), Some("/root")] {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.server_addr());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE", "2.2")
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_FOR_LEAF_RESOURCE", leaf)
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_FOR_LEAF_RESOURCE",
+                pem.as_str(),
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPT_URL_FOR_PARENT_RESOURCE",
+                format!("{base}/parent"),
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT_FOR_PARENT_RESOURCE",
+                &base,
+            )
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--endpoint",
+                &base,
+            ]);
+        let child = std::thread::spawn(move || cmd.output().unwrap());
+        let post = "/v1/resourcePrincipalSessionToken";
+        let mut steps = vec![("/parent", leaf), (post, leaf)];
+        match next {
+            Some("/root") => steps.extend([
+                ("/parent", leaf),
+                (post, leaf),
+                ("/root", parent),
+                (post, parent),
+                ("/20160918/regions", root),
+            ]),
+            Some(_) => {}
+            None => steps.push(("/20160918/regions", parent)),
+        }
+        for (target, id) in steps {
+            let req = server
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            assert_eq!(req.url(), target);
+            let auth = req
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("authorization"))
+                .unwrap()
+                .value
+                .as_str();
+            assert!(auth.contains(&format!("ST${id}")));
+            let mut response = Response::from_string(if target == post {
+                serde_json::json!({"token":if id==leaf{parent}else{root}}).to_string()
+            } else if target == "/20160918/regions" {
+                "[]".to_owned()
+            } else {
+                r#"{"resourcePrincipalToken":"rpt","servicePrincipalSessionToken":"spst"}"#
+                    .to_owned()
+            });
+            if target == "/parent" {
+                if let Some(path) = next {
+                    response.add_header(
+                        Header::from_bytes("opc-parent-rpt-url", format!("{base}{path}")).unwrap(),
+                    );
+                }
+            }
+            req.respond(response).unwrap();
+        }
+        let output = child.join().unwrap();
+        if next == Some("/parent") {
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains("detected a cycle"),
+                "{output:?}"
+            );
+        } else {
+            assert!(output.status.success(), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn unsupported_nested_versions_match_reference_signer_errors() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let pem = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE", "2.1")
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--auth",
+            "resource_principal",
+            "--endpoint",
+            "http://localhost:1",
+        ])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&result.stderr)
+        .contains("resource_principal_token_endpoint must be provided"));
+    for (version,expected) in [
+        ("unknown","Unsupported OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE: unknown"),
+        ("2.1","InvalidResourcePrincipalArguments: Resource Id or Tenancy Id or OCI_RESOURCE_PRINCIPAL_VERSION is missing"),
+        ("2.2","resource_principal_session_token_endpoint must be provided"),
+    ]{
+        let output=Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear().envs(std::env::vars().filter(|(k,_)|k=="LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION","3.0")
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE",version)
+            .env("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT_FOR_LEAF_RESOURCE","http://localhost:1")
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT_FOR_LEAF_RESOURCE","http://localhost:1")
+            .env("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID_FOR_LEAF_RESOURCE","child")
+            .env("OCI_RESOURCE_PRINCIPAL_TENANCY_ID_FOR_LEAF_RESOURCE","tenant")
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_FOR_LEAF_RESOURCE","eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj")
+            .env("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_FOR_LEAF_RESOURCE",pem.as_str())
+            .args(["iam","region","list","--auth","resource_principal","--endpoint","http://localhost:1"])
+            .output().unwrap();
+        assert!(String::from_utf8_lossy(&output.stderr).contains(expected),"{output:?}");
+    }
+}
+
+#[test]
+fn nested_exchange_rejects_missing_or_untrusted_parent_urls() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    let pem = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let base = "http://127.0.0.1:1";
+    for (session, parent, reason) in [
+        ("http://invalid.example", None, "expected an HTTPS"),
+        (base, None, "resource_principal_rpt_url should be present"),
+        (base, Some("invalid"), "relative URL"),
+        (base, Some("http://invalid.example"), "expected an HTTPS"),
+        (base, Some(base), "127.0.0.1"),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE", "2.2")
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPST_FOR_LEAF_RESOURCE",
+                "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj",
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_FOR_LEAF_RESOURCE",
+                pem.as_str(),
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT_FOR_PARENT_RESOURCE",
+                session,
+            )
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--endpoint",
+                base,
+            ]);
+        if let Some(url) = parent {
+            cmd.env("OCI_RESOURCE_PRINCIPAL_RPT_URL_FOR_PARENT_RESOURCE", url);
+        }
+        let result = cmd.output().unwrap();
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+    }
+    let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE", "1.1")
+        .env("OCI_RESOURCE_PRINCIPAL_RPT_ID_FOR_LEAF_RESOURCE", "child")
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--auth",
+            "resource_principal",
+            "--endpoint",
+            base,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("resource_principal_token_endpoint must be provided"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn nested_exchange_stops_when_a_parent_refresh_fails() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+    use tiny_http::{Header, Response, Server};
+    let pem = support::key().to_pkcs8_pem(LineEnding::LF).unwrap();
+    let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.YWJj";
+    let home = tempfile::tempdir().unwrap();
+    let key = home.path().join("leaf.pem");
+    for failure in [2, 3, 5] {
+        std::fs::write(&key, pem.as_bytes()).unwrap();
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.server_addr());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_roci"));
+        cmd.env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+            .env("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE", "2.2")
+            .env("OCI_RESOURCE_PRINCIPAL_RPST_FOR_LEAF_RESOURCE", token)
+            .env("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_FOR_LEAF_RESOURCE", &key)
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPT_URL_FOR_PARENT_RESOURCE",
+                format!("{base}/parent"),
+            )
+            .env(
+                "OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT_FOR_PARENT_RESOURCE",
+                &base,
+            )
+            .args([
+                "iam",
+                "region",
+                "list",
+                "--auth",
+                "resource_principal",
+                "--endpoint",
+                &base,
+            ]);
+        let child = std::thread::spawn(move || cmd.output().unwrap());
+        for index in 1..=failure {
+            let req = server
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+                .unwrap();
+            if index == failure && failure != 2 {
+                req.respond(Response::empty(403)).unwrap();
+            } else if index % 2 == 1 {
+                let response = Response::from_string(
+                    r#"{"resourcePrincipalToken":"rpt","servicePrincipalSessionToken":"spst"}"#,
+                )
+                .with_header(
+                    Header::from_bytes("opc-parent-rpt-url", format!("{base}/root")).unwrap(),
+                );
+                req.respond(response).unwrap();
+            } else {
+                if failure == 2 {
+                    std::fs::remove_file(&key).unwrap();
+                }
+                req.respond(Response::from_string(
+                    serde_json::json!({"token":token}).to_string(),
+                ))
+                .unwrap();
+            }
+        }
+        drop(server);
+        let result = child.join().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+    }
+}
+
+#[test]
+fn nested_resource_credentials_require_a_leaf_version() {
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("OCI_RESOURCE_PRINCIPAL_VERSION", "3.0")
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--auth",
+            "resource_principal",
+            "--endpoint",
+            "http://localhost:1",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).trim(),
+        "OSError: Unsupported OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE: None"
+    );
+}

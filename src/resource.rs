@@ -22,9 +22,10 @@ fn required(name: &str, reason: &str) -> Result<Zeroizing<String>> {
 
 pub fn acquire(agent: &ureq::Agent, federation: Option<String>) -> Result<Identity> {
     match env::var("OCI_RESOURCE_PRINCIPAL_VERSION") {
-        Ok(version) if version == "1.1" => return instance_exchange(agent, federation),
+        Ok(version) if version == "3.0" => return nested(agent, federation),
+        Ok(version) if version == "1.1" => return instance_exchange(agent, federation, ""),
         Ok(version) if matches!(version.as_str(), "2.1" | "2.1.1" | "2.1.2") => {
-            return key_exchange(agent, &version)
+            return key_exchange(agent, &version, "")
         }
         Ok(version) if version == "2.2" => {}
         Ok(version) => {
@@ -34,20 +35,24 @@ pub fn acquire(agent: &ureq::Agent, federation: Option<String>) -> Result<Identi
         }
         Err(_) => return Err("OSError: OCI_RESOURCE_PRINCIPAL_VERSION is not defined".into()),
     }
+    ephemeral("")
+}
+
+fn ephemeral(suffix: &str) -> Result<Identity> {
     let token = required(
-        "OCI_RESOURCE_PRINCIPAL_RPST",
+        &format!("OCI_RESOURCE_PRINCIPAL_RPST{suffix}"),
         "session_token was not provided",
     )?;
     let pem = required(
-        "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM",
+        &format!("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM{suffix}"),
         "private_key must be provided",
     )?;
-    let key = private_key(&pem)?;
+    let key = private_key(&pem, suffix)?;
     let key_id = crate::auth::token_id(token.trim())?;
     Ok(Identity {
         key_id,
         key,
-        region: env::var("OCI_RESOURCE_PRINCIPAL_REGION").unwrap_or_default(),
+        region: env::var(format!("OCI_RESOURCE_PRINCIPAL_REGION{suffix}")).unwrap_or_default(),
     })
 }
 
@@ -57,7 +62,7 @@ fn signed_json(
     url: &Url,
     body: Option<&str>,
     context: Option<&str>,
-) -> Result<Value> {
+) -> Result<(Value, Option<String>)> {
     let date = httpdate::fmt_http_date(std::time::SystemTime::now());
     let method = if body.is_some() { "POST" } else { "GET" };
     let (auth, digest) = crate::signer::sign_request(
@@ -88,7 +93,10 @@ fn signed_json(
         None => request.call(),
     }?;
     use std::io::Read;
-    serde_json::from_reader(response.into_reader().take(1_048_576)).map_err(Into::into)
+    let next = response.header("opc-parent-rpt-url").map(str::to_owned);
+    serde_json::from_reader(response.into_reader().take(1_048_576))
+        .map(|data| (data, next))
+        .map_err(Into::into)
 }
 
 fn exchange(
@@ -98,19 +106,20 @@ fn exchange(
     rpst: &Url,
     public: &str,
     context: Option<&str>,
-) -> Result<String> {
-    let tokens = signed_json(agent, identity, rpt, None, context)?;
+) -> Result<(String, Option<String>)> {
+    let (tokens, next) = signed_json(agent, identity, rpt, None, context)?;
     let payload = serde_json::json!({
         "resourcePrincipalToken": tokens["resourcePrincipalToken"].as_str().ok_or("missing resource principal token")?,
         "servicePrincipalSessionToken": tokens["servicePrincipalSessionToken"].as_str().ok_or("missing service principal session token")?,
         "sessionPublicKey": public,
     }).to_string();
-    let result = signed_json(agent, identity, rpst, Some(&payload), None)?;
+    let (result, _) = signed_json(agent, identity, rpst, Some(&payload), None)?;
     crate::auth::token_id(
         result["token"]
             .as_str()
             .ok_or("missing resource principal session token")?,
     )
+    .map(|id| (id, next))
 }
 
 fn session_url(region: &str, configured: Option<String>) -> Result<Url> {
@@ -121,28 +130,32 @@ fn session_url(region: &str, configured: Option<String>) -> Result<Url> {
     crate::endpoint::endpoint(&origin, "/v1/resourcePrincipalSessionToken")
 }
 
-fn instance_exchange(agent: &ureq::Agent, federation: Option<String>) -> Result<Identity> {
-    let id = match env::var("OCI_RESOURCE_PRINCIPAL_RPT_ID") {
+fn instance_exchange(
+    agent: &ureq::Agent,
+    federation: Option<String>,
+    suffix: &str,
+) -> Result<Identity> {
+    let id = match env::var(format!("OCI_RESOURCE_PRINCIPAL_RPT_ID{suffix}")) {
         Ok(id) => id,
         Err(_) => crate::instance::instance_id(agent)?,
     };
-    let path = env::var("OCI_RESOURCE_PRINCIPAL_RPT_PATH")
+    let path = env::var(format!("OCI_RESOURCE_PRINCIPAL_RPT_PATH{suffix}"))
         .unwrap_or_else(|_| "/20180711/resourcePrincipalToken/{id}".into())
         .replace("{id}", id.trim());
-    let endpoint = env::var("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT")
+    let endpoint = env::var(format!("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT{suffix}"))
         .map_err(|_| "ValueError: resource_principal_token_endpoint must be provided")?;
     let rpt = crate::endpoint::endpoint(&endpoint, &path)?;
     let instance = crate::instance::acquire(agent, federation)?;
     let rpst = session_url(
         &instance.region,
-        env::var("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT").ok(),
+        env::var(format!("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT{suffix}")).ok(),
     )?;
     crate::instance::session_key(2048).and_then(|session| {
         let public = session
             .to_public_key()
             .to_public_key_der()
             .expect("generated RSA public key");
-        let key_id = exchange(
+        let (key_id, _) = exchange(
             agent,
             &instance,
             &rpt,
@@ -161,27 +174,30 @@ fn instance_exchange(agent: &ureq::Agent, federation: Option<String>) -> Result<
     })
 }
 
-fn private_key(pem: &str) -> Result<ring::signature::RsaKeyPair> {
-    let pass = env::var("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_PASSPHRASE")
-        .ok()
-        .map(source)
-        .transpose()?;
+fn private_key(pem: &str, suffix: &str) -> Result<ring::signature::RsaKeyPair> {
+    let pass = env::var(format!(
+        "OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM_PASSPHRASE{suffix}"
+    ))
+    .ok()
+    .map(source)
+    .transpose()?;
     crate::signer::parse(pem,pass.as_ref().map(|s|s.as_str())).map_err(|_|"InvalidPrivateKey: The provided key is not a private key, or the provided passphrase is incorrect.".into())
 }
 
-fn key_exchange(agent: &ureq::Agent, version: &str) -> Result<Identity> {
-    use ring::signature::KeyPair;
-    use rsa::pkcs1::DecodeRsaPublicKey;
-    let endpoint = env::var("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT")
+fn key_exchange(agent: &ureq::Agent, version: &str, suffix: &str) -> Result<Identity> {
+    let endpoint = env::var(format!("OCI_RESOURCE_PRINCIPAL_RPT_ENDPOINT{suffix}"))
         .map_err(|_| "ValueError: resource_principal_token_endpoint must be provided")?;
-    let session_endpoint = env::var("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT")
+    let session_endpoint = env::var(format!("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT{suffix}"))
         .map_err(|_| "ValueError: resource_principal_session_token_endpoint must be provided")?;
-    let id = env::var("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID")
+    let id = env::var(format!("OCI_RESOURCE_PRINCIPAL_RESOURCE_ID{suffix}"))
         .map_err(|_| "ValueError: resource_id should be provided")?;
     let pem = source(
-        env::var("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM")
+        env::var(format!("OCI_RESOURCE_PRINCIPAL_PRIVATE_PEM{suffix}"))
             .map_err(|_| "ValueError: private_key should be provided")?,
     )?;
+    if version == "3.0" {
+        return private_key(&pem,suffix).and_then(|_|Err("InvalidResourcePrincipalArguments: Resource Id or Tenancy Id or OCI_RESOURCE_PRINCIPAL_VERSION is missing".into()));
+    }
     let key_id = if version == "2.1" {
         format!("resource/v2.1/{id}")
     } else {
@@ -205,11 +221,7 @@ fn key_exchange(agent: &ureq::Agent, version: &str) -> Result<Identity> {
     } else {
         (format!("/20180711/resourcePrincipalTokenV2/{id}"), None)
     };
-    let key = private_key(&pem)?;
-    let public = rsa::RsaPublicKey::from_pkcs1_der(key.public_key().as_ref())
-        .expect("RSA public key")
-        .to_public_key_der()
-        .expect("RSA public key info");
+    let key = private_key(&pem, "")?;
     let mut identity = Identity {
         key_id,
         key,
@@ -217,15 +229,78 @@ fn key_exchange(agent: &ureq::Agent, version: &str) -> Result<Identity> {
     };
     let rpt = crate::endpoint::endpoint(&endpoint, &path)?;
     let rpst = session_url(&identity.region, Some(session_endpoint))?;
-    identity.key_id = exchange(
+    (identity.key_id, _) = exchange(
         agent,
         &identity,
         &rpt,
         &rpst,
-        &STANDARD.encode(public.as_bytes()),
+        &public_key(&identity.key),
         context.as_deref(),
     )?;
     Ok(identity)
+}
+
+fn public_key(key: &ring::signature::RsaKeyPair) -> String {
+    use ring::signature::KeyPair;
+    use rsa::pkcs1::DecodeRsaPublicKey;
+    let public = rsa::RsaPublicKey::from_pkcs1_der(key.public_key().as_ref())
+        .expect("RSA public key")
+        .to_public_key_der()
+        .expect("RSA public key info");
+    STANDARD.encode(public.as_bytes())
+}
+fn parent(
+    agent: &ureq::Agent,
+    identity: &mut Identity,
+    rpt: &str,
+    rpst: &Url,
+) -> Result<Option<String>> {
+    let url = Url::parse(rpt)?;
+    crate::endpoint::endpoint(&url[..Position::BeforePath], "/")?;
+    let (token, next) = exchange(
+        agent,
+        identity,
+        &url,
+        rpst,
+        &public_key(&identity.key),
+        None,
+    )?;
+    identity.key_id = token;
+    Ok(next)
+}
+
+fn nested(agent: &ureq::Agent, federation: Option<String>) -> Result<Identity> {
+    let mut identity = leaf(agent, federation.clone())?;
+    let origin = env::var("OCI_RESOURCE_PRINCIPAL_RPST_ENDPOINT_FOR_PARENT_RESOURCE")
+        .map_err(|_| "ValueError: resource_principal_session_token_endpoint must be provided")?;
+    let rpst = session_url(&identity.region, Some(origin))?;
+    let rpt = env::var("OCI_RESOURCE_PRINCIPAL_RPT_URL_FOR_PARENT_RESOURCE")
+        .map_err(|_| "ValueError: resource_principal_rpt_url should be present!")?;
+    if let Some(next) = parent(agent, &mut identity, &rpt, &rpst)? {
+        if next == rpt {
+            return Err("AttributeError: The nested resource principals went over the max allowed recursion 10, or detected a cycle!".into());
+        }
+        // The pinned SDK refreshes the first parent when it constructs the second.
+        identity = leaf(agent, federation)?;
+        parent(agent, &mut identity, &rpt, &rpst)?;
+        parent(agent, &mut identity, &next, &rpst)?;
+    }
+    Ok(identity)
+}
+
+fn leaf(agent: &ureq::Agent, federation: Option<String>) -> Result<Identity> {
+    let version = env::var("OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE")
+        .unwrap_or_else(|_| "None".into());
+    match version.as_str() {
+        "2.2" => ephemeral("_FOR_LEAF_RESOURCE"),
+        "1.1" => instance_exchange(agent, federation, "_FOR_LEAF_RESOURCE"),
+        // SDK 2.194.0 passes the outer version to the leaf key-pair signer.
+        "2.1" | "2.1.1" | "2.1.2" => key_exchange(agent, "3.0", "_FOR_LEAF_RESOURCE"),
+        _ => Err(format!(
+            "OSError: Unsupported OCI_RESOURCE_PRINCIPAL_VERSION_FOR_LEAF_RESOURCE: {version}"
+        )
+        .into()),
+    }
 }
 
 #[test]
