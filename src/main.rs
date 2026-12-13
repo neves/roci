@@ -1,6 +1,7 @@
 mod client;
 mod config;
 mod endpoint;
+mod help;
 mod index;
 mod namespace;
 mod output;
@@ -26,7 +27,17 @@ fn main() -> ExitCode {
         parts.push(arg);
     }
     let path = parts.join(" ");
-    let op = match index::lookup(&path) {
+    let leaf = index::lookup(&path);
+    if leaf.is_some()
+        && matches!(
+            args.peek().map(String::as_str),
+            Some("--help" | "-h" | "-?")
+        )
+    {
+        print!("{}", help::lookup(&path).expect("indexed leaf has help"));
+        return ExitCode::SUCCESS;
+    }
+    let op = match leaf {
         Some("iam region list") => &regions::LIST,
         Some("os ns get") => &namespace::GET,
         Some(known) => {

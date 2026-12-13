@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R16.** Take the first open item, split broad items into smaller
+**Start with R16b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -81,8 +81,9 @@ Use the [local sandbox](sandbox.ts) and its ephemeral key.
 - [x] **R15** Generate a compact service index from a locally extracted spec at
   build time. Prove all 9,397 leaf paths resolve and version output needs
   no service decoding. Keep the release binary self-contained.
-- [ ] **R16** Load one service on demand and render `iam region list --help`.
-  Expand to group and root help in separate steps.
+- [x] **R16a** Load one service on demand and render leaf help.
+- [ ] **R16b** Match service and group help behavior.
+- [ ] **R16c** Render root help.
 - [ ] **R17** Parse root options with Click ordering. Start with version and
   help precedence, then add short aliases, repeated flags and unknown options.
 - [ ] **R18** Parse leaf arguments from spec metadata. Split conversions by

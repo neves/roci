@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 import click
+import help_data
 from oci_cli.cli import cli
 from oci_cli.dynamic_loader import load_service, service_mapping
 import multiprocessing as mp
@@ -24,6 +25,7 @@ def inventory(service):
     command=cli.commands.get(service)
     if command is None:
         return []
+    help_data.store(service, command, cli)
     return [" ".join(path) for path, node in walk(command,(service,))
             if not isinstance(node,click.Group)]
 

@@ -23,5 +23,10 @@
     "key": "--no-retry",
     "kind": "engine",
     "cases": "retry.json"
+  },
+  {
+    "key": "--help",
+    "kind": "engine",
+    "cases": "help.json"
   }
 ]

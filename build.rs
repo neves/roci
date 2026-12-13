@@ -14,4 +14,16 @@ fn main() {
     let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(dir.join("commands"), commands).unwrap();
     fs::write(dir.join("offsets.rs"), format!("&{offsets:?}")).unwrap();
+
+    println!("cargo:rerun-if-changed=data/help");
+    let mut services = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        services.insert(line.split(' ').next().unwrap());
+    }
+    let mut entries = String::from("&[");
+    for service in services {
+        entries.push_str(&format!(r#"("{service}",include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"),"/data/help/{service}.zlib"))),"#));
+    }
+    entries.push(']');
+    fs::write(dir.join("help.rs"), entries).unwrap();
 }

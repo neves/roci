@@ -1,0 +1,14 @@
+[
+  {
+    "id": "help-leaf",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--help"
+    ],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\n  Lists all the regions offered by Oracle Cloud Infrastructure.  [Command\n  Reference](listRegions)\n\nOptions:\n  --all             Fetches all pages of results.\n  --from-json TEXT  Provide input to this command as a JSON document from a\n                    file using the file://path-to/file syntax.\n                    \n                    The --generate-full-command-json-input option can be used\n                    to generate a sample json file to be used with this\n                    command option. The key names are pre-populated and match\n                    the command option names (converted to camelCase format,\n                    e.g. compartment-id --> compartmentId), while the values\n                    of the keys need to be populated by the user before using\n                    the sample file as an input to this command. For any\n                    command option that accepts multiple values, the value of\n                    the key can be a JSON array.\n                    \n                    Options can still be provided on the command line. If an\n                    option exists in both the JSON document and the command\n                    line then the command line specified value will be used.\n                    \n                    For examples on usage of this option, please see our\n                    \"using CLI with advanced JSON options\" link: https://docs.\n                    cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#Adv\n                    ancedJSONOptions\n  -?, -h, --help    For detailed help on any of these individual commands,\n                    enter <command> --help.\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]
