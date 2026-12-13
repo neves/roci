@@ -34,10 +34,14 @@ pub fn endpoint(origin: &str, path: &str) -> Result<Url> {
     {
         return Err("expected an HTTPS origin or loopback HTTP origin".into());
     }
+    set_target(&mut url, path);
+    Ok(url)
+}
+
+pub fn set_target(url: &mut Url, path: &str) {
     let mut parts = path.splitn(2, '?');
     url.set_path(parts.next().unwrap());
     url.set_query(parts.next());
-    Ok(url)
 }
 
 #[cfg(test)]

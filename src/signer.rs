@@ -65,7 +65,7 @@ fn decrypt_legacy(pem: &str, password: &str) -> Result<RsaKeyPair> {
         .ok_or_else(|| BAD_PASSWORD.into())
 }
 
-fn load(path: PathBuf, pass: Option<&str>) -> Result<RsaKeyPair> {
+pub fn load(path: PathBuf, pass: Option<&str>) -> Result<RsaKeyPair> {
     crate::config::warn_permissions(&path);
     let text = zeroize::Zeroizing::new(std::fs::read_to_string(path)?);
     let text = text.trim().trim_end_matches("OCI_API_KEY").trim();
@@ -85,7 +85,7 @@ fn load(path: PathBuf, pass: Option<&str>) -> Result<RsaKeyPair> {
     Ok(key)
 }
 
-fn sign(key: RsaKeyPair, message: &str) -> Result<String> {
+fn sign(key: &RsaKeyPair, message: &str) -> Result<String> {
     encode_signature(key.public().modulus_len(), &|signature| {
         key.sign(
             &RSA_PKCS1_SHA256,
@@ -114,11 +114,13 @@ pub struct Request<'a> {
 }
 
 pub fn sign_request(
-    key_path: PathBuf,
-    pass: Option<&str>,
+    key: &RsaKeyPair,
     key_id: &str,
     request: Request<'_>,
 ) -> Result<(String, Option<String>)> {
+    if key_id.contains(['"', '\r', '\n']) {
+        return Err("invalid signing key identifier".into());
+    }
     let Request {
         date,
         host,
@@ -138,7 +140,7 @@ pub fn sign_request(
         ));
         hash
     });
-    sign(load(key_path,pass)?,&message).map(|signature|(
+    sign(key,&message).map(|signature|(
         format!(
             r#"Signature version="1",keyId="{key_id}",algorithm="rsa-sha256",headers="{headers}",signature="{signature}""#
         ),

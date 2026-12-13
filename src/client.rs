@@ -147,6 +147,28 @@ pub fn execute<'a>(
             crate::endpoint::origin(op.domain, region)?
         }
     };
+    let mut url = crate::endpoint::endpoint(&origin, "/")?;
+    let key_id = if opts.auth.as_deref() == Some("security_token") {
+        crate::auth::session(&values)?
+    } else {
+        format!(
+            "{}/{}/{}",
+            field("tenancy")?,
+            field("user")?,
+            field("fingerprint")?
+        )
+    };
+    let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
+    let agent = ureq::AgentBuilder::new()
+        .redirects(0)
+        .timeout_connect(timeouts.0)
+        .timeout_read(timeouts.1)
+        .build();
+    let key = crate::signer::load(
+        expand(field("key_file")?)?,
+        pass.as_deref()
+            .or_else(|| values.get("pass_phrase").map(String::as_str)),
+    )?;
     let stream = matches!(op.response, crate::operation::Response::Stream);
     let mut head = stream;
     let mut params = args.clone();
@@ -163,24 +185,8 @@ pub fn execute<'a>(
         }
         let method = if head { "HEAD" } else { op.method };
         let target = op.target(&params);
-        let url = crate::endpoint::endpoint(&origin, &target)?;
+        crate::endpoint::set_target(&mut url, &target);
         let host = &url[Position::BeforeHost..Position::AfterPort];
-        let key_id = if opts.auth.as_deref() == Some("security_token") {
-            crate::auth::session(&values)?
-        } else {
-            format!(
-                "{}/{}/{}",
-                field("tenancy")?,
-                field("user")?,
-                field("fingerprint")?
-            )
-        };
-        let pass = std::env::var("OCI_CLI_PASSPHRASE").ok();
-        let agent = ureq::AgentBuilder::new()
-            .redirects(0)
-            .timeout_connect(timeouts.0)
-            .timeout_read(timeouts.1)
-            .build();
         let start = std::time::Instant::now();
         let limit = if opts.no_retry {
             1
@@ -194,9 +200,7 @@ pub fn execute<'a>(
             attempt += 1;
             let date = httpdate::fmt_http_date(SystemTime::now());
             let (auth, digest) = crate::signer::sign_request(
-                expand(field("key_file")?)?,
-                pass.as_deref()
-                    .or_else(|| values.get("pass_phrase").map(String::as_str)),
+                &key,
                 &key_id,
                 crate::signer::Request {
                     date: &date,

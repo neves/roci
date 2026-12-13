@@ -49,7 +49,7 @@ pub struct Exchange {
     pkcs8: bool,
 }
 
-fn key() -> &'static RsaPrivateKey {
+pub fn key() -> &'static RsaPrivateKey {
     static KEY: OnceLock<RsaPrivateKey> = OnceLock::new();
     KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap())
 }

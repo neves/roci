@@ -305,3 +305,44 @@ fn security_token_signatures_use_the_session_id() {
     assert!(result.status.success(), "{result:?}");
     assert!(result.stderr.is_empty());
 }
+
+#[test]
+fn invalid_key_identifier_is_rejected_before_transport() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("key.pem");
+    use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
+    std::fs::write(
+        &path,
+        support::key()
+            .to_pkcs1_pem(LineEnding::LF)
+            .unwrap()
+            .as_bytes(),
+    )
+    .unwrap();
+    let config = home.path().join("config");
+    std::fs::write(
+        &config,
+        format!(
+            "[DEFAULT]\nregion=iad\ntenancy=test\nuser=bad\"user\nfingerprint=test\nkey_file={}\n",
+            path.display()
+        ),
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env_clear()
+        .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+        .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", "True")
+        .args([
+            "iam",
+            "region",
+            "list",
+            "--endpoint",
+            "http://127.0.0.1:1",
+            "--no-retry",
+            "--config-file",
+        ])
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(result.stderr, b"invalid signing key identifier\n");
+}
