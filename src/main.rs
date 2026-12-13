@@ -98,12 +98,8 @@ fn main() -> ExitCode {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
                 if parameters::image_transfer(path)
-                    || matches!(
-                        path,
-                        "log-analytics log-group get"
-                            | "os object list"
-                            | "os object list-object-versions"
-                    ) =>
+                    || parameters::log_analytics_group_by_id(path)
+                    || matches!(path, "os object list" | "os object list-object-versions") =>
             {
                 println!("{message}");
                 return ExitCode::FAILURE;
@@ -217,7 +213,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if path == "log-analytics log-group get" {
+    if parameters::log_analytics_group_by_id(&path) {
         for (option, flag) in [
             ("namespace_name", "namespace-name"),
             ("log_group_id", "log-analytics-log-group-id"),

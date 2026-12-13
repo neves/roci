@@ -3640,3 +3640,33 @@ fn log_analytics_group_get_reports_service_errors_on_stdout() {
     assert_eq!(data["code"], "NotFound");
     assert_eq!(data["message"], "missing group");
 }
+
+#[test]
+fn log_analytics_group_change_compartment_signs_the_resolved_path_and_body() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "log-analytics-group-change-compartment",
+        "argv": ["log-analytics","log-group","change-compartment","--namespace-name","store",
+                 "--log-group-id","grp","--compartment-id","c","--if-match","tag"],
+        "request": {"method":"POST",
+                    "path": "/20200601/namespaces/store/logAnalyticsLogGroups/grp/actions/changeCompartment",
+                    "body": "{\"compartmentId\": \"c\"}", "headers":{"if-match":"tag"}, "reply":null},
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn log_analytics_group_change_compartment_reports_missing_options() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id": "log-analytics-group-change-compartment-missing-options",
+        "argv": ["log-analytics","log-group","change-compartment"],
+        "stdout": "Usage: oci log-analytics log-group change-compartment [OPTIONS]\n\nError: Missing option(s) --namespace-name, --compartment-id.\n",
+        "stderr": "",
+        "exitCode": 1,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}

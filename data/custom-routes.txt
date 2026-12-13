@@ -668,6 +668,7 @@ log-analytics entity-topology list
 log-analytics entity-type delete
 log-analytics entity-type get
 log-analytics entity-type update
+log-analytics log-group change-compartment
 log-analytics log-group get
 log-analytics lookup append-data
 log-analytics lookup register-lookup

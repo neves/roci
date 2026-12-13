@@ -577,7 +577,7 @@ def generate(row):
     required = [p for p in options if p.get("required")]
     if path == "db backup list":
         required.append(next(p for p in options if p["name"] == "compartment_id"))
-    if path == "log-analytics log-group get":
+    if path in {"log-analytics log-group change-compartment", "log-analytics log-group get"}:
         required.extend(p for p in options if p["name"] == "log_group_id" and p not in required)
     if object_list or object_head or object_restore or object_reencrypt or object_copy:
         namespace = "namespace_name" if object_reencrypt or object_copy else "namespace"

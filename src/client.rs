@@ -190,7 +190,10 @@ pub fn execute<'a>(
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
     let object_copy = op.service == "object_storage" && op.name == "copy_object";
-    let log_group_get = op.name == "get_log_analytics_log_group";
+    let log_group_by_id = matches!(
+        op.name,
+        "change_log_analytics_log_group_compartment" | "get_log_analytics_log_group"
+    );
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -444,7 +447,7 @@ pub fn execute<'a>(
                 (url, key_id, Box::new(key))
             }
         };
-    if log_group_get && !args.contains_key("log_group_id") {
+    if log_group_by_id && !args.contains_key("log_group_id") {
         return Err(crate::output::StdoutError(
             "ValueError: Parameter logAnalyticsLogGroupId cannot be None, whitespace or empty string"
                 .into(),
@@ -665,7 +668,7 @@ pub fn execute<'a>(
                             || object_restore
                             || object_reencrypt
                             || object_copy
-                            || log_group_get
+                            || log_group_by_id
                         {
                             crate::output::StdoutError(err.to_string()).into()
                         } else {

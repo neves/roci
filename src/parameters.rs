@@ -56,6 +56,13 @@ pub fn image_transfer(path: &str) -> bool {
     path.starts_with("compute image import ") || path.starts_with("compute image export ")
 }
 
+pub fn log_analytics_group_by_id(path: &str) -> bool {
+    matches!(
+        path,
+        "log-analytics log-group change-compartment" | "log-analytics log-group get"
+    )
+}
+
 pub fn parse(
     path: &str,
     display: &str,
@@ -155,12 +162,10 @@ pub fn parse(
         };
         for value in items {
             if param.name == "namespace_name"
+                && !log_analytics_group_by_id(path)
                 && !matches!(
                     path,
-                    "log-analytics log-group get"
-                        | "os object list-object-versions"
-                        | "os object reencrypt"
-                        | "os object copy"
+                    "os object list-object-versions" | "os object reencrypt" | "os object copy"
                 )
                 && value
                     .bytes()
@@ -330,8 +335,7 @@ mod tests {
                 if let Some(op) = crate::operation::generated(&path) {
                     for (_, key) in op.path_params {
                         // The reference validates this ID after loading the client profile.
-                        let deferred =
-                            path == "log-analytics log-group get" && key == "log_group_id";
+                        let deferred = log_analytics_group_by_id(&path) && key == "log_group_id";
                         assert!(
                             options
                                 .iter()
