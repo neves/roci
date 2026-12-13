@@ -2,7 +2,7 @@
 
 See the [development plan](PLAN.md) for the next step.
 
-Standalone Rust CLI for Oracle Cloud Infrastructure with two entry points, `--version` (also `-v`) and
+Standalone Rust CLI for Oracle Cloud Infrastructure with `--version` (also `-v`), `os ns get` and
 `iam region list`. The latter reads an OCI profile and an RSA
 PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
 and prints the region keys and names as JSON. An empty list produces no output.

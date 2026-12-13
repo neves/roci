@@ -1,4 +1,17 @@
 [
-  { "key": "--version", "kind": "engine", "cases": "version.json" },
-  { "key": "iam region list", "kind": "leaf", "cases": "iam-region-list.json" }
+  {
+    "key": "--version",
+    "kind": "engine",
+    "cases": "version.json"
+  },
+  {
+    "key": "iam region list",
+    "kind": "leaf",
+    "cases": "iam-region-list.json"
+  },
+  {
+    "key": "os ns get",
+    "kind": "leaf",
+    "cases": "os-ns-get.json"
+  }
 ]
