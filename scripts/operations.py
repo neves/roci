@@ -40,6 +40,7 @@ def operation(client, method):
     fields = {"response":"Empty"}
     headers = []
     query = []
+    repeated = []
     path_params = []
     for node in nodes(getattr(client, method)):
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "header_params"
@@ -58,7 +59,11 @@ def operation(client, method):
                 else:
                     # Collection parameters wrap kwargs.get in the SDK CSV formatter.
                     if value.func.attr == "generate_collection_format_param":
-                        assert ast.literal_eval(value.args[1]) == "csv"
+                        style = ast.literal_eval(value.args[1])
+                        if style == "multi":
+                            repeated.append(key.value)
+                        elif style != "csv":
+                            raise ValueError("unknown collection format")
                         value = value.args[0]
                     assert value.func.attr == "get"
                     source = ast.literal_eval(value.args[0])
@@ -94,7 +99,7 @@ def operation(client, method):
     return dict(method=fields["method"], body=body, headers=headers, model=model, path_params=path_params, service=service,
                 domain=settings["service_endpoint_template"].split("//")[1].split(".")[0],
                 name=method, path=settings["base_path"].rstrip("/") + fields["resource_path"],
-                response=fields["response"], query=query)
+                response=fields["response"], query=query, **({"repeated": repeated} if repeated else {}))
 
 
 def store():

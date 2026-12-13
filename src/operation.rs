@@ -12,6 +12,8 @@ pub struct Operation {
     pub model: Vec<(&'static str, &'static str, &'static str)>,
     pub path_params: Vec<(&'static str, &'static str)>,
     pub headers: Vec<(&'static str, &'static str)>,
+    #[serde(default)]
+    pub repeated: Vec<&'static str>,
     pub query: Vec<(&'static str, &'static str)>,
     pub response: Response,
 }
@@ -95,11 +97,20 @@ impl Operation {
         let mut separator = '?';
         for (key, source) in &self.query {
             if let Some(values) = args.get(*source) {
-                path.push(separator);
-                separator = '&';
-                path.push_str(key);
-                path.push('=');
-                path.push_str(&encode(&values.join(",")));
+                let mut append = |value: &str| {
+                    path.push(separator);
+                    separator = '&';
+                    path.push_str(key);
+                    path.push('=');
+                    path.push_str(&encode(value));
+                };
+                if self.repeated.contains(key) {
+                    for value in values {
+                        append(value);
+                    }
+                } else {
+                    append(&values.join(","));
+                }
             }
         }
         path

@@ -98,6 +98,13 @@ def generate(row):
     argv = words.copy()
     for n, p in enumerate(required):
         argv.extend([p["flags"][0], f"example{n}"])
+    for wire, source in op["query"]:
+        if wire not in op.get("repeated", []):
+            continue
+        param = next((p for p in options if p["name"] == source), None)
+        if param and param.get("multiple") and len(param.get("choices", [])) >= 2:
+            for value in param["choices"][:2]:
+                argv.extend([param["flags"][0], value])
     case = capture(argv, body)
     if case is None:
         return "reference callback"
@@ -125,6 +132,8 @@ def main():
     if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
         raise SystemExit("Unexpected reference version")
     tasks = defaultdict(list)
+    previous = ROOT / "target/generated.json"
+    results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
             if row["command"] in operations.ENABLED or row["verb"] != "GET" or not row["operation"].startswith("get_"):
@@ -135,7 +144,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         setup(Path(tmp))
         with mp.get_context("fork").Pool(3, maxtasksperchild=1) as pool:
-            results = {k:v for group in pool.imap_unordered(batch,tasks.items()) for k,v in group.items()}
+            results.update({k:v for group in pool.imap_unordered(batch,tasks.items()) for k,v in group.items()})
     print(Counter(value if isinstance(value,str) else "captured" for value in results.values()))
     (ROOT / "target/generated.json").write_text(json.dumps(dict(sorted(results.items()))))
 
