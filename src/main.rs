@@ -28,14 +28,19 @@ fn main() -> ExitCode {
     }
     let path = parts.join(" ");
     let leaf = index::lookup(&path);
-    if leaf.is_some()
-        && matches!(
-            args.peek().map(String::as_str),
-            Some("--help" | "-h" | "-?")
-        )
-    {
-        print!("{}", help::lookup(&path).expect("indexed leaf has help"));
-        return ExitCode::SUCCESS;
+    let help_flag = matches!(
+        args.peek().map(String::as_str),
+        Some("--help" | "-h" | "-?")
+    );
+    if help_flag || (leaf.is_none() && args.peek().is_none()) {
+        if let Some(text) = help::lookup(&path) {
+            if leaf.is_none() {
+                eprint!("{text}");
+                return ExitCode::from(2);
+            }
+            print!("{text}");
+            return ExitCode::SUCCESS;
+        }
     }
     let op = match leaf {
         Some("iam region list") => &regions::LIST,

@@ -10,5 +10,36 @@
     "stdout": "Usage: oci iam region list [OPTIONS]\n\n  Lists all the regions offered by Oracle Cloud Infrastructure.  [Command\n  Reference](listRegions)\n\nOptions:\n  --all             Fetches all pages of results.\n  --from-json TEXT  Provide input to this command as a JSON document from a\n                    file using the file://path-to/file syntax.\n                    \n                    The --generate-full-command-json-input option can be used\n                    to generate a sample json file to be used with this\n                    command option. The key names are pre-populated and match\n                    the command option names (converted to camelCase format,\n                    e.g. compartment-id --> compartmentId), while the values\n                    of the keys need to be populated by the user before using\n                    the sample file as an input to this command. For any\n                    command option that accepts multiple values, the value of\n                    the key can be a JSON array.\n                    \n                    Options can still be provided on the command line. If an\n                    option exists in both the JSON document and the command\n                    line then the command line specified value will be used.\n                    \n                    For examples on usage of this option, please see our\n                    \"using CLI with advanced JSON options\" link: https://docs.\n                    cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#Adv\n                    ancedJSONOptions\n  -?, -h, --help    For detailed help on any of these individual commands,\n                    enter <command> --help.\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "help-group",
+    "argv": [
+      "iam",
+      "region",
+      "--help"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\n  A localized geographic area, such as Phoenix, AZ. Oracle Cloud\n  Infrastructure is hosted in regions and Availability Domains. A region is\n  composed of several Availability Domains. An Availability Domain is one or\n  more data centers located within a region. For more information, see\n  [Regions and Availability Domains].\n\n  To use any of the API operations, you must be authorized in an IAM policy.\n  If you're not authorized, talk to an administrator. If you're an\n  administrator who needs to write policies to give users access, see [Get\n  Started with Policies].\n\nOptions:\n  -?, -h, --help  For detailed help on any of these individual commands, enter\n                  <command> --help.\n\nCommands:\n  list  Lists all the regions offered by Oracle Cloud Infrastructure.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "help-service",
+    "argv": [
+      "iam",
+      "--help"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci iam [OPTIONS] COMMAND [ARGS]...\n\n  Use the Identity and Access Management Service CLI to manage users, groups,\n  identity domains, compartments, policies, tagging, and limits. For\n  information about managing users, groups, compartments, and policies, see\n  [Identity and Access Management (without identity domains)]. For information\n  about tagging and service limits, see [Tagging] and [Service Limits]. For\n  information about creating, modifying, and deleting identity domains, see\n  [Identity and Access Management (with identity domains)].\n\nOptions:\n  -?, -h, --help  For detailed help on any of these individual commands, enter\n                  <command> --help.\n\nCommands:\n  auth-token                      An `AuthToken` is an...\n  authentication-policy           Authentication policy, currently...\n  availability-domain             One or more isolated,...\n  bulk-action-resource-type-collection\n                                  Collection of resource-types...\n  compartment                     A collection of related resources.\n  customer-secret-key             A `CustomerSecretKey` is an...\n  db-token\n  domain                          (For tenancies that support...\n  dynamic-group                   A dynamic group defines a...\n  fault-domain                    A Fault Domain is a logical...\n  group                           A collection of users who all...\n  iam-work-request                (For tenancies that support...\n  iam-work-request-log            (For tenancies that support...\n  identity-provider               The resulting base object when...\n  identity-provider-group         A group created in an identity...\n  mfa-totp-device                 Users can enable multi-factor...\n  network-sources                 A network source specifies a list...\n  policy                          A document that specifies the...\n  region                          A localized geographic area, such...\n  region-subscription             An object that represents your...\n  scim-client-credentials         The OAuth2 client credentials.\n  smtp-credential                 Simple Mail Transfer Protocol...\n  standard-tag-namespace-template\n                                  The template of the standard tag...\n  tag                             A tag definition that belongs to...\n  tag-default                     Tag defaults let you specify a...\n  tag-namespace                   A managed container for defined...\n  tagging-work-request            The asynchronous API request does...\n  tagging-work-request-error      The error entity.\n  tagging-work-request-log        The log entity.\n  tenancy                         The root compartment that...\n  ui-password-information         Information about the UIPassword,...\n  user                            An individual employee or system...\n  work-request                    The asynchronous API request does...\n",
+    "exitCode": 2
+  },
+  {
+    "id": "iam-region-no-command",
+    "argv": [
+      "iam",
+      "region"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\n  A localized geographic area, such as Phoenix, AZ. Oracle Cloud\n  Infrastructure is hosted in regions and Availability Domains. A region is\n  composed of several Availability Domains. An Availability Domain is one or\n  more data centers located within a region. For more information, see\n  [Regions and Availability Domains].\n\n  To use any of the API operations, you must be authorized in an IAM policy.\n  If you're not authorized, talk to an administrator. If you're an\n  administrator who needs to write policies to give users access, see [Get\n  Started with Policies].\n\nOptions:\n  -?, -h, --help  For detailed help on any of these individual commands, enter\n                  <command> --help.\n\nCommands:\n  list  Lists all the regions offered by Oracle Cloud Infrastructure.\n",
+    "exitCode": 2
   }
 ]
