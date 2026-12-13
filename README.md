@@ -3,8 +3,13 @@
 See the [development plan](PLAN.md) for the next step.
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. The binary includes
-help and option metadata for 9,397 commands. It supports `--version` (also
-`-v`), `os ns get`, `os bucket get`, `os bucket list --all`, and `iam region list`. The latter reads an OCI profile and an RSA
+help and option metadata for 9,397 commands. At R35c3g the Linux release
+passed 1,624 offline cases across 1,439 commands and six shared features.
+Each generated command has a verified example. Optional parameters, nested
+response types and error paths can still differ from the reference CLI.
+
+Examples include `os ns get`, `os bucket list --all`, `os object get` and
+`iam region list`. The latter reads an OCI profile and an RSA
 PEM key (PKCS#1 or PKCS#8), signs a GET to `/20160918/regions` with RSA-SHA256,
 and prints the region keys and names as JSON. An empty list produces no output.
 
@@ -15,8 +20,9 @@ default values. Use standard user, tenancy, fingerprint, region and key_file ent
 Endpoint selection uses 85 region names and aliases from the pinned SDK. An explicit origin
 must use HTTPS except for loopback HTTP. Redirects are disabled.
 
-This subset lacks other authentication modes, general
-OCI CLI options and exact error formatting. No live account was used.
+Offline tests exercise API keys, security tokens, instance principals and
+resource principals v2.2. Other credential flows, general options and error
+formatting remain incomplete. No live account was used.
 
 ## Development
 
@@ -53,13 +59,16 @@ bun bench.ts --bun-control
 
 ## Local benchmark
 
-Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 7,144,728 bytes at R21c.
+Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 10,765,000 bytes at R35c3g.
 
 | Command | First (ms) | Median (ms) | p95 (ms) |
 | --- | ---: | ---: | ---: |
-| iam region list, first request received | 2.983 | 2.839 | 3.659 |
-| iam region list, process exit | 3.893 | 3.672 | 4.453 |
-| --version, process exit | 1.021 | 0.917 | 1.885 |
+| iam region list, first request received | 11.434 | 4.445 | 6.815 |
+| iam region list, process exit | 18.340 | 6.254 | 9.208 |
+| --version, process exit | 1.506 | 1.467 | 2.576 |
+
+At R21c the release measured 7,144,728 bytes, with medians of 2.839 ms
+to receive the first signed request and 0.917 ms for a version check.
 
 Before embedding the command index, help and option metadata, the R14
 build measured 2,449,096 bytes. Its median time to the first signed request
@@ -93,7 +102,9 @@ cargo test --locked --release --test parity manifest_status -- --nocapture
 ```
 
 The [manifest](tests/cases/manifest.json) lists the current engine features
-and leaf commands. Omit the case file to mark an item untested. The runner
+and hand-written leaf cases. The [generated cases](tests/generated.tsv) pair
+each additional command with a signed request replay and reference output.
+Omit the case file to mark an item untested. The runner
 reads every registered file and runs every case on each invocation. It rejects
 duplicate IDs, missing or orphaned files, empty suites and mismatches.
 Only entries with a passing full case and no failures count as verified.
@@ -135,7 +146,15 @@ uv pip install --python target/reference/bin/python oci-cli==3.98.0 oci==2.194.0
 target/reference/bin/python scripts/extract.py
 target/reference/bin/python scripts/inventory.py
 target/reference/bin/python scripts/extract-regions.py
+target/reference/bin/python scripts/operations.py
+target/reference/bin/python scripts/generate.py
+target/reference/bin/python scripts/publish_cases.py
 ```
+
+Run the generator in an isolated environment. It creates temporary credentials,
+intercepts HTTP in memory, blocks socket connections and writes candidates
+under `target/`. The publication script only updates local files. Review the
+diff and run parity and coverage before committing generated changes.
 
 The extracted data comes from Oracle's OCI CLI and Python SDK. See
 [the upstream notice](data/NOTICE).
