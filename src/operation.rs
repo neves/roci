@@ -13,6 +13,8 @@ pub struct Operation {
     pub path: &'static str,
     pub model: Model,
     #[serde(default)]
+    pub items: Option<Model>,
+    #[serde(default)]
     pub unavailable_waiter: bool,
     #[serde(default)]
     pub paginate: bool,
@@ -31,6 +33,7 @@ pub struct Operation {
 pub enum Response {
     Model,
     Array,
+    Collection,
     Json,
     RecordCollection,
     #[serde(rename = "stream")]
@@ -51,6 +54,16 @@ pub enum Response {
 impl Operation {
     pub fn decode(&self, text: String) -> crate::Result<serde_json::Value> {
         match self.response {
+            Response::Collection => {
+                let body: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+                let mut data = self.project(&body, &self.model)?;
+                if let Some(rows) = data["items"].as_array_mut() {
+                    for row in rows {
+                        *row = self.model_value(row)?;
+                    }
+                }
+                Ok(data)
+            }
             Response::RecordCollection => {
                 let body: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
                 let items = body["items"]
@@ -82,13 +95,17 @@ pub fn registry() -> HashMap<&'static str, Operation> {
 }
 impl Operation {
     fn model_value(&self, body: &serde_json::Value) -> crate::Result<serde_json::Value> {
-        use chrono::{DateTime, SecondsFormat};
-        let mut object = serde_json::Map::new();
         let model = self
             .discriminator
             .and_then(|key| body[key].as_str())
             .and_then(|kind| self.variants.get(kind))
+            .or(self.items.as_ref())
             .unwrap_or(&self.model);
+        self.project(body, model)
+    }
+    fn project(&self, body: &serde_json::Value, model: &Model) -> crate::Result<serde_json::Value> {
+        use chrono::{DateTime, SecondsFormat};
+        let mut object = serde_json::Map::new();
         for &(wire, field, kind) in model {
             let mut value = body[wire].clone();
             if let ("datetime", Some(s)) = (kind, value.as_str()) {

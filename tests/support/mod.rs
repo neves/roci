@@ -38,7 +38,7 @@ pub struct Exchange {
     path: String,
     #[serde(default)]
     headers: std::collections::HashMap<String, String>,
-    reply: serde_json::Value,
+    pub reply: serde_json::Value,
     status: Option<u16>,
     #[serde(default)]
     prior: Vec<u16>,

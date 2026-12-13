@@ -328,7 +328,7 @@ pub fn execute<'a>(
                 .map_err(Into::into);
         }
         let next = response.header("opc-next-page").map(str::to_owned);
-        let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if let Some(states) = args.get("wait_for_state") {
             if op.unavailable_waiter {
                 eprintln!("Unable to wait for the work request to enter the specified state");
@@ -364,7 +364,15 @@ pub fn execute<'a>(
         if !op.paginate && !matches!(op.response, crate::operation::Response::Buckets) {
             return crate::output::write(&mut std::io::stdout().lock(), data, None, &format);
         }
-        rows.extend(data.as_array().unwrap().iter().cloned());
+        let collection = matches!(op.response, crate::operation::Response::Collection);
+        let values = if collection {
+            &mut data["items"]
+        } else {
+            &mut data
+        };
+        if let Some(items) = values.as_array_mut() {
+            rows.append(items);
+        }
         if let Some(limit) = total {
             rows.truncate(limit.max(0) as usize);
         }
@@ -377,7 +385,10 @@ pub fn execute<'a>(
                 continue;
             }
         }
-        return crate::output::write(&mut std::io::stdout().lock(), rows.into(), next, &format);
+        if !rows.is_empty() || values.is_array() {
+            *values = rows.into();
+        }
+        return crate::output::write(&mut std::io::stdout().lock(), data, next, &format);
     }
 }
 

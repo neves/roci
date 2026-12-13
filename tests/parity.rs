@@ -521,3 +521,64 @@ fn malformed_resource_credentials_stop_before_transport() {
         );
     }
 }
+
+#[test]
+fn absent_collection_items_stay_null_and_empty_arrays_stay_empty() {
+    for reply in [
+        serde_json::json!({}),
+        serde_json::json!({"items":null}),
+        serde_json::json!({"items":[]}),
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+        command.env_clear().envs(std::env::vars().filter(|(k,_)| k=="LLVM_PROFILE_FILE"))
+            .args("access-governance-cp governance-instance-collection list-governance-instances --compartment-id example0".split_whitespace());
+        let exchange = serde_json::from_value(serde_json::json!({
+            "path":"/20220518/governanceInstances?compartmentId=example0","reply":reply
+        }))
+        .unwrap();
+        let output = support::run(&mut command, &exchange).unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(output.stderr.is_empty());
+        let items = if reply["items"].is_null() {
+            "null"
+        } else {
+            "[]"
+        };
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!("{{\n  \"data\": {{\n    \"items\": {items}\n  }}\n}}\n")
+        );
+    }
+}
+
+fn generated_case(name: &str) -> Case {
+    let record = include_str!("generated.tsv")
+        .lines()
+        .find_map(|line| {
+            let (key, record) = line.split_once('\t')?;
+            (key == name).then_some(record)
+        })
+        .unwrap();
+    serde_json::from_str(record).unwrap()
+}
+
+#[test]
+fn collection_errors_reject_invalid_dates_in_metadata_and_rows() {
+    for (name, reply) in [
+        (
+            "goldengate trail-file-summary list-trail-files",
+            serde_json::json!({"timeLastFetched":"oops","items":[]}),
+        ),
+        (
+            "access-governance-cp governance-instance-collection list-governance-instances",
+            serde_json::json!({"items":[{"timeCreated":"oops"}]}),
+        ),
+    ] {
+        let mut case = generated_case(name);
+        case.request.as_mut().unwrap().reply = reply;
+        case.stdout.clear();
+        case.stderr = "Exception: Failed to parse `oops` into a datetime object\n".into();
+        case.exit_code = 1;
+        check(&case).unwrap();
+    }
+}

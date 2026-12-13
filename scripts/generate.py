@@ -50,7 +50,7 @@ def capture(argv, body):
     pages = "--all" in argv
     second = json.loads(json.dumps(body)) if pages else None
     if pages:
-        item = second[0]
+        item = second[0] if isinstance(second, list) else second["items"][0]
         item["id"] = "second"
 
     def intercept(session, request, **kwargs):
@@ -160,9 +160,16 @@ def generate(row):
         types = MODULE_TO_TYPE_MAPPINGS[row["spec"]]
         op["model"] = fields(model)
         op["response"] = "Model"
+        items = next((kind[5:-1] for wire, _, kind in op["model"]
+                      if wire == "items" and kind.startswith("list[")), None)
+        collection = not row["operation"].startswith("get_") and items in types
+        if collection:
+            model = types[items]
+            op["items"] = fields(model)
+            op["response"] = "Collection"
         op.update(variants(model, types))
         choice = next(iter(op.get("variants", {})), None)
-        selected = op["variants"][choice] if choice else op["model"]
+        selected = op["variants"][choice] if choice else op.get("items", op["model"])
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}
         if choice:
             body[op["discriminator"]] = choice
@@ -170,6 +177,9 @@ def generate(row):
         if array:
             op["response"] = "Array"
             body, expected = [body], [expected]
+        elif collection:
+            body = {"items": [body]}
+            expected = {field: [expected] if wire == "items" else None for wire, field, _ in op["model"]}
         if op["response"] in ("Array", "Collection") and any(p["name"] == "all_pages" for p in options):
             op["paginate"] = True
     argv = words.copy()
@@ -187,9 +197,9 @@ def generate(row):
                 argv.extend([param["flags"][0], value])
     if wait:
         argv.extend(["--wait-for-state", wait["choices"][0]])
-    if path in {"compute instance list", "network vcn list"}:
+    if path in {"compute instance list", "network vcn list", "compute compute-cluster list"}:
         argv.append("--all")
-        rows = expected
+        rows = expected if array else expected["items"]
         rows.append(dict(rows[0], id="second"))
     case = capture(argv, body)
     if case is None:
@@ -225,7 +235,7 @@ def main():
         for row in csv.DictReader(file, delimiter="\t"):
             if row["command"] in operations.ENABLED or row["verb"] != "GET":
                 continue
-            if not row["operation"].startswith("get_") and not row["response"].startswith("list["):
+            if not row["operation"].startswith("get_") and not row["response"].startswith("list[") and not row["response"].endswith("Collection"):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:
