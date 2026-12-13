@@ -37,6 +37,10 @@ apm-traces trace trace get
 artifacts container image remove-version
 artifacts container image restore
 artifacts container repository update
+artifacts generic artifact delete-by-path
+artifacts generic artifact download-by-path
+artifacts generic artifact get-by-path
+artifacts generic artifact update-by-path
 audit config update
 bastion bastion create
 bastion bastion update
@@ -149,11 +153,38 @@ data-science ds-private-endpoint update
 data-science job create
 data-science job update
 data-science job-run create
+data-science ml-app change-compartment
+data-science ml-app delete
+data-science ml-app get
 data-science ml-app list
+data-science ml-app update
+data-science ml-app-implementation change-compartment
+data-science ml-app-implementation create
+data-science ml-app-implementation delete
+data-science ml-app-implementation download-package
+data-science ml-app-implementation get
 data-science ml-app-implementation list
+data-science ml-app-implementation update
+data-science ml-app-implementation-version download-package
+data-science ml-app-implementation-version get
 data-science ml-app-implementation-version list
+data-science ml-app-implementation-version update
+data-science ml-app-instance change-compartment
+data-science ml-app-instance create
+data-science ml-app-instance create-with-iam-auth
+data-science ml-app-instance delete
+data-science ml-app-instance get
 data-science ml-app-instance list
+data-science ml-app-instance trigger
+data-science ml-app-instance update
+data-science ml-app-instance-view change-compartment
+data-science ml-app-instance-view disable-trigger
+data-science ml-app-instance-view enable-trigger
+data-science ml-app-instance-view get
 data-science ml-app-instance-view list
+data-science ml-app-instance-view recover
+data-science ml-app-instance-view trigger
+data-science ml-app-instance-view update
 data-science notebook-session create
 data-science notebook-session update
 data-science work-request list-work-request-logs
@@ -262,6 +293,7 @@ db external-pdb enable-db-management
 db external-pdb enable-operations-insights
 db external-pdb get
 db external-pdb update
+db gi-minor-version-summary list
 db node force-reset
 db node force-stop
 db node reset
@@ -571,11 +603,21 @@ network drg-route-distribution-statement update
 network drg-route-table create
 network drg-route-table list
 network drg-route-table update
+network nsg change-compartment
+network nsg delete
+network nsg get
+network nsg rules add
+network nsg rules list
+network nsg rules remove
+network nsg rules update
+network nsg update
+network nsg vnics list
 network private-ip update
 network virtual-circuit create
 nosql index create
 nosql row update
 nosql table create-replica
+nosql table delete-replica
 oce oce-instance list
 oce work-request list
 oce work-request-error list

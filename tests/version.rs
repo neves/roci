@@ -147,3 +147,24 @@ fn release_flags_are_eager_and_do_not_load_an_oci_profile() {
             .starts_with(&format!("Unable to access {source}.")));
     }
 }
+
+#[test]
+fn blank_wrapper_ids_are_rejected_before_loading_credentials() {
+    for (path, flag) in [
+        ("data-science ml-app get", "--ml-app-id"),
+        ("network nsg get", "--nsg-id"),
+    ] {
+        for value in ["", "  "] {
+            let out = Command::new(env!("CARGO_BIN_EXE_roci"))
+                .env_clear()
+                .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+                .args(path.split_whitespace())
+                .args([flag, value])
+                .output()
+                .unwrap();
+            assert_eq!(out.status.code(), Some(2), "{out:?}");
+            assert!(out.stderr.is_empty());
+            assert_eq!(String::from_utf8(out.stdout).unwrap(),format!("Usage: oci {path} [OPTIONS]\n\nError: Parameter {flag} cannot be whitespace or empty string\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n"));
+        }
+    }
+}

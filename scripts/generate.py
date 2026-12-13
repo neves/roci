@@ -315,6 +315,7 @@ def generate(row):
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
     rename, fixed, inverted = {}, {}, {}
+    nonblank = []
     if row["kind"] == "custom":
         targets, actions = analyze(command)
         if len(targets) != 1 or actions not in (["invoke"], ["invoke", "pop"]):
@@ -323,6 +324,15 @@ def generate(row):
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), metadata)))
         fn = inspect.unwrap(command.callback)
         for node in operations.nodes(fn):
+            if isinstance(node, ast.Call):
+                target = ast.unparse(node.func)
+                if target == "swap_nsg_id_value":
+                    rename["network_security_group_id"] = "nsg_id"
+                    nonblank.append("nsg_id")
+                if target == "click.UsageError" and node.args and isinstance(node.args[0], ast.Constant):
+                    match = re.fullmatch("Parameter --([a-z0-9-]+) cannot be whitespace or empty string", node.args[0].value)
+                    if match:
+                        nonblank.append(match[1].replace("-", "_"))
             if not isinstance(node, ast.Assign):
                 continue
             dest = node.targets[0]
@@ -391,6 +401,8 @@ def generate(row):
         if "confirmation" in op:
             op["confirmation"] = [([rename.get(n, n) for n in names], msg)
                                   for names, msg in op["confirmation"]]
+    if nonblank:
+        op["nonblank"] = nonblank
     if fixed:
         op["fixed"] = sorted(fixed.items())
     if row["kind"] == "custom" and write:
@@ -422,7 +434,7 @@ def generate(row):
                    if isinstance(call, ast.Call) and getattr(call.func, "attr", None) == row["operation"]
                    for arg in call.keywords if isinstance(arg.value, ast.Name)}
         for field in ("path_params", "query", "headers"):
-            op[field] = [(wire, aliases.get(name, name)) for wire, name in op[field]]
+            op[field] = [(wire, rename.get(aliases.get(name, name), aliases.get(name, name))) for wire, name in op[field]]
     if not {name for _, name in op["path_params"]} <= names:
         return "path alias"
     bound = {name for _, name in op["path_params"] + op["query"] + op["headers"]}

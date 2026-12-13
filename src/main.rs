@@ -136,6 +136,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    for &name in &op.nonblank {
+        if values
+            .get(name)
+            .is_some_and(|items| items[0].trim().is_empty())
+        {
+            let flag = name.replace('_', "-");
+            return parameters::Failure::Usage(format!("Usage: oci {display} [OPTIONS]\n\nError: Parameter --{flag} cannot be whitespace or empty string")).report();
+        }
+    }
     for &(name, value) in &op.fixed {
         values.insert(name.to_owned(), vec![value.to_owned()]);
     }
