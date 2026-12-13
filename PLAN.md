@@ -4,7 +4,7 @@ Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
 standalone executable named `roci`. Keep the CLI independent of Bun, Python
 and the OCI SDK. Optional development tools may run separately.
 
-**Start with R30.** Take the first open item, split broad items into smaller
+**Start with R30b.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
 
 ## Baseline and rules
@@ -124,8 +124,8 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R29a** Sign namespace metadata PUT with populated and empty bodies.
 - [x] **R29b** Sign zone record PATCH with conditional headers and nested records.
 - [x] **R29c** Handle bucket DELETE confirmation, cancellation, force and conditional requests.
-- [ ] **R30** Stream a binary response to a file. Test checksums, overwrite
-  rules, stdout and cleanup after interruption as separate steps.
+- [x] **R30a** Sign object HEAD and GET, stream bytes to stdout and verify checksum header behavior.
+- [ ] **R30b** Download to a file, replace existing content and clean up after interruptions.
 - [ ] **R31** Implement a waiter with replayed state transitions. Cover
   success, terminal failure and timeout without real delays.
 - [ ] **R32** Add security-token auth with temporary token files.

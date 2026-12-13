@@ -19,6 +19,8 @@ pub struct Operation {
 #[derive(Deserialize)]
 pub enum Response {
     RecordCollection,
+    #[serde(rename = "stream")]
+    Stream,
     Empty,
     NamespaceMetadata,
     Bucket,
@@ -43,7 +45,7 @@ impl Operation {
                     .collect::<crate::Result<Vec<_>>>();
                 items.map(|items| serde_json::json!({"items":items}))
             }
-            Response::Empty => Ok(serde_json::Value::Null),
+            Response::Stream | Response::Empty => Ok(serde_json::Value::Null),
             Response::Buckets => {
                 let rows: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap_or_default();
                 rows.iter().map(|row| self.model_value(row)).collect()

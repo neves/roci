@@ -115,6 +115,10 @@ fn main() -> ExitCode {
         print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
         return ExitCode::from(2);
     }
+    if matches!(op.response, operation::Response::Stream) && values["file"][0] != "-" {
+        eprintln!("roci: file downloads are not implemented yet");
+        return ExitCode::from(3);
+    }
     if op.method == "DELETE" {
         if values.contains_key("empty") || values.contains_key("parallel_operations_count") {
             eprintln!("roci: bulk bucket deletion is not implemented yet");

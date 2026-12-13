@@ -9,6 +9,7 @@ from importlib.metadata import version
 import oci
 
 ENABLED = {
+    "os object get": (oci.object_storage.ObjectStorageClient, "get_object"),
     "os bucket delete": (oci.object_storage.ObjectStorageClient, "delete_bucket"),
     "dns record zone patch": (oci.dns.DnsClient, "patch_zone_records"),
     "os ns update-metadata": (oci.object_storage.ObjectStorageClient, "update_namespace_metadata"),
@@ -36,7 +37,7 @@ def operation(client, method):
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "header_params"
                 and isinstance(node.value, ast.Dict)):
             for key, value in zip(node.value.keys, node.value.values):
-                if key.value.lower() in ("if-match", "if-none-match", "if-unmodified-since"):
+                if key.value.lower() in ("if-match", "if-none-match", "if-unmodified-since", "range"):
                     headers.append((key.value.lower(), ast.literal_eval(value.args[0])))
         if (isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "path_params"
                 and isinstance(node.value, ast.Dict)):
@@ -58,6 +59,9 @@ def operation(client, method):
             fields[ast.unparse(node.targets[0])] = node.value.value
         if isinstance(node, ast.keyword) and node.arg == "response_type":
             fields["response"] = ast.literal_eval(node.value)
+    if method == "get_object":
+        aliases = {"object_name": "name", "namespace_name": "namespace"}
+        path_params = [(key, aliases.get(name, name)) for key, name in path_params]
     assert fields["method"] in ("GET", "POST", "PUT", "PATCH", "DELETE")
     body = []
     inputs = {

@@ -1,4 +1,72 @@
 {
+  "os object get": {
+    "method": "GET",
+    "body": [],
+    "headers": [
+      [
+        "if-match",
+        "if_match"
+      ],
+      [
+        "if-none-match",
+        "if_none_match"
+      ],
+      [
+        "range",
+        "range"
+      ]
+    ],
+    "model": [],
+    "path_params": [
+      [
+        "namespaceName",
+        "namespace"
+      ],
+      [
+        "bucketName",
+        "bucket_name"
+      ],
+      [
+        "objectName",
+        "name"
+      ]
+    ],
+    "service": "object_storage",
+    "domain": "objectstorage",
+    "name": "get_object",
+    "path": "/n/{namespaceName}/b/{bucketName}/o/{objectName}",
+    "response": "stream",
+    "query": [
+      [
+        "versionId",
+        "version_id"
+      ],
+      [
+        "httpResponseContentDisposition",
+        "http_response_content_disposition"
+      ],
+      [
+        "httpResponseCacheControl",
+        "http_response_cache_control"
+      ],
+      [
+        "httpResponseContentType",
+        "http_response_content_type"
+      ],
+      [
+        "httpResponseContentLanguage",
+        "http_response_content_language"
+      ],
+      [
+        "httpResponseContentEncoding",
+        "http_response_content_encoding"
+      ],
+      [
+        "httpResponseExpires",
+        "http_response_expires"
+      ]
+    ]
+  },
   "os bucket delete": {
     "method": "DELETE",
     "body": [],

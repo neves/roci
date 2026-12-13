@@ -138,6 +138,8 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
             crate::endpoint::origin(op.domain, region)?
         }
     };
+    let stream = matches!(op.response, crate::operation::Response::Stream);
+    let mut head = stream;
     let mut params = args.clone();
 
     let mut rows = Vec::new();
@@ -150,6 +152,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
         {
             params.insert("limit".into(), vec![limit.to_string()]);
         }
+        let method = if head { "HEAD" } else { op.method };
         let target = op.target(&params);
         let url = crate::endpoint::endpoint(&origin, &target)?;
         let host = &url[Position::BeforeHost..Position::AfterPort];
@@ -186,7 +189,7 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                     date: &date,
                     host,
                     target: &url[Position::BeforePath..],
-                    method: op.method,
+                    method,
                     body: body.as_deref(),
                 },
             )?;
@@ -195,13 +198,16 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 .to_string()
                 .to_ascii_uppercase();
             let mut request = agent
-                .request(op.method, url.as_str())
+                .request(method, url.as_str())
                 .set("date", &date)
                 .set("opc-request-id", &request_id)
                 .set("authorization", &auth)
                 .set("accept", "application/json")
                 .set("content-type", "application/json");
             for &(header, source) in &op.headers {
+                if head && header == "range" {
+                    continue;
+                }
                 if let Some(items) = args.get(source) {
                     request = request.set(header, &items[0]);
                 }
@@ -220,9 +226,9 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 Err(error) => {
                     let (transient, err) = crate::service_error::format_error(
                         error,
-                        op.method,
+                        method,
                         op.service,
-                        op.name,
+                        if head { "head_object" } else { op.name },
                         &request_id,
                     );
                     if op.method != "GET"
@@ -237,8 +243,20 @@ pub fn execute(op: &Operation, opts: Options, args: &crate::parameters::Values) 
                 }
             }
         };
-        if response.status() != 200 && !(op.method == "DELETE" && response.status() == 204) {
+        if !(response.status() == 200
+            || (method == "DELETE" && response.status() == 204)
+            || (stream && !head && response.status() == 206))
+        {
             return Err(format!("unexpected HTTP status {}", response.status()).into());
+        }
+        if head {
+            head = false;
+            continue;
+        }
+        if stream {
+            return std::io::copy(&mut response.into_reader(), &mut std::io::stdout().lock())
+                .map(|_| ())
+                .map_err(Into::into);
         }
         let next = response.header("opc-next-page").map(str::to_owned);
         let data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;

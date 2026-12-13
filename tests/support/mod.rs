@@ -24,6 +24,7 @@ struct Page {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exchange {
+    binary: Option<Vec<u8>>,
     method: Option<String>,
     #[serde(default)]
     body: String,
@@ -57,6 +58,7 @@ fn verify(
     host: &str,
     no_retry: bool,
     exchange: &Exchange,
+    head: bool,
 ) -> Result<(), String> {
     let header = |name: &'static str| {
         req.headers()
@@ -65,7 +67,12 @@ fn verify(
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
-    if req.method().as_str() != exchange.method.as_deref().unwrap_or("GET")
+    if req.method().as_str()
+        != if head {
+            "HEAD"
+        } else {
+            exchange.method.as_deref().unwrap_or("GET")
+        }
         || req.url() != path
         || header("host") != host
         || req.body_length().unwrap_or(0) != exchange.body.len()
@@ -180,7 +187,11 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     request_ids.insert(id.to_owned()),
                     "request ID reused across attempts"
                 );
-                for name in ["if-match", "if-none-match"] {
+                let head = exchange.binary.is_some() && observed.is_empty();
+                for name in ["if-match", "if-none-match", "range"] {
+                    if head && name == "range" {
+                        continue;
+                    }
                     let actual = req
                         .headers()
                         .iter()
@@ -202,7 +213,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 let mut sent = Vec::new();
                 req.as_reader().read_to_end(&mut sent).unwrap();
                 observed.push(if sent == exchange.body.as_bytes() {
-                    verify(&req, path, &host, no_retry, exchange)
+                    verify(&req, path, &host, no_retry, exchange, head)
                 } else {
                     Err(format!(
                         "unexpected request body: {}",
@@ -210,6 +221,18 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                     ))
                 });
                 thread::sleep(std::time::Duration::from_millis(exchange.delay_ms));
+                if let Some(bytes) = &exchange.binary {
+                    let mut response = Response::from_data(bytes.clone()).with_header(
+                        "Content-MD5: AAAAAAAAAAAAAAAAAAAAAA=="
+                            .parse::<tiny_http::Header>()
+                            .unwrap(),
+                    );
+                    if !head && exchange.headers.contains_key("range") {
+                        response = response.with_status_code(206);
+                    }
+                    let _ = req.respond(response);
+                    continue;
+                }
                 let response = Response::from_string(if prior.is_some() {
                     r#"{"code":"IncorrectState","message":"try again"}"#.to_owned()
                 } else if exchange.raw {
@@ -241,7 +264,10 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         let output = command.output();
         server.unblock();
         let observed = handler.join().unwrap();
-        let expected = 1 + exchange.prior.len() + exchange.pages.len();
+        let expected = 1
+            + usize::from(exchange.binary.is_some())
+            + exchange.prior.len()
+            + exchange.pages.len();
         if observed.len() != expected {
             return Err(format!(
                 "expected {expected} requests, got {}",
