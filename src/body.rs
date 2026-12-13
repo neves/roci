@@ -30,7 +30,7 @@ pub fn serialize(op: &Operation, args: &Values) -> Result<Option<String>> {
     if op.no_payload {
         return Ok(Some(String::new()));
     }
-    if op.body.is_empty() {
+    if op.body.is_empty() && !op.empty_object {
         return Ok(None);
     }
     let mut body = serde_json::json!({});

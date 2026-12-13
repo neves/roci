@@ -400,8 +400,13 @@ pub fn execute<'a>(
                     let Some(id) = data["id"].as_str() else {
                         return Err("missing resource ID for waiter".into());
                     };
-                    params.insert("drg_id".into(), vec![id.to_owned()]);
-                    op = &reads["network drg get"];
+                    if let Some(poll) = op.resource_poll.as_deref() {
+                        params.insert("resource_id".into(), vec![id.to_owned()]);
+                        op = poll;
+                    } else {
+                        params.insert("drg_id".into(), vec![id.to_owned()]);
+                        op = &reads["network drg get"];
+                    }
                 }
                 waiter = Some(crate::waiter::Waiter::begin(
                     states,

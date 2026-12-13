@@ -9,6 +9,8 @@ pub struct Operation {
     #[serde(default)]
     pub no_payload: bool,
     #[serde(default)]
+    pub empty_object: bool,
+    #[serde(default)]
     pub confirmation: Vec<(Vec<&'static str>, &'static str)>,
     pub body: Vec<(&'static str, &'static str, &'static str)>,
     pub service: &'static str,
@@ -23,6 +25,7 @@ pub struct Operation {
     #[serde(default)]
     pub unavailable_waiter: bool,
     pub delete_poll: Option<Box<Operation>>,
+    pub resource_poll: Option<Box<Operation>>,
     pub work_poll: Option<Box<Operation>>,
     pub work_error: Option<&'static str>,
     pub state_field: Option<&'static str>,

@@ -49,10 +49,11 @@ def capture(argv, body, op):
     seen = []
     payloads = []
     headers = {}
-    waiting = "--wait-for-state" in argv and "--force" in argv
+    write_wait = "--wait-for-state" in argv and op["method"] in ("POST", "PUT", "PATCH")
+    waiting = "--wait-for-state" in argv and ("--force" in argv or write_wait)
     work = waiting and "work_poll" in op
-    if work:
-        wire = "status" if op["state_field"] == "status" else "lifecycleState"
+    if work or write_wait:
+        wire = "status" if op.get("state_field") == "status" else "lifecycleState"
         result_body = {wire: argv[argv.index("--wait-for-state")+1]}
     pages = "--all" in argv
     second = json.loads(json.dumps(body)) if pages else None
@@ -70,7 +71,9 @@ def capture(argv, body, op):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
-        if work and request.method == "GET":
+        if write_wait and work and request.method != "GET":
+            response.headers["opc-work-request-id"] = "work-example"
+        if (work or write_wait) and request.method == "GET":
             response._content = json.dumps(result_body).encode()
             response._content_consumed = True
             response.url, response.request = request.url, request
@@ -109,6 +112,16 @@ def capture(argv, body, op):
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
         result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+    if write_wait:
+        if result.exit_code or len(seen) != 2 or seen[1][0] != "GET":
+            return None
+        request = dict(path=seen[0][1], reply=body, method=seen[0][0], body=payloads[0],
+                       pages=[dict(path=seen[1][1],reply=result_body,status=200)])
+        if work:
+            request["work"] = "work-example"
+        if not payloads[0]:
+            op["no_payload"] = True
+        return dict(argv=argv, request=request, stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if waiting and op.get("unavailable_waiter"):
         if result.exit_code or len(seen)!=1:
             return None
@@ -184,7 +197,7 @@ def variants(model, mapping):
     return {"discriminator": key, "variants": choices}
 
 
-def delete_waiter(command, row, client, op, wait):
+def bind_waiter(command, row, client, op):
     calls = [node for node in operations.nodes(inspect.unwrap(command.callback))
              if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "wait_until"]
     if not calls:
@@ -196,13 +209,20 @@ def delete_waiter(command, row, client, op, wait):
         op["unavailable_waiter"] = True
         return None
     work = "opc-work-request-id" in ast.unparse(getter)
-    if work:
+    if work or row["verb"] != "DELETE":
         poll = operations.operation(client, method)
         if poll["method"] != "GET" or poll["domain"] != op["domain"]:
             return "external poll"
         model = MODULE_TO_TYPE_MAPPINGS[row["spec"]][poll["response"]]
         poll["model"] = fields(model)
         poll["response"] = "Model"
+        if not work:
+            if len(poll["path_params"]) != 1:
+                return "composite resource ID"
+            poll["path_params"] = [(poll["path_params"][0][0], "resource_id")]
+            poll.update(query=[], headers=[])
+            op["resource_poll"] = poll
+            return None
         if len(poll["path_params"]) > 1:
             # The generated callback supplies just the work ID to a two-argument getter.
             op["work_error"] = (f"TypeError: {client.__name__}.{method}() missing 1 required "
@@ -270,8 +290,6 @@ def generate(row):
     required = [p for p in options if p.get("required")]
     write = row["verb"] in ("POST", "PUT", "PATCH")
     if write:
-        if any(p["name"] == "wait_for_state" for p in options):
-            return "write waiter"
         confirmation = any(p["name"] == "force" for p in options)
         if any(p["type"] == "filename" for p in options) and row["response"] != "stream":
             return "file transfer"
@@ -328,8 +346,8 @@ def generate(row):
             op["path"] = op["path"].replace("{" + placeholder + "}", constants[source])
             op["path_params"].remove((placeholder, source))
     wait = next((p for p in options if p["name"] == "wait_for_state"), None)
-    if row["verb"] == "DELETE" and wait:
-        gap = delete_waiter(command, row, client, op, wait)
+    if (write or row["verb"] == "DELETE") and wait:
+        gap = bind_waiter(command, row, client, op)
         if gap:
             return gap
     elif wait:
@@ -405,7 +423,8 @@ def generate(row):
         if param and param.get("multiple") and len(param.get("choices", [])) >= 2:
             for value in param["choices"][:2]:
                 argv.extend([param["flags"][0], value])
-    if wait and not op.get("work_error"):
+    poll_example = path in {"adm remediation-run cancel", "adm knowledge-base change-compartment"}
+    if wait and (not write or poll_example) and not op.get("work_error"):
         argv.extend(["--wait-for-state", wait["choices"][0]])
     if path in {"compute instance list", "network vcn list", "compute compute-cluster list"}:
         argv.append("--all")
@@ -425,7 +444,7 @@ def generate(row):
     case["id"] = "generated-" + "-".join(words)
     if row["verb"] == "HEAD" and json.loads(case["stdout"]) == {"etag": "example-etag"}:
         return op, case
-    if "work_poll" in op:
+    if poll_example or (not write and "work_poll" in op):
         return op, case
     if download or (response == "Empty" and not case["stdout"]):
         return op, case
