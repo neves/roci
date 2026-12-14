@@ -1,8 +1,8 @@
 use serde_json::{json, Map, Value};
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
-type Values = Map<String, Value>;
-type Sections = Vec<(String, Values)>;
+pub type Values = Map<String, Value>;
+pub type Sections = Vec<(String, Values)>;
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.windows(2)
@@ -20,7 +20,7 @@ fn expand(path: &str) -> PathBuf {
     PathBuf::from(path)
 }
 
-fn status(values: &Map<String, Value>, field: &str) -> &'static str {
+pub fn status(values: &Map<String, Value>, field: &str) -> &'static str {
     let Some(path) = values
         .get(field)
         .and_then(Value::as_str)
@@ -55,6 +55,15 @@ fn config_path(global: &[String]) -> (String, PathBuf) {
         }
     }
     (path.to_string_lossy().into_owned(), path)
+}
+
+pub fn load_config(global: &[String]) -> Result<(String, Values, Sections), String> {
+    let (display_path, path) = config_path(global);
+    let text =
+        fs::read_to_string(&path).map_err(|_| format!("Config file not found: {display_path}"))?;
+    let (defaults, sections) = parse(&text)
+        .map_err(|error| format!("Could not read config file {display_path}: {error}"))?;
+    Ok((display_path, defaults, sections))
 }
 
 fn parse(text: &str) -> Result<(Values, Sections), String> {
@@ -110,7 +119,7 @@ fn parse(text: &str) -> Result<(Values, Sections), String> {
     Ok((defaults, sections))
 }
 
-fn merged(defaults: &Values, own: &Values) -> Values {
+pub fn merged(defaults: &Values, own: &Values) -> Values {
     let mut values = defaults.clone();
     values.extend(own.clone());
     values
@@ -162,18 +171,10 @@ fn profile(name: &str, active: bool, config_path: &str, values: &Values) -> Valu
 }
 
 pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
-    let (display_path, path) = config_path(global);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(_) => {
-            eprintln!("ClickException: Config file not found: {display_path}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let (defaults, sections) = match parse(&text) {
+    let (display_path, defaults, sections) = match load_config(global) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("ClickException: Could not read config file {display_path}: {error}");
+            eprintln!("ClickException: {error}");
             return ExitCode::FAILURE;
         }
     };

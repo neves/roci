@@ -268,6 +268,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R38b** Implement `profile list` with inherited profile values,
   credential status, query/raw output, and missing-config handling. Covered
   by three cases in `profile-list.json`.
+- [x] **R38c** Implement `profile diagnose` with profile validity,
+  credential and region findings, and effective overrides. Covered by healthy,
+  missing-profile, and environment-region override cases.
 - [ ] **R39** Check unsupported command and option errors, including exit
   codes and absence of network or filesystem side effects.
 - [ ] **R40** Add deterministic differential fuzzing against the pinned CLI

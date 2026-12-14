@@ -1,0 +1,27 @@
+[
+  {
+    "id": "profile-diagnose-healthy",
+    "argv": ["--config-file", "config.ini", "--profile", "Lab", "profile", "diagnose"],
+    "files": {"config.ini": "[Lab]\nregion=us-phoenix-1\ntenancy=ocid1.tenancy.oc1..example\nuser=ocid1.user.oc1..example\nfingerprint=aa:bb\nkey_file=README.md\n"},
+    "stdout": "{\n  \"active\": true,\n  \"auth-type\": \"api_key\",\n  \"config-file\": \"{file:config.ini}\",\n  \"delegation-token-file-status\": \"not_configured\",\n  \"effective-auth-type\": \"api_key\",\n  \"effective-region\": \"us-phoenix-1\",\n  \"findings\": [],\n  \"fingerprint\": \"aa:bb\",\n  \"key-file-status\": \"present\",\n  \"profile\": \"Lab\",\n  \"region\": \"us-phoenix-1\",\n  \"security-token-file-status\": \"not_configured\",\n  \"status\": \"ok\",\n  \"tenancy\": \"ocid1.tenancy.oc1..example\",\n  \"user\": \"ocid1.user.oc1..example\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "profile-diagnose-region-env-override",
+    "argv": ["--config-file", "config.ini", "--profile", "Lab", "profile", "diagnose"],
+    "files": {"config.ini": "[Lab]\nregion=us-phoenix-1\ntenancy=ocid1.tenancy.oc1..example\nuser=ocid1.user.oc1..example\nfingerprint=aa:bb\nkey_file=README.md\n"},
+    "env": {"OCI_CLI_REGION": "us-ashburn-1"},
+    "stdout": "{\n  \"active\": true,\n  \"auth-type\": \"api_key\",\n  \"config-file\": \"{file:config.ini}\",\n  \"delegation-token-file-status\": \"not_configured\",\n  \"effective-auth-type\": \"api_key\",\n  \"effective-region\": \"us-ashburn-1\",\n  \"findings\": [\n    {\n      \"code\": \"region_overridden_by_env\",\n      \"field\": \"region\",\n      \"message\": \"OCI_CLI_REGION overrides profile region 'us-phoenix-1' with 'us-ashburn-1'.\",\n      \"severity\": \"info\"\n    }\n  ],\n  \"fingerprint\": \"aa:bb\",\n  \"key-file-status\": \"present\",\n  \"profile\": \"Lab\",\n  \"region\": \"us-phoenix-1\",\n  \"security-token-file-status\": \"not_configured\",\n  \"status\": \"ok\",\n  \"tenancy\": \"ocid1.tenancy.oc1..example\",\n  \"user\": \"ocid1.user.oc1..example\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "profile-diagnose-missing-profile",
+    "argv": ["--config-file", "config.ini", "--profile", "Missing", "--region", "us-phoenix-1", "profile", "diagnose"],
+    "files": {"config.ini": "[DEFAULT]\nregion=us-phoenix-1\n"},
+    "stdout": "{\n  \"active\": false,\n  \"auth-type\": \"unknown\",\n  \"config-file\": \"{file:config.ini}\",\n  \"effective-auth-type\": \"api_key\",\n  \"effective-region\": \"us-phoenix-1\",\n  \"findings\": [\n    {\n      \"code\": \"missing_profile\",\n      \"message\": \"Profile 'Missing' does not exist in config file {file:config.ini}.\",\n      \"severity\": \"error\"\n    }\n  ],\n  \"profile\": \"Missing\",\n  \"region\": null,\n  \"status\": \"error\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

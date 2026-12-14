@@ -5,6 +5,11 @@
     "cases": "version.json"
   },
   {
+    "key": "profile diagnose",
+    "kind": "leaf",
+    "cases": "profile-diagnose.json"
+  },
+  {
     "key": "profile list",
     "kind": "leaf",
     "cases": "profile-list.json"

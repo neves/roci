@@ -24,6 +24,8 @@ struct Case {
     #[serde(default)]
     files: std::collections::BTreeMap<String, String>,
     #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
     outputs: std::collections::BTreeMap<String, String>,
     id: String,
     argv: Vec<String>,
@@ -62,6 +64,9 @@ fn check(case: &Case) -> Result<(), String> {
         } else {
             command.arg(arg);
         }
+    }
+    for (name, value) in &case.env {
+        command.env(name, value);
     }
     assert_eq!(
         files.len(),
