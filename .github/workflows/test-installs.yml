@@ -1,0 +1,62 @@
+name: Test release installs
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      test_homebrew:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published tag, such as v0.0.1
+        type: string
+        required: true
+      test_homebrew:
+        description: Test Homebrew when the tap points to this tag
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  mise:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: jdx/mise-action@v5
+        with:
+          install: false
+          cache: false
+      - name: Install and verify the tagged release
+        shell: bash
+        env:
+          ROCI_RELEASE_TAG: ${{ inputs.tag }}
+          MISE_MINIMUM_RELEASE_AGE: '0'
+        run: |
+          expected="${ROCI_RELEASE_TAG#v}"
+          tool="github:$GITHUB_REPOSITORY@$expected"
+          mise install "$tool"
+          actual=$(mise exec "$tool" -- roci --version | tr -d '\r')
+          echo "Installed roci $actual"
+          test "$actual" = "$expected"
+
+  homebrew:
+    if: ${{ inputs.test_homebrew }}
+    runs-on: macos-15
+    steps:
+      - name: Install from the tap and verify the version
+        env:
+          ROCI_RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          brew install neves/tap/roci
+          actual=$("$(brew --prefix roci)/bin/roci" --version)
+          echo "Installed roci $actual"
+          test "$actual" = "${ROCI_RELEASE_TAG#v}"

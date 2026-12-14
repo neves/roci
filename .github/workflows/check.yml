@@ -55,3 +55,18 @@ jobs:
             ip link set lo up
             exec sudo -H -u "$1" env PATH="$2" bash -e scripts/ci.sh
           ' _ "$(id -un)" "$PATH"
+
+  platform-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select stable Rust
+        run: rustup default stable
+      - name: Verify CLI startup and signed loopback requests
+        run: cargo test --locked --release --test iam_smoke startup_smoke -- --exact

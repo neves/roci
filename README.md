@@ -48,4 +48,6 @@ unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 
 Push a tag matching the Cargo version, such as `v0.0.1`, to [publish a release](.github/workflows/release.yml). The Homebrew job uses the `HOMEBREW_TAP_TOKEN` repository secret with write access to `neves/homebrew-tap`.
 
+Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew check if the tap points to a newer release.
+
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.
