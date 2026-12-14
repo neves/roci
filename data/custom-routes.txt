@@ -941,6 +941,7 @@ rover node get-certificate
 rover node get-encryption-key
 rover node request-approval
 rover node show
+rover node update
 rover standalone-cluster change-compartment
 rover standalone-cluster delete
 rover standalone-cluster get-certificate

@@ -4350,6 +4350,34 @@ fn rover_node_request_approval_uses_fixed_update_state() {
 }
 
 #[test]
+fn rover_node_update_maps_fields_and_default_lifecycle_details() {
+    let row = include_str!("generated.tsv")
+        .lines()
+        .find(|line| line.starts_with("rover node update\t"))
+        .unwrap();
+    let record: serde_json::Value = serde_json::from_str(row.split_once('\t').unwrap().1).unwrap();
+    let case: Case = serde_json::from_value(record.clone()).unwrap();
+    check(&case).unwrap();
+
+    let mut override_record = record;
+    override_record["argv"]
+        .as_array_mut()
+        .unwrap()
+        .extend(["--lifecycle-state-details".into(), "SUBMITTED".into()]);
+    let body = override_record["request"]["body"].as_str().unwrap();
+    override_record["request"]["body"] = body.replace("PENDING_SUBMISSION", "SUBMITTED").into();
+    let stdout = override_record["stdout"].as_str().unwrap();
+    override_record["stdout"] = stdout
+        .strip_prefix(
+            "WARNING:Rover node will be updated with lifecycle state details PENDING_SUBMISSION\n",
+        )
+        .unwrap()
+        .into();
+    let override_case: Case = serde_json::from_value(override_record).unwrap();
+    check(&override_case).unwrap();
+}
+
+#[test]
 fn database_list_filters_lifecycle_state_across_all_homes_under_limit() {
     let case: Case = serde_json::from_value(serde_json::json!({
         "id":"database-list-lifecycle-state-limit",

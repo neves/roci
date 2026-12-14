@@ -199,7 +199,11 @@ pub fn execute<'a>(
             | "update_log_analytics_log_group"
     );
     let stdout_errors = op.stdout_errors;
-    let mut pre_request_stdout = op.pre_request_stdout;
+    let mut pre_request_stdout = op.pre_request_stdout.or_else(|| {
+        op.pre_request_stdout_if_empty
+            .filter(|(name, _)| args.get(*name).is_none_or(|values| values[0].is_empty()))
+            .map(|(_, message)| message)
+    });
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -251,6 +255,11 @@ pub fn execute<'a>(
         None
     };
     let mut params = args.clone();
+    for (name, value) in &op.defaults {
+        params
+            .entry((*name).into())
+            .or_insert_with(|| vec![(*value).into()]);
+    }
     let mut copy_encryption = crate::object_storage::CopyEncryption::default();
     if object_copy {
         params
@@ -284,7 +293,7 @@ pub fn execute<'a>(
             std::fs::read(path)
         }?)
     } else {
-        crate::body::serialize(op, args)?.map(String::into_bytes)
+        crate::body::serialize(op, &params)?.map(String::into_bytes)
     };
 
     let copy_backup = matches!(op.name, "copy_volume_backup" | "copy_boot_volume_backup");

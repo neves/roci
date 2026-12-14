@@ -248,6 +248,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37au** Resolve the database home before Database patch and patch-history requests.
 - [x] **R37av** List Databases by resolving DB homes, then listing their Databases with reference filters and limits.
 - [x] **R37aw** Replay Rover node approval through the shared node update operation.
+- [x] **R37ax** Bind Rover node update fields and default lifecycle details.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

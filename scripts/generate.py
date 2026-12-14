@@ -417,6 +417,7 @@ def generate(row):
     lookup_db_home = path.startswith("db patch") and path.endswith(" by-database")
     database_list = path == "db database list"
     rover_approval = path == "rover node request-approval"
+    rover_update = path == "rover node update"
     if database_list:
         row["operation"] = "list_databases"
         row["response"] = "list[DatabaseSummary]"
@@ -552,8 +553,14 @@ def generate(row):
         info = classify(command)
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename.update(namespace_name="namespace", object_name="name")
+    if rover_update:
+        command = rover_module.update_rover_node
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename["rover_node_id"] = "node_id"
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or rover_update or rover_approval or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -754,6 +761,13 @@ def generate(row):
             op["body"] = [("lifecycleState", "lifecycle_state", "str"),
                           ("lifecycleStateDetails", "lifecycle_state_details", "str")]
             op["pre_request_stdout"] = "Changing the state of the rover node to PENDING_APPROVAL"
+        elif rover_update:
+            op["body"] = write_fields(command, inner)
+            op["defaults"] = [("lifecycle_state_details", "PENDING_SUBMISSION")]
+            op["pre_request_stdout_if_empty"] = [
+                "lifecycle_state_details",
+                "WARNING:Rover node will be updated with lifecycle state details PENDING_SUBMISSION",
+            ]
         elif re.fullmatch(r"iam tag(-namespace)? (retire|reactivate)", path):
             fixed["is_retired"] = str(path.endswith(" retire")).lower()
             op["body"] = [("isRetired", "is_retired", "bool")]
@@ -1104,7 +1118,7 @@ def generate(row):
     if certificate or download or (response == "Empty" and not case["stdout"]):
         return op, case
     envelope = {"data": expected["items"], "prefixes": []} if object_list or object_versions else {"data": expected}
-    rendered = case["stdout"].split("\n", 1)[1] if rover_approval else case["stdout"]
+    rendered = case["stdout"].split("\n", 1)[1] if rover_approval or rover_update else case["stdout"]
     if json.loads(rendered) != envelope:
         return "response conversion"
     return op, case
