@@ -96,7 +96,7 @@ fn main() -> ExitCode {
         }
     }
     if invocation.version {
-        println!("{REFERENCE_VERSION}");
+        println!("{}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     if let Some(info) = invocation.info {

@@ -2,6 +2,17 @@
 
 Standalone Rust CLI for Oracle Cloud Infrastructure. See the [development plan](PLAN.md) for compatibility status.
 
+## Install
+
+Install a prebuilt binary from [GitHub Releases](https://github.com/neves/roci/releases) with mise or Homebrew.
+
+```sh
+mise use -g github:neves/roci
+brew install neves/tap/roci
+```
+
+Release binaries cover Linux (glibc) and macOS on x64 and ARM64, plus Windows x64. Homebrew supports Linux and macOS.
+
 ## Build and run
 
 Use stable Rust and Cargo. The CLI reads the `DEFAULT` profile in `~/.oci/config`. Use `--profile NAME` or `--config-file PATH` to select another profile or file.
@@ -11,6 +22,16 @@ cargo build --locked --release
 ./target/release/roci --help
 ./target/release/roci iam region list
 ```
+
+## Speed and size
+
+| CLI | Installed size | `--version` | `iam region list` |
+| --- | ---: | ---: | ---: |
+| roci 0.0.1 | 18.1 MB | 1.20 ms | 3.54 ms |
+| [boci](https://github.com/neves/boci) | 113.1 MB | 41.62 ms | 57.83 ms |
+| [Oracle OCI CLI](https://github.com/oracle/oci-cli) 3.98.0 | 614.7 MB | 415.43 ms | 477.35 ms |
+
+Linux x86-64, Intel Core i3-7100. Times are median process runtimes over 30 fresh launches with warm filesystem caches. All three tools sent a signed request to the same loopback server and received the same 45-region response. Sizes are the release binaries for roci and boci and the Python environment for oci, excluding the shared Python interpreter.
 
 ## Development
 
@@ -24,5 +45,7 @@ To run the full suite, including coverage, install the [CI prerequisites](.githu
 ```sh
 unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 ```
+
+Push a tag matching the Cargo version, such as `v0.0.1`, to [publish a release](.github/workflows/release.yml). The Homebrew job uses the `HOMEBREW_TAP_TOKEN` repository secret with write access to `neves/homebrew-tap`.
 
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.

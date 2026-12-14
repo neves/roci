@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            platform: linux-x64
+          - runner: ubuntu-22.04-arm
+            platform: linux-arm64
+          - runner: macos-15-intel
+            platform: darwin-x64
+          - runner: macos-15
+            platform: darwin-arm64
+          - runner: windows-2022
+            platform: windows-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select stable Rust
+        run: rustup default stable
+      - name: Build and package
+        shell: bash
+        env:
+          ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
+        run: bash scripts/package-release.sh "$GITHUB_REF_NAME" "$ROCI_RELEASE_PLATFORM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roci-${{ matrix.platform }}
+          path: dist/roci-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: roci-*
+          merge-multiple: true
+          path: dist
+      - name: Generate SHA256SUMS
+        working-directory: dist
+        run: sha256sum roci-*.tar.gz > SHA256SUMS
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/roci-*.tar.gz
+            dist/SHA256SUMS
+
+  update-homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require tap credentials
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -z "$HOMEBREW_TAP_TOKEN" ]]; then
+            echo "::error::Set HOMEBREW_TAP_TOKEN with Contents write access to neves/homebrew-tap"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          path: roci
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: neves/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Download release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+      - name: Update Homebrew formula
+        run: |
+          mkdir -p tap/Formula
+          python3 roci/scripts/render-homebrew.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" SHA256SUMS > tap/Formula/roci.rb
+          ruby -c tap/Formula/roci.rb
+      - name: Commit and push the tap update
+        working-directory: tap
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/roci.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "roci $GITHUB_REF_NAME"
+            git push
+          fi

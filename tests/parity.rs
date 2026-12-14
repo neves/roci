@@ -118,7 +118,9 @@ fn check_with(
         (
             "stdout",
             case.request_only || {
-                let mut expected = case.stdout.clone();
+                let mut expected = case
+                    .stdout
+                    .replace("{roci_version}", env!("CARGO_PKG_VERSION"));
                 for (name, path) in &file_paths {
                     expected =
                         expected.replace(&format!("{{file:{name}}}"), &path.to_string_lossy());

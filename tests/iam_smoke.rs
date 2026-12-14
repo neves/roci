@@ -310,7 +310,7 @@ impl RegionBenchmark {
         let start = Instant::now();
         let output = command.output().unwrap();
         let elapsed = start.elapsed();
-        assert_success(output, "3.98.0\n");
+        assert_success(output, concat!(env!("CARGO_PKG_VERSION"), "\n"));
         elapsed
     }
 }

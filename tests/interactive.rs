@@ -7,14 +7,14 @@ use std::{
 fn interactive_entry_accepts_one_command_or_cancels() {
     let home = tempfile::tempdir().unwrap();
     for (prefix, line, code, expected) in [
-        ("-i", "--version\n", 0, "3.98.0"),
+        ("-i", "--version\n", 0, env!("CARGO_PKG_VERSION")),
         (
             "--cli-auto-prompt iam",
             "region 'list' --help\n",
             0,
             "oci iam region list",
         ),
-        ("", "-v\n", 0, "3.98.0"),
+        ("", "-v\n", 0, env!("CARGO_PKG_VERSION")),
         ("os ns -i", "get -h\n", 0, "oci os ns get"),
         ("-i", "", 0, ""),
         ("iam region list -i", "\u{3}\n", 0, ""),
