@@ -21,6 +21,7 @@ mod output;
 mod parameters;
 mod parser;
 mod pkcs11;
+mod profile_current;
 mod query;
 mod rc;
 mod resource;
@@ -60,8 +61,8 @@ fn main() -> ExitCode {
     if let Some(info) = invocation.info {
         return info.run();
     }
-    let mut rc = rc::RcFile::load(invocation.rc_file);
-    if let Some(profile) = rc.select(invocation.profile) {
+    let mut rc = rc::RcFile::load(invocation.rc_file.clone());
+    if let Some(profile) = rc.select(invocation.profile.clone()) {
         invocation.global.extend(["--profile".into(), profile]);
     }
     let mut args = invocation.rest.into_iter().peekable();
@@ -134,6 +135,9 @@ fn main() -> ExitCode {
     if let Some(error) = callback_error {
         eprintln!("{error}");
         return ExitCode::FAILURE;
+    }
+    if path == "profile current" {
+        return profile_current::run(&invocation.global, invocation.profile.as_deref());
     }
     let mut operations = operation::registry();
     if let Some(known) = leaf {

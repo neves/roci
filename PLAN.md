@@ -262,6 +262,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
   items. Start with read-only commands, then file transfers, multipart and
   bulk operations, then interactive setup and session flows. Test side effects
   in temporary directories and replay success, cancellation and partial failure.
+- [x] **R38a** Implement `profile current` with effective profile selection,
+  config inheritance and credential-file status reporting. Covered by
+  `profile-current-default` against a temporary config.
 - [ ] **R39** Check unsupported command and option errors, including exit
   codes and absence of network or filesystem side effects.
 - [ ] **R40** Add deterministic differential fuzzing against the pinned CLI

@@ -44,6 +44,7 @@ fn check(case: &Case) -> Result<(), String> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command.env_clear();
     let mut files = Vec::new();
+    let mut file_paths = std::collections::BTreeMap::new();
     let mut outputs = Vec::new();
     for arg in &case.argv {
         if let Some(content) = case.files.get(arg) {
@@ -51,7 +52,8 @@ fn check(case: &Case) -> Result<(), String> {
             let name = std::path::Path::new(arg).file_name().unwrap();
             let file = dir.path().join(name);
             std::fs::write(&file, content).unwrap();
-            command.arg(file);
+            command.arg(&file);
+            file_paths.insert(arg.as_str(), file);
             files.push(dir);
         } else if let Some(expected) = case.outputs.get(arg) {
             let dir = tempfile::tempdir().unwrap();
@@ -101,12 +103,14 @@ fn check(case: &Case) -> Result<(), String> {
         ("exit code", observed.status.code() == Some(case.exit_code)),
         (
             "stdout",
-            case.request_only
-                || observed.stdout
-                    == case
-                        .stdout_bytes
-                        .as_deref()
-                        .unwrap_or(case.stdout.as_bytes()),
+            case.request_only || {
+                let mut expected = case.stdout.clone();
+                for (name, path) in &file_paths {
+                    expected =
+                        expected.replace(&format!("{{file:{name}}}"), &path.to_string_lossy());
+                }
+                observed.stdout == case.stdout_bytes.as_deref().unwrap_or(expected.as_bytes())
+            },
         ),
         ("stderr", observed.stderr == case.stderr.as_bytes()),
     ] {
@@ -378,6 +382,7 @@ fn manifest_status() {
                 .lines()
                 .map(|line| line.split_once('\t').unwrap().0),
         )
+        .chain(include_str!("../data/local-commands.txt").lines())
         .chain(error_only)
         .collect();
     let mismatch: Vec<_> = enabled.symmetric_difference(&covered).collect();
