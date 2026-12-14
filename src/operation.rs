@@ -15,6 +15,8 @@ pub struct Operation {
     #[serde(default)]
     pub lookup_db_home: bool,
     #[serde(default)]
+    pub lookup_rover_node: bool,
+    #[serde(default)]
     pub database_list: bool,
     #[serde(default)]
     pub pre_request_stdout: Option<&'static str>,

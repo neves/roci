@@ -250,7 +250,11 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37aw** Replay Rover node approval through the shared node update operation.
 - [x] **R37ax** Bind Rover node update fields and default lifecycle details.
 - [x] **R37ay** Capture Rover node secret prompts through the shared update operation.
-- [ ] **R37az** Replay Rover node add-workload through the shared update operation.
+- [x] **R37aza** Replay the Rover node add-workload BUCKET variant through the
+  shared update operation. Capture the GET/PUT flow, existing-workload ordering,
+  filters, and missing/blank bucket and compartment errors.
+- [ ] **R37azb** Replay the IMAGE variant, including image validation, export,
+  and the shared Rover node update.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

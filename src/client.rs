@@ -204,6 +204,9 @@ pub fn execute<'a>(
             .filter(|(name, _)| args.get(*name).is_none_or(|values| values[0].is_empty()))
             .map(|(_, message)| message)
     });
+    if op.lookup_rover_node {
+        pre_request_stdout = None;
+    }
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -267,7 +270,9 @@ pub fn execute<'a>(
             .or_insert_with(|| args["source_object_name"].clone());
     }
     // Retain the exact bytes for signing and retries, including non-UTF-8 input.
-    let mut body = if object_copy {
+    let mut body = if op.lookup_rover_node {
+        None
+    } else if object_copy {
         if [
             "namespace_name",
             "destination_namespace",
@@ -532,6 +537,10 @@ pub fn execute<'a>(
     let mut lookup_db_home = op.lookup_db_home;
     if lookup_db_home {
         op = &reads["db database get"];
+    }
+    let mut lookup_rover_node = op.lookup_rover_node;
+    if lookup_rover_node {
+        op = &reads["rover node show"];
     }
     // The request target uses the remote name, while the upload reads the original path.
     if let Some(name) = params.remove("upload_name") {
@@ -912,6 +921,70 @@ pub fn execute<'a>(
                 .into());
             }
             lookup_db_home = false;
+            op = operation;
+            continue;
+        }
+        if lookup_rover_node {
+            let compartment_id = data["compartment-id"].as_str().ok_or_else(|| {
+                crate::output::StdoutError(
+                    "ValueError: Parameter compartmentId cannot be None, whitespace or empty string"
+                        .into(),
+                )
+            })?;
+            let Some(bucket_name) = args.get("bucket_name").map(|value| value[0].as_str()) else {
+                return Err(crate::output::StdoutError(
+                    "UsageError: Parameter bucket-name cannot be whitespace or empty string".into(),
+                )
+                .into());
+            };
+            if bucket_name.trim().is_empty() {
+                return Err(crate::output::StdoutError(
+                    "UsageError: Parameter bucket-name cannot be whitespace or empty string".into(),
+                )
+                .into());
+            }
+            let mut workload = serde_json::json!({
+                "workloadType": "BUCKET",
+                "id": bucket_name,
+                "name": bucket_name,
+                "compartmentId": compartment_id,
+                "prefix": args.get("prefix").map(|v| v[0].clone()),
+                "rangeStart": args.get("range_start").map(|v| v[0].clone()),
+                "rangeEnd": args.get("range_end").map(|v| v[0].clone()),
+            });
+            let mut workloads = vec![workload.take()];
+            if let Some(existing) = data["node-workloads"].as_array() {
+                for existing in existing {
+                    let mut model = serde_json::Map::new();
+                    for field in [
+                        "name",
+                        "compartmentId",
+                        "id",
+                        "size",
+                        "objectCount",
+                        "prefix",
+                        "rangeStart",
+                        "rangeEnd",
+                        "workloadType",
+                        "workRequestId",
+                    ] {
+                        if let Some(value) = existing.get(field).filter(|value| !value.is_null()) {
+                            model.insert(field.into(), value.clone());
+                        }
+                    }
+                    workloads.push(model.into());
+                }
+            }
+            params.insert(
+                "node_workloads".into(),
+                vec![serde_json::Value::Array(workloads).to_string()],
+            );
+            params.remove("type");
+            body = crate::body::serialize(operation, &params)?.map(String::into_bytes);
+            pre_request_stdout = operation
+                .pre_request_stdout_if_empty
+                .map(|(_, message)| message);
+            lookup_rover_node = false;
             op = operation;
             continue;
         }

@@ -935,6 +935,7 @@ resource-manager job create-plan-job
 resource-manager stack create-from-template
 resource-manager template create
 resource-manager template update
+rover node add-workload
 rover node change-compartment
 rover node delete
 rover node get-certificate

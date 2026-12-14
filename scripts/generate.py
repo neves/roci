@@ -48,7 +48,8 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_list=False, input_text=None):
+def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_list=False,
+            lookup_rover_node=False, input_text=None):
     seen = []
     payloads = []
     headers = {}
@@ -84,6 +85,14 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
             return response
         if lookup_db_home and len(seen) == 1:
             response._content = b'{"dbHomeId":"example-home"}'
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
+        if lookup_rover_node and len(seen) == 1:
+            response._content = (
+                b'{"compartmentId":"example-compartment","nodeWorkloads":[{"workloadType":"BUCKET",'
+                b'"id":"prior-bucket","name":"prior-bucket","compartmentId":"prior-compartment"}]}'
+            )
             response._content_consumed = True
             response.url, response.request = request.url, request
             return response
@@ -147,6 +156,18 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
             return None
         request = dict(path=seen[0][1], reply=[{"id":"example-home"}],
                        pages=[dict(path=seen[1][1], status=200, reply=body)])
+        return dict(argv=argv, request=request, stdout=result.stdout, stderr="", exitCode=0)
+    if lookup_rover_node:
+        if result.exit_code or result.stderr or len(seen) != 2:
+            return None
+        request = dict(
+            path=seen[0][1], reply={"compartmentId": "example-compartment", "nodeWorkloads": [
+                {"workloadType": "BUCKET", "id": "prior-bucket", "name": "prior-bucket",
+                 "compartmentId": "prior-compartment"}
+            ]},
+            pages=[dict(path=seen[1][1], method=seen[1][0], body=payloads[1],
+                        status=200, reply=body)],
+        )
         return dict(argv=argv, request=request, stdout=result.stdout, stderr="", exitCode=0)
     if write_wait:
         if result.exit_code or len(seen) != 2 or seen[1][0] != "GET":
@@ -420,6 +441,7 @@ def generate(row):
     rover_approval = path == "rover node request-approval"
     rover_update = path == "rover node update"
     rover_secrets = path == "rover node set-secrets"
+    rover_add_workload = path == "rover node add-workload"
     if database_list:
         row["operation"] = "list_databases"
         row["response"] = "list[DatabaseSummary]"
@@ -567,8 +589,14 @@ def generate(row):
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["rover_node_id"] = "node_id"
+    if rover_add_workload:
+        command = rover_module.update_rover_node
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename["rover_node_id"] = "node_id"
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or rover_update or rover_approval or rover_secrets or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or rover_update or rover_approval or rover_secrets or rover_add_workload or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -682,7 +710,7 @@ def generate(row):
         fixed.update(lifecycle_state="ACTIVE", lifecycle_state_details="PENDING_APPROVAL")
     write = row["verb"] in ("POST", "PUT", "PATCH")
     if write:
-        confirmation = any(p["name"] == "force" for p in options)
+        confirmation = any(p["name"] == "force" for p in options) and not rover_add_workload
         if any(p["type"] == "filename" and p["name"] not in files.values() for p in required) and row["response"] != "stream":
             return "file transfer"
     download = row["response"] in ("stream", "bytes") and any(p["name"] == "file" for p in required)
@@ -776,6 +804,9 @@ def generate(row):
                 "lifecycle_state_details",
                 "WARNING:Rover node will be updated with lifecycle state details PENDING_SUBMISSION",
             ]
+        elif rover_add_workload:
+            op["body"] = [("nodeWorkloads", "node_workloads", "json")]
+            op["lookup_rover_node"] = True
         elif rover_secrets:
             op["body"] = [("superUserPassword", "super_user_password", "str"),
                           ("unlockPassphrase", "unlock_passphrase", "str")]
@@ -917,7 +948,10 @@ def generate(row):
                         op["payload"] = [param["name"],param["type"] == "complex type"]
                         bound.add(param["name"])
     if not names <= bound:
-        return "parameter mapping"
+        if rover_add_workload:
+            names -= {"type", "bucket_name", "prefix", "range_start", "range_end"}
+        if not names <= bound:
+            return "parameter mapping"
     # Some SDK methods replace the supplied operation_name before expanding the path.
     constants = {n.targets[0].id: n.value.value for n in operations.nodes(getattr(client, row["operation"]))
                  if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
@@ -1055,6 +1089,9 @@ def generate(row):
             value = "fixture-" + p["name"] + (".zip" if p["name"] == "archive_file" else "")
             inputs[value] = f"example {p['name']}\nsecond line\n"
         argv.extend([p["flags"][0], value])
+    if rover_add_workload:
+        argv.extend(["--bucket-name", "example-bucket", "--prefix", "sample-",
+                     "--range-start", "a", "--range-end", "z", "--force"])
     for _, source, kind in op["body"]:
         if kind != "strings":
             continue
@@ -1109,13 +1146,18 @@ def generate(row):
     else:
         input_text = "parity-secret-one\nparity-secret-one\nparity-secret-two\nparity-secret-two\n" if rover_secrets else None
         case = capture(argv, body, op, accepted=os_package_update, lookup_db_home=lookup_db_home,
-                       database_list=database_list, input_text=input_text)
+                       database_list=database_list, lookup_rover_node=rover_add_workload,
+                       input_text=input_text)
     if case is None:
         return "reference callback"
     if rover_secrets:
         case["stdin"] = input_text
     if write and not op.get("payload") and not (upload or file_input):
-        payload = json.loads(case["request"]["body"] or "{}")
+        request_body = (
+            case["request"]["pages"][0]["body"]
+            if rover_add_workload else case["request"].get("body", "")
+        )
+        payload = json.loads(request_body or "{}")
         if not op["body"] and not op.get("no_payload"):
             op["empty_object"] = True
         if not set(payload) <= {wire.split(".")[0] for wire, _, _ in op["body"]}:

@@ -147,7 +147,6 @@ count	behavior	command	delegates
 1	callback:prompt	setup bootstrap	[]
 1	callback:prompt,read	session import	[]
 1	callback:read	session terminate	[]
-1	delegate:confirm,invoke	rover node add-workload	[["rovernode_cli.update_rover_node","rover","rover_node","update_rover_node","PUT","RoverNode"]]
 1	delegate:confirm,invoke,parse_json_parameter,pop	mysql channel update-from-mysql	[["channels_cli.update_channel_update_channel_source_from_mysql_details","mysql","channels","update_channel","PUT","Empty"]]
 1	delegate:confirm,invoke,pop	rover node delete-workload	[["rovernode_cli.update_rover_node","rover","rover_node","update_rover_node","PUT","RoverNode"]]
 1	delegate:invoke,parse_json_parameter,pop,read	compute instance launch	[["compute_cli.launch_instance","core","compute","launch_instance","POST","Instance"]]

@@ -4378,6 +4378,86 @@ fn rover_node_update_maps_fields_and_default_lifecycle_details() {
 }
 
 #[test]
+fn rover_node_add_workload_reads_then_updates_with_bucket_details() {
+    let row = include_str!("generated.tsv")
+        .lines()
+        .find(|line| line.starts_with("rover node add-workload\t"))
+        .unwrap();
+    let record: serde_json::Value = serde_json::from_str(row.split_once('\t').unwrap().1).unwrap();
+    assert_eq!(
+        record["request"]["reply"]["compartmentId"],
+        "example-compartment"
+    );
+    assert_eq!(
+        record["request"]["reply"]["nodeWorkloads"][0]["id"],
+        "prior-bucket"
+    );
+    assert_eq!(record["request"]["pages"][0]["method"], "PUT");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(
+            record["request"]["pages"][0]["body"].as_str().unwrap()
+        )
+        .unwrap(),
+        serde_json::json!({"nodeWorkloads":[
+            {"workloadType":"BUCKET","id":"example-bucket","name":"example-bucket","compartmentId":"example-compartment","prefix":"sample-","rangeStart":"a","rangeEnd":"z"},
+            {"workloadType":"BUCKET","id":"prior-bucket","name":"prior-bucket","compartmentId":"prior-compartment"}
+        ]})
+    );
+    let mut missing_bucket = record.clone();
+    let argv = missing_bucket["argv"].as_array_mut().unwrap();
+    let bucket = argv
+        .iter()
+        .position(|value| value == "--bucket-name")
+        .unwrap();
+    argv.drain(bucket..=bucket + 1);
+    missing_bucket["request"]["pages"] = serde_json::json!([]);
+    missing_bucket["stdout"] =
+        "UsageError: Parameter bucket-name cannot be whitespace or empty string\n".into();
+    missing_bucket["exitCode"] = 1.into();
+    let missing_bucket: Case = serde_json::from_value(missing_bucket).unwrap();
+    check(&missing_bucket).unwrap();
+
+    let mut blank_bucket = record.clone();
+    let argv = blank_bucket["argv"].as_array_mut().unwrap();
+    let bucket = argv
+        .iter()
+        .position(|value| value == "--bucket-name")
+        .unwrap();
+    argv[bucket + 1] = "".into();
+    blank_bucket["request"]["pages"] = serde_json::json!([]);
+    blank_bucket["stdout"] =
+        "UsageError: Parameter bucket-name cannot be whitespace or empty string\n".into();
+    blank_bucket["exitCode"] = 1.into();
+    let blank_bucket: Case = serde_json::from_value(blank_bucket).unwrap();
+    check(&blank_bucket).unwrap();
+
+    let mut missing_compartment = record.clone();
+    missing_compartment["request"]["reply"]
+        .as_object_mut()
+        .unwrap()
+        .remove("compartmentId");
+    missing_compartment["request"]["pages"] = serde_json::json!([]);
+    missing_compartment["stdout"] =
+        "ValueError: Parameter compartmentId cannot be None, whitespace or empty string\n".into();
+    missing_compartment["exitCode"] = 1.into();
+    let missing_compartment: Case = serde_json::from_value(missing_compartment).unwrap();
+    check(&missing_compartment).unwrap();
+
+    let mut no_existing_workloads = record.clone();
+    no_existing_workloads["request"]["reply"]
+        .as_object_mut()
+        .unwrap()
+        .remove("nodeWorkloads");
+    no_existing_workloads["request"]["pages"][0]["body"] =
+        r#"{"nodeWorkloads": [{"workloadType": "BUCKET", "id": "example-bucket", "name": "example-bucket", "compartmentId": "example-compartment", "prefix": "sample-", "rangeStart": "a", "rangeEnd": "z"}]}"#.into();
+    let no_existing_workloads: Case = serde_json::from_value(no_existing_workloads).unwrap();
+    check(&no_existing_workloads).unwrap();
+
+    let case: Case = serde_json::from_value(record).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
 fn rover_node_set_secrets_prompts_and_sends_both_values() {
     let row = include_str!("generated.tsv")
         .lines()

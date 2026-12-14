@@ -141,6 +141,7 @@ fn main() -> ExitCode {
             operations.insert(known, op);
         }
     }
+    register_rover_node_read(leaf, &mut operations);
     let op = match leaf {
         Some(known) => match operations.get(known) {
             Some(op) => op,
@@ -471,12 +472,36 @@ fn main() -> ExitCode {
     }
 }
 
+fn register_rover_node_read(
+    leaf: Option<&str>,
+    operations: &mut std::collections::HashMap<&'static str, operation::Operation>,
+) {
+    if leaf == Some("rover node add-workload") {
+        if let Some(operation) = operation::generated("rover node show") {
+            operations.insert("rover node show", operation);
+        }
+    }
+}
+
 #[test]
 fn every_enabled_operation_has_an_index_entry() {
     let registry = operation::registry();
     for name in registry.keys() {
         assert_eq!(index::lookup(name), Some(*name));
     }
+}
+
+#[test]
+fn rover_node_workload_registers_its_generated_reader() {
+    let mut operations = operation::registry();
+    register_rover_node_read(Some("rover node add-workload"), &mut operations);
+    assert_eq!(
+        operations.get("rover node show").unwrap().name,
+        "get_rover_node"
+    );
+    let mut unrelated = operation::registry();
+    register_rover_node_read(Some("rover node update"), &mut unrelated);
+    assert!(!unrelated.contains_key("rover node show"));
 }
 
 fn confirm(message: &str) -> bool {

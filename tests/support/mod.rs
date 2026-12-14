@@ -19,6 +19,10 @@ pub struct Page {
     pub status: Option<u16>,
     path: String,
     pub reply: serde_json::Value,
+    #[serde(default)]
+    method: Option<String>,
+    #[serde(default)]
+    body: String,
     next: Option<String>,
 }
 
@@ -74,7 +78,7 @@ fn verify(
     no_retry: bool,
     exchange: &Exchange,
     head: bool,
-    followup: bool,
+    page: Option<&Page>,
 ) -> Result<(), String> {
     let header = |name: &'static str| {
         req.headers()
@@ -88,12 +92,19 @@ fn verify(
         .get("content-type")
         .map_or("application/json", String::as_str);
     let signed_body = matches!(req.method().as_str(), "POST" | "PUT" | "PATCH");
-    let body = exchange.expected_body(followup);
+    let body = exchange.expected_body(page);
+    let expected_method = page.and_then(|page| page.method.as_deref()).or_else(|| {
+        if page.is_some() {
+            Some("GET")
+        } else {
+            None
+        }
+    });
     if req.method().as_str()
         != if head {
             "HEAD"
-        } else if followup {
-            "GET"
+        } else if let Some(method) = expected_method {
+            method
         } else {
             exchange.method.as_deref().unwrap_or("GET")
         }
@@ -161,7 +172,7 @@ fn verify(
     let method = req.method().as_str().to_ascii_lowercase();
     let mut message = format!("date: {date}\n(request-target): {method} {path}\nhost: {host}");
     if signed_body {
-        let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, body));
+        let digest = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, &body));
         if header("x-content-sha256") != digest {
             return Err("incorrect content digest".into());
         }
@@ -223,7 +234,23 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
             let mut request_ids = std::collections::BTreeSet::new();
             while let Ok(mut req) = server.recv() {
                 if let Some(namespace) = exchange.namespaces.get(observed.len()) {
-                    observed.push(verify(&req, "/n", &host, no_retry, exchange, false, true));
+                    let namespace_page = Page {
+                        status: None,
+                        path: "/n".into(),
+                        reply: serde_json::Value::Null,
+                        method: Some("GET".into()),
+                        body: String::new(),
+                        next: None,
+                    };
+                    observed.push(verify(
+                        &req,
+                        "/n",
+                        &host,
+                        no_retry,
+                        exchange,
+                        false,
+                        Some(&namespace_page),
+                    ));
                     let _ = req.respond(Response::from_string(
                         serde_json::to_string(namespace).unwrap(),
                     ));
@@ -297,9 +324,9 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                 };
                 let mut sent = Vec::new();
                 req.as_reader().read_to_end(&mut sent).unwrap();
-                let expected_body = exchange.expected_body(page.is_some());
+                let expected_body = exchange.expected_body(page);
                 observed.push(if sent == expected_body {
-                    verify(&req, path, &host, no_retry, exchange, head, page.is_some())
+                    verify(&req, path, &host, no_retry, exchange, head, page)
                 } else {
                     Err(format!(
                         "unexpected request body: {}",
@@ -419,11 +446,13 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
 }
 
 impl Exchange {
-    fn expected_body(&self, followup: bool) -> &[u8] {
-        if followup {
-            b""
+    fn expected_body(&self, page: Option<&Page>) -> Vec<u8> {
+        if let Some(page) = page {
+            page.body.as_bytes().to_vec()
         } else {
-            self.body_bytes.as_deref().unwrap_or(self.body.as_bytes())
+            self.body_bytes
+                .clone()
+                .unwrap_or_else(|| self.body.as_bytes().to_vec())
         }
     }
 }

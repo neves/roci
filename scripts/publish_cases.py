@@ -18,7 +18,11 @@ def main():
             gaps[name] = result
             continue
         operation, case = result
-        assert operation["method"] == case["request"].get("method", "GET") and case["exitCode"] == 0
+        request = case["request"]
+        method = request.get("method", "GET")
+        if operation.get("lookup_rover_node") and request.get("pages"):
+            method = request["pages"][-1].get("method", "GET")
+        assert operation["method"] == method and case["exitCode"] == 0
         assert case["request"]["path"].startswith("/")
         assert not any(s in str(case) for s in ("/tmp/", "/home/", "PRIVATE KEY", "ocid1.tenancy"))
         operations[name], cases[name] = operation, case
