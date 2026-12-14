@@ -1,0 +1,25 @@
+[
+  {
+    "id": "profile-list-inheritance",
+    "argv": ["--config-file", "config.ini", "--profile", "Lab", "profile", "list"],
+    "files": {"config.ini": "[DEFAULT]\nregion=us-phoenix-1\nuser=ocid1.user.oc1..example\ntenancy=ocid1.tenancy.oc1..example\nfingerprint=aa:bb\nkey_file=missing-key\n[Lab]\nsecurity_token_file=missing-token\n[Other]\ndelegation_token_file=missing-delegation\n"},
+    "stdout": "{\n  \"data\": [\n    {\n      \"active\": false,\n      \"auth-type\": \"api_key\",\n      \"config-file\": \"{file:config.ini}\",\n      \"delegation-token-file-status\": \"not_configured\",\n      \"fingerprint\": \"aa:bb\",\n      \"key-file-status\": \"missing\",\n      \"name\": \"DEFAULT\",\n      \"region\": \"us-phoenix-1\",\n      \"security-token-file-status\": \"not_configured\",\n      \"tenancy\": \"ocid1.tenancy.oc1..example\",\n      \"user\": \"ocid1.user.oc1..example\"\n    },\n    {\n      \"active\": true,\n      \"auth-type\": \"security_token\",\n      \"config-file\": \"{file:config.ini}\",\n      \"delegation-token-file-status\": \"not_configured\",\n      \"fingerprint\": \"aa:bb\",\n      \"key-file-status\": \"missing\",\n      \"name\": \"Lab\",\n      \"region\": \"us-phoenix-1\",\n      \"security-token-file-status\": \"missing\",\n      \"tenancy\": \"ocid1.tenancy.oc1..example\",\n      \"user\": \"ocid1.user.oc1..example\"\n    },\n    {\n      \"active\": false,\n      \"auth-type\": \"instance_obo_user\",\n      \"config-file\": \"{file:config.ini}\",\n      \"delegation-token-file-status\": \"missing\",\n      \"fingerprint\": \"aa:bb\",\n      \"key-file-status\": \"missing\",\n      \"name\": \"Other\",\n      \"region\": \"us-phoenix-1\",\n      \"security-token-file-status\": \"not_configured\",\n      \"tenancy\": \"ocid1.tenancy.oc1..example\",\n      \"user\": \"ocid1.user.oc1..example\"\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "profile-list-query-raw",
+    "argv": ["--config-file", "config.ini", "--query", "data[0].name", "--raw-output", "profile", "list"],
+    "files": {"config.ini": "[Lab]\nregion=us-phoenix-1\n"},
+    "stdout": "Lab\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "profile-list-config-missing",
+    "argv": ["--config-file", "missing.ini", "profile", "list"],
+    "stdout": "",
+    "stderr": "ClickException: Config file not found: missing.ini\n",
+    "exitCode": 1
+  }
+]

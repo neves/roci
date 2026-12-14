@@ -5,7 +5,7 @@ fn option(args: &[String], name: &str) -> Option<String> {
     args.windows(2)
         .filter(|pair| pair[0] == name)
         .map(|pair| pair[1].clone())
-        .last()
+        .next_back()
 }
 
 fn expand(path: &str) -> PathBuf {

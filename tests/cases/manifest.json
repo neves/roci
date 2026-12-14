@@ -5,6 +5,11 @@
     "cases": "version.json"
   },
   {
+    "key": "profile list",
+    "kind": "leaf",
+    "cases": "profile-list.json"
+  },
+  {
     "key": "profile current",
     "kind": "leaf",
     "cases": "profile-current.json"

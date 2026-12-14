@@ -22,6 +22,7 @@ mod parameters;
 mod parser;
 mod pkcs11;
 mod profile_current;
+mod profile_list;
 mod query;
 mod rc;
 mod resource;
@@ -138,6 +139,9 @@ fn main() -> ExitCode {
     }
     if path == "profile current" {
         return profile_current::run(&invocation.global, invocation.profile.as_deref());
+    }
+    if path == "profile list" {
+        return profile_list::run(&invocation.global, invocation.profile.as_deref());
     }
     let mut operations = operation::registry();
     if let Some(known) = leaf {

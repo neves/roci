@@ -265,6 +265,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R38a** Implement `profile current` with effective profile selection,
   config inheritance and credential-file status reporting. Covered by
   `profile-current-default` against a temporary config.
+- [x] **R38b** Implement `profile list` with inherited profile values,
+  credential status, query/raw output, and missing-config handling. Covered
+  by three cases in `profile-list.json`.
 - [ ] **R39** Check unsupported command and option errors, including exit
   codes and absence of network or filesystem side effects.
 - [ ] **R40** Add deterministic differential fuzzing against the pinned CLI
