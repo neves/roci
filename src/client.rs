@@ -190,6 +190,7 @@ pub fn execute<'a>(
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
     let object_copy = op.service == "object_storage" && op.name == "copy_object";
+    let database_list = op.database_list;
     let log_group_by_id = matches!(
         op.name,
         "change_log_analytics_log_group_compartment"
@@ -487,6 +488,20 @@ pub fn execute<'a>(
         params.remove("start");
     }
     let operation = op;
+    let mut database_listing_databases = false;
+    let mut database_home_ids = std::collections::VecDeque::new();
+    let mut database_rows = Vec::new();
+    let mut database_filters = std::collections::HashMap::new();
+    if database_list {
+        for name in ["display_name", "lifecycle_state", "sort_by", "sort_order"] {
+            if let Some(value) = params.remove(name) {
+                database_filters.insert(name, value);
+            }
+        }
+        params.remove("limit");
+        params.remove("page");
+        op = &reads["db db-home list"];
+    }
     let source_namespace = if op.service == "object_storage" && namespace.is_none() {
         op.path_params
             .iter()
@@ -532,12 +547,14 @@ pub fn execute<'a>(
             body = crate::body::serialize(op, &params)?.map(String::into_bytes);
         }
         let head = object_probe && !lookup_namespace;
-        if let Some(limit) = total
-            .map(|n| n - rows.len() as i64)
-            .map(|n| n.min(size.unwrap_or(i64::MAX)))
-            .or(if all { size } else { None })
-        {
-            params.insert("limit".into(), vec![limit.to_string()]);
+        if !database_list {
+            if let Some(limit) = total
+                .map(|n| n - rows.len() as i64)
+                .map(|n| n.min(size.unwrap_or(i64::MAX)))
+                .or(if all { size } else { None })
+            {
+                params.insert("limit".into(), vec![limit.to_string()]);
+            }
         }
         let content_type = op
             .headers
@@ -797,6 +814,67 @@ pub fn execute<'a>(
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if database_list && !database_listing_databases {
+            database_home_ids.extend(
+                data.as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|home| home["id"].as_str().map(str::to_owned)),
+            );
+            if let Some(token) = next {
+                params.insert("page".into(), vec![token]);
+                continue;
+            }
+            database_listing_databases = true;
+            if total.is_some_and(|limit| limit <= 0) || database_home_ids.is_empty() {
+                return crate::output::write(
+                    &mut std::io::stdout().lock(),
+                    serde_json::Value::Array(Vec::new()),
+                    None,
+                    &format,
+                );
+            }
+            for (name, values) in &database_filters {
+                let target = if *name == "display_name" {
+                    "db_name"
+                } else {
+                    name
+                };
+                params.insert(target.into(), values.clone());
+            }
+            params.remove("page");
+            let home = database_home_ids
+                .pop_front()
+                .expect("nonempty database home list");
+            params.insert("db_home_id".into(), vec![home]);
+            op = operation;
+            continue;
+        }
+        if database_list && database_listing_databases {
+            database_rows.extend(data.as_array().into_iter().flatten().cloned());
+            if let Some(limit) = total {
+                database_rows.truncate(limit.max(0) as usize);
+                if database_rows.len() >= limit.max(0) as usize {
+                    return crate::output::write(
+                        &mut std::io::stdout().lock(),
+                        serde_json::Value::Array(database_rows),
+                        None,
+                        &format,
+                    );
+                }
+            }
+            params.remove("page");
+            if let Some(home) = database_home_ids.pop_front() {
+                params.insert("db_home_id".into(), vec![home]);
+                continue;
+            }
+            return crate::output::write(
+                &mut std::io::stdout().lock(),
+                serde_json::Value::Array(database_rows),
+                None,
+                &format,
+            );
+        }
         if lookup_db_home {
             let db_home = data["db-home-id"].as_str().ok_or_else(|| {
                 crate::output::StdoutError(

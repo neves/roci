@@ -48,7 +48,7 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body, op, *, accepted=False, lookup_db_home=False):
+def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_list=False):
     seen = []
     payloads = []
     headers = {}
@@ -77,6 +77,11 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False):
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
+        if database_list and url.path == "/20160918/dbHomes":
+            response._content = b'[{"id":"example-home"}]'
+            response._content_consumed = True
+            response.url, response.request = request.url, request
+            return response
         if lookup_db_home and len(seen) == 1:
             response._content = b'{"dbHomeId":"example-home"}'
             response._content_consumed = True
@@ -134,6 +139,12 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False):
         if result.exit_code or result.stderr or [method for method, _ in seen] != ["GET", "GET"]:
             return None
         request = dict(path=seen[0][1], reply={"dbHomeId": "example-home"},
+                       pages=[dict(path=seen[1][1], status=200, reply=body)])
+        return dict(argv=argv, request=request, stdout=result.stdout, stderr="", exitCode=0)
+    if database_list:
+        if result.exit_code or result.stderr or len(seen) != 2:
+            return None
+        request = dict(path=seen[0][1], reply=[{"id":"example-home"}],
                        pages=[dict(path=seen[1][1], status=200, reply=body)])
         return dict(argv=argv, request=request, stdout=result.stdout, stderr="", exitCode=0)
     if write_wait:
@@ -404,6 +415,10 @@ def generate(row):
         "data-integration schedule update-weekly-frequency",
     }
     lookup_db_home = path.startswith("db patch") and path.endswith(" by-database")
+    database_list = path == "db database list"
+    if database_list:
+        row["operation"] = "list_databases"
+        row["response"] = "list[DatabaseSummary]"
     if lookup_db_home:
         # The public Database commands first resolve databaseId to dbHomeId,
         # then call the corresponding DB home operation. Reuse that operation
@@ -662,6 +677,8 @@ def generate(row):
         op.update(render_response_headers=True, stdout_errors=True)
     if lookup_db_home:
         op.update(lookup_db_home=True, render_response_headers=True, stdout_errors=True)
+    if database_list:
+        op["database_list"] = True
     if op["domain"] not in {"csaap-e.oracle.com", "idcs-guid.identity.oraclecloud.com"} and not re.fullmatch(r"[a-z0-9.-]+\.\{region\}\.(?:oc[ips]\.)?\{domain\}", op["domain"]):
         return "dynamic endpoint"
     if write and confirmation:
@@ -1052,7 +1069,8 @@ def generate(row):
             if case:
                 case.update(argv=argv, files=inputs)
     else:
-        case = capture(argv, body, op, accepted=os_package_update, lookup_db_home=lookup_db_home)
+        case = capture(argv, body, op, accepted=os_package_update, lookup_db_home=lookup_db_home,
+                       database_list=database_list)
     if case is None:
         return "reference callback"
     if write and not op.get("payload") and not (upload or file_input):

@@ -4265,3 +4265,98 @@ fn database_patch_commands_follow_reference_validation_order() {
         check(&case).unwrap();
     }
 }
+
+#[test]
+fn database_list_resolves_homes_before_listing_databases() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"database-list-resolves-db-home",
+        "argv":["db","database","list","--compartment-id","compartment",
+                "--query","data[0].id","--raw-output"],
+        "request":{"path":"/20160918/dbHomes?compartmentId=compartment",
+                   "reply":[{"id":"home"}],
+                   "pages":[{"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home",
+                             "status":200,"reply":[{"id":"database"}]}]},
+        "stdout":"database\n",
+        "stderr":"",
+        "exitCode":0,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn database_list_maps_display_name_and_applies_limit_across_homes() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"database-list-filter-and-limit",
+        "argv":["db","database","list","--compartment-id","compartment",
+                "--display-name","app","--limit","1","--query","data[0].id","--raw-output"],
+        "request":{"path":"/20160918/dbHomes?compartmentId=compartment",
+                   "reply":[{"id":"home-a"},{"id":"home-b"}],
+                   "pages":[{"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home-a&dbName=app",
+                             "status":200,"reply":[{"id":"database-a"}]}]},
+        "stdout":"database-a\n",
+        "stderr":"",
+        "exitCode":0,
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn database_list_returns_empty_for_compartments_without_homes() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"database-list-empty-homes",
+        "argv":["db","database","list","--compartment-id","compartment",
+                "--query","length(data)","--raw-output"],
+        "request":{"path":"/20160918/dbHomes?compartmentId=compartment","reply":[]},
+        "stdout":"",
+        "stderr":"",
+        "exitCode":0,
+    }))
+    .unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn database_list_follows_home_pages_before_rendering() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"database-list-all-pages",
+        "argv":["db","database","list","--compartment-id","compartment",
+                "--query","length(data)","--raw-output"],
+        "request":{
+            "path":"/20160918/dbHomes?compartmentId=compartment",
+            "reply":[{"id":"home-a"}],"next":"home-next",
+            "pages":[
+                {"path":"/20160918/dbHomes?compartmentId=compartment&page=home-next","status":200,
+                 "reply":[{"id":"home-b"}]},
+                {"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home-a","status":200,
+                 "reply":[{"id":"database-a"}]},
+                {"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home-b","status":200,
+                 "reply":[{"id":"database-c"}]}
+            ]
+        },
+        "stdout":"2\n","stderr":"","exitCode":0
+    })).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
+fn database_list_filters_lifecycle_state_across_all_homes_under_limit() {
+    let case: Case = serde_json::from_value(serde_json::json!({
+        "id":"database-list-lifecycle-state-limit",
+        "argv":["db","database","list","--compartment-id","compartment",
+                "--lifecycle-state","AVAILABLE","--limit","2",
+                "--query","length(data)","--raw-output"],
+        "request":{
+            "path":"/20160918/dbHomes?compartmentId=compartment",
+            "reply":[{"id":"home-a"},{"id":"home-b"}],
+            "pages":[
+                {"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home-a&lifecycleState=AVAILABLE",
+                 "status":200,"reply":[{"id":"database-a"}]},
+                {"path":"/20160918/databases?compartmentId=compartment&dbHomeId=home-b&lifecycleState=AVAILABLE",
+                 "status":200,"reply":[{"id":"database-b"}]}
+            ]
+        },
+        "stdout":"2\n","stderr":"","exitCode":0
+    })).unwrap();
+    check(&case).unwrap();
+}

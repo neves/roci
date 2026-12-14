@@ -321,6 +321,7 @@ db database convert-to-new-pdb-precheck
 db database convert-to-pdb-sync
 db database convert-to-pdb-sync-rollback
 db database enable-database-management
+db database list
 db database modify-database-management
 db database restore
 db database update

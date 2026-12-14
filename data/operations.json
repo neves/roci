@@ -1,4 +1,159 @@
 {
+  "db db-home list": {
+    "method": "GET",
+    "body": [],
+    "headers": [],
+    "model": [
+      [
+        "id",
+        "id",
+        "str"
+      ],
+      [
+        "compartmentId",
+        "compartment-id",
+        "str"
+      ],
+      [
+        "displayName",
+        "display-name",
+        "str"
+      ],
+      [
+        "lastPatchHistoryEntryId",
+        "last-patch-history-entry-id",
+        "str"
+      ],
+      [
+        "lifecycleState",
+        "lifecycle-state",
+        "str"
+      ],
+      [
+        "dbSystemId",
+        "db-system-id",
+        "str"
+      ],
+      [
+        "vmClusterId",
+        "vm-cluster-id",
+        "str"
+      ],
+      [
+        "dbVersion",
+        "db-version",
+        "str"
+      ],
+      [
+        "dbHomeLocation",
+        "db-home-location",
+        "str"
+      ],
+      [
+        "lifecycleDetails",
+        "lifecycle-details",
+        "str"
+      ],
+      [
+        "timeCreated",
+        "time-created",
+        "datetime"
+      ],
+      [
+        "kmsKeyId",
+        "kms-key-id",
+        "str"
+      ],
+      [
+        "oneOffPatches",
+        "one-off-patches",
+        "list[str]"
+      ],
+      [
+        "freeformTags",
+        "freeform-tags",
+        "dict(str, str)"
+      ],
+      [
+        "definedTags",
+        "defined-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "systemTags",
+        "system-tags",
+        "dict(str, dict(str, object))"
+      ],
+      [
+        "databaseSoftwareImageId",
+        "database-software-image-id",
+        "str"
+      ],
+      [
+        "isUnifiedAuditingEnabled",
+        "is-unified-auditing-enabled",
+        "bool"
+      ],
+      [
+        "homeType",
+        "home-type",
+        "str"
+      ]
+    ],
+    "path_params": [],
+    "service": "database",
+    "domain": "database.{region}.{domain}",
+    "name": "list_db_homes",
+    "path": "/20160918/dbHomes",
+    "response": "Array",
+    "query": [
+      [
+        "compartmentId",
+        "compartment_id"
+      ],
+      [
+        "dbSystemId",
+        "db_system_id"
+      ],
+      [
+        "vmClusterId",
+        "vm_cluster_id"
+      ],
+      [
+        "backupId",
+        "backup_id"
+      ],
+      [
+        "dbVersion",
+        "db_version"
+      ],
+      [
+        "limit",
+        "limit"
+      ],
+      [
+        "page",
+        "page"
+      ],
+      [
+        "sortBy",
+        "sort_by"
+      ],
+      [
+        "sortOrder",
+        "sort_order"
+      ],
+      [
+        "lifecycleState",
+        "lifecycle_state"
+      ],
+      [
+        "displayName",
+        "display_name"
+      ]
+    ],
+    "paginate": true
+  },
   "db database get": {
     "method": "GET",
     "body": [],

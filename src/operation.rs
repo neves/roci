@@ -15,6 +15,8 @@ pub struct Operation {
     #[serde(default)]
     pub lookup_db_home: bool,
     #[serde(default)]
+    pub database_list: bool,
+    #[serde(default)]
     pub json_parameter_names: HashMap<&'static str, &'static str>,
     #[serde(default)]
     pub file_only: bool,

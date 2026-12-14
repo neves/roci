@@ -101,7 +101,11 @@ fn verify(
         || header("host") != host
         || req.body_length().unwrap_or(0) != body.len()
     {
-        return Err("unexpected request target, host or body".into());
+        return Err(format!(
+            "unexpected request target, host or body: expected {path}, got {} {}",
+            req.method(),
+            req.url()
+        ));
     }
     for (name, value) in [
         ("accept", "application/json"),
