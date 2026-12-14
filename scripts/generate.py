@@ -48,7 +48,7 @@ def setup(home):
         path.chmod(0o600)
 
 
-def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_list=False):
+def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_list=False, input_text=None):
     seen = []
     payloads = []
     headers = {}
@@ -134,7 +134,8 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
         return response
 
     with patch.object(click.testing.BytesIOCopy, "close", lambda self: None), patch.object(click.testing._NamedTextIOWrapper, "close", lambda self: self.flush()), patch.object(requests.Session, "send", intercept), patch.object(socket.socket, "connect", side_effect=AssertionError("network disabled")):
-        result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"], prog_name="oci")
+        result = CliRunner().invoke(cli, argv + ["--endpoint", "http://127.0.0.1:1"],
+                                    prog_name="oci", input=input_text)
     if lookup_db_home:
         if result.exit_code or result.stderr or [method for method, _ in seen] != ["GET", "GET"]:
             return None
@@ -418,6 +419,7 @@ def generate(row):
     database_list = path == "db database list"
     rover_approval = path == "rover node request-approval"
     rover_update = path == "rover node update"
+    rover_secrets = path == "rover node set-secrets"
     if database_list:
         row["operation"] = "list_databases"
         row["response"] = "list[DatabaseSummary]"
@@ -559,8 +561,14 @@ def generate(row):
         assert info[-1] == "direct"
         row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
         rename["rover_node_id"] = "node_id"
+    if rover_secrets:
+        command = rover_module.update_rover_node
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename["rover_node_id"] = "node_id"
     typed_firewall = path.startswith(("network-firewall application ", "network-firewall service ", "network-firewall decryption-profile "))
-    if not (rover or rover_update or rover_approval or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
+    if not (rover or rover_update or rover_approval or rover_secrets or image_transfer or function_route or object_list or object_head or object_restore or object_reencrypt or object_copy) and row["kind"] == "custom" and row["reason"]!="custom SDK call":
         targets, actions = analyze(command)
         if path.startswith("network-firewall service ") and not targets:
             fn = inspect.unwrap(command.callback)
@@ -768,6 +776,9 @@ def generate(row):
                 "lifecycle_state_details",
                 "WARNING:Rover node will be updated with lifecycle state details PENDING_SUBMISSION",
             ]
+        elif rover_secrets:
+            op["body"] = [("superUserPassword", "super_user_password", "str"),
+                          ("unlockPassphrase", "unlock_passphrase", "str")]
         elif re.fullmatch(r"iam tag(-namespace)? (retire|reactivate)", path):
             fixed["is_retired"] = str(path.endswith(" retire")).lower()
             op["body"] = [("isRetired", "is_retired", "bool")]
@@ -1096,10 +1107,13 @@ def generate(row):
             if case:
                 case.update(argv=argv, files=inputs)
     else:
+        input_text = "parity-secret-one\nparity-secret-one\nparity-secret-two\nparity-secret-two\n" if rover_secrets else None
         case = capture(argv, body, op, accepted=os_package_update, lookup_db_home=lookup_db_home,
-                       database_list=database_list)
+                       database_list=database_list, input_text=input_text)
     if case is None:
         return "reference callback"
+    if rover_secrets:
+        case["stdin"] = input_text
     if write and not op.get("payload") and not (upload or file_input):
         payload = json.loads(case["request"]["body"] or "{}")
         if not op["body"] and not op.get("no_payload"):
@@ -1119,6 +1133,8 @@ def generate(row):
         return op, case
     envelope = {"data": expected["items"], "prefixes": []} if object_list or object_versions else {"data": expected}
     rendered = case["stdout"].split("\n", 1)[1] if rover_approval or rover_update else case["stdout"]
+    if rover_secrets:
+        rendered = rendered[rendered.find("{"):]
     if json.loads(rendered) != envelope:
         return "response conversion"
     return op, case

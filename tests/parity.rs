@@ -4378,6 +4378,72 @@ fn rover_node_update_maps_fields_and_default_lifecycle_details() {
 }
 
 #[test]
+fn rover_node_set_secrets_prompts_and_sends_both_values() {
+    let row = include_str!("generated.tsv")
+        .lines()
+        .find(|line| line.starts_with("rover node set-secrets\t"))
+        .unwrap();
+    let encoded = row.split_once('\t').unwrap().1;
+    let case: Case = serde_json::from_str(encoded).unwrap();
+    check(&case).unwrap();
+
+    let prefix = "Enter super_user_password (minimum 8 characters): \nRepeat for confirmation: \nEnter unlock_passphrase (minimum 8 characters): \nRepeat for confirmation: \n";
+    for (flag, prompt, input, body) in [
+        (
+            "--super-user-password",
+            "Enter super_user_password (minimum 8 characters): \nRepeat for confirmation: \n",
+            "parity-secret-one\nparity-secret-one\n",
+            "{\"superUserPassword\": \"parity-secret-one\"}",
+        ),
+        (
+            "--unlock-passphrase",
+            "Enter unlock_passphrase (minimum 8 characters): \nRepeat for confirmation: \n",
+            "parity-secret-two\nparity-secret-two\n",
+            "{\"unlockPassphrase\": \"parity-secret-two\"}",
+        ),
+    ] {
+        let mut selected: Case = serde_json::from_str(encoded).unwrap();
+        selected.argv.push(flag.into());
+        selected.stdin = Some(input.into());
+        selected.stdout = format!("{prompt}{}", selected.stdout.strip_prefix(prefix).unwrap());
+        selected.request.as_mut().unwrap().body = body.into();
+        check(&selected).unwrap();
+    }
+
+    let mut mismatch: Case = serde_json::from_str(encoded).unwrap();
+    mismatch.stdin = Some(
+        "first-entry\nsecond-entry\nparity-secret-one\nparity-secret-one\nparity-secret-two\nparity-secret-two\n".into(),
+    );
+    mismatch.stdout = mismatch.stdout.replacen(
+        "Enter unlock_passphrase (minimum 8 characters): ",
+        "Error: The two entered values do not match.\nEnter super_user_password (minimum 8 characters): \nRepeat for confirmation: \nEnter unlock_passphrase (minimum 8 characters): ",
+        1,
+    );
+    check(&mismatch).unwrap();
+
+    let mut empty: Case = serde_json::from_str(encoded).unwrap();
+    empty.stdin = Some("\n\n".into());
+    empty.request = None;
+    empty.stdout = "Enter super_user_password (minimum 8 characters): \nRepeat for confirmation: \nUsageError: Super user password cannot be whitespace or empty string\n".into();
+    empty.exit_code = 1;
+    check(&empty).unwrap();
+
+    let mut eof: Case = serde_json::from_str(encoded).unwrap();
+    eof.stdin = Some(String::new());
+    eof.request = None;
+    eof.stdout = "Enter super_user_password (minimum 8 characters): \nEOFError: \n".into();
+    eof.exit_code = 1;
+    check(&eof).unwrap();
+
+    let mut repeat_eof: Case = serde_json::from_str(encoded).unwrap();
+    repeat_eof.stdin = Some("parity-secret-one\n".into());
+    repeat_eof.request = None;
+    repeat_eof.stdout = "Enter super_user_password (minimum 8 characters): \nRepeat for confirmation: \nEOFError: \n".into();
+    repeat_eof.exit_code = 1;
+    check(&repeat_eof).unwrap();
+}
+
+#[test]
 fn database_list_filters_lifecycle_state_across_all_homes_under_limit() {
     let case: Case = serde_json::from_value(serde_json::json!({
         "id":"database-list-lifecycle-state-limit",

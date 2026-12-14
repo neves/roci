@@ -81,3 +81,86 @@ pub fn secret(message: &'static str) -> std::io::Result<String> {
         message,
     )
 }
+
+pub fn confirmed_secret(message: &'static str) -> std::io::Result<String> {
+    let mut prompt = secret;
+    confirmed_secret_with(message, &mut prompt)
+}
+
+fn confirmed_secret_with(
+    message: &'static str,
+    prompt: &mut dyn FnMut(&'static str) -> std::io::Result<String>,
+) -> std::io::Result<String> {
+    loop {
+        let first = confirmed_secret_value(message, prompt)?;
+        let second = confirmed_secret_value("Repeat for confirmation: ", prompt)?;
+        if let Some(secret) = confirmed(first, second) {
+            return Ok(secret);
+        }
+        println!("Error: The two entered values do not match.");
+    }
+}
+
+fn confirmed_secret_value(
+    message: &'static str,
+    prompt: &mut dyn FnMut(&'static str) -> std::io::Result<String>,
+) -> std::io::Result<String> {
+    print!("{message}");
+    let _ = std::io::Write::flush(&mut std::io::stdout().lock());
+    let result = prompt("");
+    println!();
+    result
+}
+
+fn confirmed(first: String, second: String) -> Option<String> {
+    (first == second).then_some(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmed_secret_requires_matching_entries() {
+        assert_eq!(
+            confirmed("secret".into(), "secret".into()),
+            Some("secret".into())
+        );
+        assert_eq!(confirmed("secret".into(), "different".into()), None);
+    }
+
+    #[test]
+    fn confirmed_secret_hides_both_values() {
+        let mut prompts = Vec::new();
+        let mut values = ["secret", "secret"].into_iter();
+        let mut prompt = |message| {
+            prompts.push(message);
+            Ok(values.next().unwrap().into())
+        };
+        let result = confirmed_secret_with("Enter secret: ", &mut prompt).unwrap();
+        assert_eq!(result, "secret");
+        assert_eq!(prompts, ["", ""]);
+    }
+
+    #[test]
+    fn confirmed_secret_propagates_terminal_prompt_errors() {
+        let mut first_prompt = |_| Err(std::io::ErrorKind::UnexpectedEof.into());
+        let first = confirmed_secret_with("Enter secret: ", &mut first_prompt);
+        assert_eq!(first.unwrap_err().kind(), std::io::ErrorKind::UnexpectedEof);
+
+        let mut calls = 0;
+        let mut second_prompt = |_| {
+            calls += 1;
+            if calls == 1 {
+                Ok("secret".into())
+            } else {
+                Err(std::io::ErrorKind::UnexpectedEof.into())
+            }
+        };
+        let second = confirmed_secret_with("Enter secret: ", &mut second_prompt);
+        assert_eq!(
+            second.unwrap_err().kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+    }
+}

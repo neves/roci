@@ -354,6 +354,44 @@ fn main() -> ExitCode {
     for &(name, value) in &op.fixed {
         values.insert(name.to_owned(), vec![value.to_owned()]);
     }
+    if path == "rover node set-secrets" {
+        let super_user = values
+            .get("super_user_password")
+            .is_some_and(|value| value[0] == "true");
+        let unlock = values
+            .get("unlock_passphrase")
+            .is_some_and(|value| value[0] == "true");
+        for (enabled, name, prompt, error) in [
+            (
+                super_user || !super_user && !unlock,
+                "super_user_password",
+                "Enter super_user_password (minimum 8 characters): ",
+                "UsageError: Super user password cannot be whitespace or empty string",
+            ),
+            (
+                unlock || !super_user && !unlock,
+                "unlock_passphrase",
+                "Enter unlock_passphrase (minimum 8 characters): ",
+                "UsageError: Unlock passphrase cannot be whitespace or empty string",
+            ),
+        ] {
+            if !enabled {
+                continue;
+            }
+            let secret = match input::confirmed_secret(prompt) {
+                Ok(secret) if !secret.is_empty() => secret,
+                Ok(_) => {
+                    println!("{error}");
+                    return ExitCode::FAILURE;
+                }
+                Err(_) => {
+                    println!("EOFError: ");
+                    return ExitCode::FAILURE;
+                }
+            };
+            values.insert(name.into(), vec![secret]);
+        }
+    }
     let mut options = match client::Options::parse(invocation.global.into_iter().chain(args)) {
         Ok(options) => options,
         Err(error) => {
