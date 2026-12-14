@@ -66,28 +66,27 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The standalone binary needs a vendor module only for PKCS#11 authentication. The optional integration checks and benchmark use Bun 1.4.5.
-They create a temporary HOME and RSA key, sign requests to a loopback HTTP
-server and verify the signatures, headers, output and exit status. No OCI
-account, real configuration or other checkout is needed.
+The standalone binary needs a vendor module only for PKCS#11 authentication.
+The Rust integration checks create a temporary HOME and RSA key, sign
+requests to a loopback HTTP server, and verify the signatures, headers,
+output and exit status. No OCI account, real configuration or other checkout
+is needed.
 
 ```sh
-bun bench.ts --check
-bun bench.ts
-```
-
-For optional TypeScript checks and a version-only Bun comparison, run
-
-```sh
-bun install --frozen-lockfile
-bun check
-bun build --compile --minify bun-version.ts --outfile target/bun-version
-bun bench.ts --bun-control
+cargo test --locked --test iam_smoke
 ```
 
 ## Local benchmark
 
-Linux x86-64, Rust 1.100.1, Bun 1.4.5. The release executable was 10,765,000 bytes at R35c3g.
+Run the release startup benchmark with
+
+```sh
+cargo test --locked --release --test iam_smoke startup_benchmark -- --ignored --nocapture
+```
+
+Historical Linux x86-64 results used Rust 1.100.1 and an earlier timing harness.
+Re-run the Rust harness on the same hardware before comparing timings.
+The release executable was 10,765,000 bytes at R35c3g.
 
 | Command | First (ms) | Median (ms) | p95 (ms) |
 | --- | ---: | ---: | ---: |
@@ -110,7 +109,7 @@ loopback HTTP and excludes external network latency and TLS handshakes.
 
 ## Rust coverage
 
-Use stable Rust, the matching LLVM tools, Bun and SoftHSM 2. On Ubuntu
+Use stable Rust, the matching LLVM tools and SoftHSM 2. On Ubuntu
 install `softhsm2`. Set `ROCI_TEST_SOFTHSM` to the absolute path of the
 SoftHSM shared library for a nonstandard installation. Without SoftHSM
 the token integration test is skipped and the coverage gate fails. The OKE
@@ -122,10 +121,11 @@ cargo install cargo-llvm-cov --locked
 ./scripts/coverage.sh
 ```
 
-Each run clears previous coverage data, runs Rust tests and exercises the
-instrumented CLI against the local server. The check requires zero uncovered
-Rust lines, functions and LLVM regions in `src/`. It does not measure branch
-coverage, TypeScript helpers or completeness of OCI command support.
+Each run clears previous coverage data and runs the Rust tests, including
+the integration tests that exercise the instrumented CLI against local
+servers. The check requires zero uncovered Rust lines, functions and LLVM
+regions in `src/`. It does not measure branch coverage or completeness of
+OCI command support.
 
 ## Parity status
 

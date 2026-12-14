@@ -73,7 +73,7 @@ pub fn key() -> &'static RsaPrivateKey {
     KEY.get_or_init(|| RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).unwrap())
 }
 
-fn verify(
+pub fn verify(
     req: &Request,
     path: &str,
     host: &str,
@@ -198,13 +198,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
     run_with_server(&server, command, exchange)
 }
 
-// The caller must use the server for just one exchange at a time. The
-// request handler drains the server queue through the unblock sent after exit.
-pub fn run_with_server(
-    server: &Server,
-    command: &mut Command,
-    exchange: &Exchange,
-) -> Result<Output, String> {
+pub fn home(exchange: &Exchange) -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oci");
     fs::create_dir(&dir).unwrap();
@@ -239,6 +233,17 @@ pub fn run_with_server(
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dir.join(file), fs::Permissions::from_mode(0o600)).unwrap();
     }
+    home
+}
+
+// The caller must use the server for just one exchange at a time. The
+// request handler drains the server queue through the unblock sent after exit.
+pub fn run_with_server(
+    server: &Server,
+    command: &mut Command,
+    exchange: &Exchange,
+) -> Result<Output, String> {
+    let home = home(exchange);
     let no_retry = command.get_args().any(|arg| arg == "--no-retry");
     let host = server.server_addr().to_string();
     command

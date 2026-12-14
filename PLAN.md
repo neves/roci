@@ -1,8 +1,8 @@
 # Build roci one feature at a time
 
 Develop an independent Rust CLI compatible with Oracle's OCI CLI. Ship a
-standalone executable named `roci`. Keep the CLI independent of Bun, Python
-and the OCI SDK. Optional development tools may run separately.
+standalone executable named `roci`. Keep the CLI independent of Python and
+the OCI SDK. Optional development tools may run separately.
 
 **Start with R37az.** Take the first open item, split broad items into smaller
 steps before implementation and commit one passing behavior at a time.
@@ -47,13 +47,13 @@ steps before implementation and commit one passing behavior at a time.
   manifest on Linux. Disable fallback, isolate HOME, deny external requests
   and fail if the process tries to use real configuration.
 - [x] **R04** Capture size, version startup and signed list latency with
-  [bench.ts](bench.ts). Add a first-request timestamp at the fake endpoint.
+  the [startup benchmark](tests/iam_smoke.rs). Add a first-request timestamp at the fake endpoint.
   Record it separately from process exit and rerun at each phase boundary.
 
 ## 2. Finish the first end-to-end command
 
 Keep [iam region list](src/regions.rs) working through each extraction.
-Use the [local sandbox](sandbox.ts) and its ephemeral key.
+Use the [local replay fixtures](tests/support/mod.rs) and their ephemeral key.
 
 - [x] **R05** Register `generated-get-iam-region-list` as request-only.
   Validate method, route, headers, key ID and RSA signature.
@@ -287,7 +287,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
   differential fuzz seeds and promote mismatches to cases.
 - [ ] **R42** Run parity on Linux, macOS and Windows. Build and smoke-test
   every existing release target, including ARM64 and musl where shipped.
-  Verify a clean install runs without the source tree or Bun.
+  Verify a clean install runs without the source tree.
 - [ ] **R42a** Verify Windows file permission warnings on a Windows runner.
 - [ ] **R43** Repeat the [benchmark](README.md) on the same hardware with
   release artifacts. Report binary bytes, first run, median and p95 across

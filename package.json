@@ -1,8 +1,0 @@
-{
-  "name": "roci-bench",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "@types/bun": "^1.4.5"
-  }
-}
