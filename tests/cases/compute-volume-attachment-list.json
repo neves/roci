@@ -1,0 +1,62 @@
+[
+  {
+    "id": "compute-volume-attachment-list-by-compartment",
+    "argv": ["compute", "volume-attachment", "list", "--compartment-id", "compartment-1", "--availability-domain", "Uocm:PHX-AD-1", "--volume-id", "volume-1", "--limit", "5", "--page", "page-1"],
+    "request": {
+      "path": "/20160918/volumeAttachments?availabilityDomain=Uocm%3APHX-AD-1&compartmentId=compartment-1&limit=5&page=page-1&volumeId=volume-1",
+      "headers": {"accept": "application/json, application/x-json-stream"},
+      "reply": [{"attachmentType": "paravirtualized", "id": "attachment-1", "lifecycleState": "ATTACHED"}]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"attachment-type\": \"paravirtualized\",\n      \"availability-domain\": null,\n      \"compartment-id\": null,\n      \"device\": null,\n      \"display-name\": null,\n      \"id\": \"attachment-1\",\n      \"instance-id\": null,\n      \"is-encryption-in-transit-enabled\": null,\n      \"is-multipath\": null,\n      \"is-pv-encryption-in-transit-enabled\": null,\n      \"is-read-only\": null,\n      \"is-shareable\": null,\n      \"is-volume-created-during-launch\": null,\n      \"iscsi-login-state\": null,\n      \"lifecycle-state\": \"ATTACHED\",\n      \"time-created\": null,\n      \"volume-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-volume-attachment-list-by-instance",
+    "argv": ["compute", "volume-attachment", "list", "--instance-id", "instance-1"],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {"compartmentId": "compartment-2", "id": "instance-1"},
+      "pages": [{
+        "path": "/20160918/volumeAttachments?compartmentId=compartment-2&instanceId=instance-1",
+        "headers": {"accept": "application/json, application/x-json-stream"},
+        "reply": [{"attachmentType": "paravirtualized", "id": "attachment-2", "lifecycleState": "ATTACHED"}]
+      }]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"attachment-type\": \"paravirtualized\",\n      \"availability-domain\": null,\n      \"compartment-id\": null,\n      \"device\": null,\n      \"display-name\": null,\n      \"id\": \"attachment-2\",\n      \"instance-id\": null,\n      \"is-encryption-in-transit-enabled\": null,\n      \"is-multipath\": null,\n      \"is-pv-encryption-in-transit-enabled\": null,\n      \"is-read-only\": null,\n      \"is-shareable\": null,\n      \"is-volume-created-during-launch\": null,\n      \"iscsi-login-state\": null,\n      \"lifecycle-state\": \"ATTACHED\",\n      \"time-created\": null,\n      \"volume-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-volume-attachment-list-all-pages",
+    "argv": ["compute", "volume-attachment", "list", "--compartment-id", "compartment-1", "--all", "--page-size", "1"],
+    "request": {
+      "path": "/20160918/volumeAttachments?compartmentId=compartment-1&limit=1",
+      "headers": {"accept": "application/json, application/x-json-stream"},
+      "reply": [{"attachmentType": "paravirtualized", "id": "attachment-1", "lifecycleState": "ATTACHED"}],
+      "next": "page-2",
+      "pages": [{
+        "path": "/20160918/volumeAttachments?compartmentId=compartment-1&limit=1&page=page-2",
+        "headers": {"accept": "application/json, application/x-json-stream"},
+        "reply": [{"attachmentType": "paravirtualized", "id": "attachment-2", "lifecycleState": "ATTACHED"}]
+      }]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"attachment-type\": \"paravirtualized\",\n      \"availability-domain\": null,\n      \"compartment-id\": null,\n      \"device\": null,\n      \"display-name\": null,\n      \"id\": \"attachment-1\",\n      \"instance-id\": null,\n      \"is-encryption-in-transit-enabled\": null,\n      \"is-multipath\": null,\n      \"is-pv-encryption-in-transit-enabled\": null,\n      \"is-read-only\": null,\n      \"is-shareable\": null,\n      \"is-volume-created-during-launch\": null,\n      \"iscsi-login-state\": null,\n      \"lifecycle-state\": \"ATTACHED\",\n      \"time-created\": null,\n      \"volume-id\": null\n    },\n    {\n      \"attachment-type\": \"paravirtualized\",\n      \"availability-domain\": null,\n      \"compartment-id\": null,\n      \"device\": null,\n      \"display-name\": null,\n      \"id\": \"attachment-2\",\n      \"instance-id\": null,\n      \"is-encryption-in-transit-enabled\": null,\n      \"is-multipath\": null,\n      \"is-pv-encryption-in-transit-enabled\": null,\n      \"is-read-only\": null,\n      \"is-shareable\": null,\n      \"is-volume-created-during-launch\": null,\n      \"iscsi-login-state\": null,\n      \"lifecycle-state\": \"ATTACHED\",\n      \"time-created\": null,\n      \"volume-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-volume-attachment-list-requires-scope",
+    "argv": ["compute", "volume-attachment", "list"],
+    "stdout": "",
+    "stderr": "UsageError: Either --compartment-id or --instance-id has to be provided\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-volume-attachment-list-all-limit",
+    "argv": ["compute", "volume-attachment", "list", "--compartment-id", "compartment-1", "--all", "--limit", "10"],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  }
+]

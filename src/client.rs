@@ -538,6 +538,13 @@ pub fn execute<'a>(
     if lookup_db_home {
         op = &reads["db database get"];
     }
+    let mut lookup_instance_compartment = op.lookup_compute_instance_compartment
+        && !params
+            .get("compartment_id")
+            .is_some_and(|value| !value[0].is_empty());
+    if lookup_instance_compartment {
+        op = &reads["compute instance get"];
+    }
     let mut lookup_rover_node = op.lookup_rover_node;
     if lookup_rover_node {
         op = &reads["rover node show"];
@@ -566,7 +573,7 @@ pub fn execute<'a>(
             body = crate::body::serialize(op, &params)?.map(String::into_bytes);
         }
         let head = object_probe && !lookup_namespace;
-        if !database_list {
+        if !database_list && !lookup_instance_compartment {
             if let Some(limit) = total
                 .map(|n| n - rows.len() as i64)
                 .map(|n| n.min(size.unwrap_or(i64::MAX)))
@@ -640,7 +647,7 @@ pub fn execute<'a>(
                 .set("date", &date)
                 .set("opc-request-id", &request_id)
                 .set("authorization", &auth)
-                .set("accept", "application/json")
+                .set("accept", op.accept.unwrap_or("application/json"))
                 .set("content-type", content_type);
             if let Some(id) = object_request_id
                 .as_ref()
@@ -836,6 +843,12 @@ pub fn execute<'a>(
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        if lookup_instance_compartment {
+            set_instance_compartment(&mut params, &data);
+            lookup_instance_compartment = false;
+            op = operation;
+            continue;
+        }
         if database_list && !database_listing_databases {
             database_home_ids.extend(
                 data.as_array()
@@ -980,7 +993,7 @@ pub fn execute<'a>(
                 vec![serde_json::Value::Array(workloads).to_string()],
             );
             params.remove("type");
-            body = crate::body::serialize(operation, &params)?.map(String::into_bytes);
+            body = Some(serialize_rover_workloads(operation, &params));
             pre_request_stdout = operation
                 .pre_request_stdout_if_empty
                 .map(|(_, message)| message);
@@ -1229,6 +1242,19 @@ pub fn execute<'a>(
     }
 }
 
+fn set_instance_compartment(params: &mut crate::parameters::Values, data: &serde_json::Value) {
+    if let Some(compartment_id) = data["compartment-id"].as_str() {
+        params.insert("compartment_id".into(), vec![compartment_id.to_owned()]);
+    }
+}
+
+fn serialize_rover_workloads(operation: &Operation, params: &crate::parameters::Values) -> Vec<u8> {
+    crate::body::serialize(operation, params)
+        .expect("constructed Rover workload JSON is valid")
+        .expect("Rover workload operation has a request body")
+        .into_bytes()
+}
+
 fn read_body(mut input: impl std::io::Read) -> Result<String> {
     let mut text = String::new();
     input.read_to_string(&mut text)?;
@@ -1291,5 +1317,31 @@ mod tests {
     fn failed_reads_are_propagated() {
         assert!(read_body(&b"\xff"[..]).is_err());
         assert_eq!(read_body(&b"hello"[..]).unwrap(), "hello");
+    }
+
+    #[test]
+    fn instance_lookup_carries_compartment_into_list_request() {
+        let mut params = crate::parameters::Values::new();
+        set_instance_compartment(
+            &mut params,
+            &serde_json::json!({"compartment-id": "compartment-1"}),
+        );
+        assert_eq!(params["compartment_id"], ["compartment-1"]);
+        set_instance_compartment(&mut params, &serde_json::json!({}));
+        assert_eq!(params["compartment_id"], ["compartment-1"]);
+    }
+
+    #[test]
+    fn rover_workloads_serialize_into_the_generated_request_body() {
+        let operation = crate::operation::generated("rover node add-workload").unwrap();
+        let mut params = crate::parameters::Values::new();
+        params.insert("node_id".into(), vec!["node-1".into()]);
+        params.insert(
+            "node_workloads".into(),
+            vec![r#"[{"workloadType":"BUCKET","id":"bucket-1"}]"#.into()],
+        );
+        let body = serialize_rover_workloads(&operation, &params);
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["nodeWorkloads"][0]["id"], "bucket-1");
     }
 }

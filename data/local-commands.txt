@@ -1,3 +1,4 @@
 profile current
 profile list
 profile diagnose
+compute volume-attachment list

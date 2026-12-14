@@ -218,3 +218,107 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(path: &std::path::Path) -> Vec<String> {
+        vec!["--config-file".into(), path.display().to_string()]
+    }
+
+    #[test]
+    fn list_profiles_auth_status_and_output_modes() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        fs::write(
+            &config,
+            "# comment\n[DEFAULT]\nregion = us-phoenix-1\nuser = user-id\nfingerprint = aa:bb\nkey_file = Cargo.toml\n[Token]\nsecurity_token_file = token\n[Delegated]\ndelegation_token_file = token\n[Empty]\nunknown = value\n",
+        )
+        .unwrap();
+        assert_eq!(run(&args(&config), Some("Token")), ExitCode::SUCCESS);
+        assert_eq!(run(&args(&config), Some("Delegated")), ExitCode::SUCCESS);
+        assert_eq!(run(&args(&config), Some("Empty")), ExitCode::SUCCESS);
+        let mut table = args(&config);
+        table.push("--output".into());
+        table.push("table".into());
+        assert_eq!(run(&table, None), ExitCode::SUCCESS);
+        let mut query = args(&config);
+        query.extend(["--query".into(), "[].name".into(), "--raw-output".into()]);
+        assert_eq!(run(&query, None), ExitCode::SUCCESS);
+        let mut invalid_query = args(&config);
+        invalid_query.extend(["--query".into(), "not valid [".into()]);
+        assert_eq!(run(&invalid_query, None), ExitCode::FAILURE);
+        let malformed = dir.path().join("malformed");
+        fs::write(&malformed, "not a config line\n").unwrap();
+        assert_eq!(run(&args(&malformed), None), ExitCode::FAILURE);
+        let section_only = dir.path().join("section-only");
+        fs::write(&section_only, "[Empty]\ncustom=value\n").unwrap();
+        assert_eq!(run(&args(&section_only), None), ExitCode::SUCCESS);
+        assert_eq!(
+            run(&args(&dir.path().join("missing")), None),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn parser_and_path_helpers_cover_valid_and_invalid_configs() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        assert_eq!(
+            option(&["--x".into(), "a".into(), "--x".into(), "b".into()], "--x").as_deref(),
+            Some("b")
+        );
+        assert!(expand("relative").ends_with("relative"));
+        assert!(expand("~/relative").ends_with("relative"));
+        let mut values = Map::new();
+        assert_eq!(status(&values, "file"), "not_configured");
+        values.insert("file".into(), Value::String(String::new()));
+        assert_eq!(status(&values, "file"), "not_configured");
+        values.insert("file".into(), Value::String("Cargo.toml".into()));
+        assert_eq!(status(&values, "file"), "present");
+        values.insert("file".into(), Value::String("missing-file".into()));
+        assert_eq!(status(&values, "file"), "missing");
+        assert!(parse("[DEFAULT]\nkey=value\n[Lab]\nkey: value\n").is_ok());
+        assert!(parse("key=value\n").is_err());
+        assert!(parse("[Lab]\na\n").is_err());
+        assert!(parse("[Lab]\n=bad\n").is_err());
+        assert!(parse("[Lab]\na=1\na=2\n").is_err());
+        assert!(parse("[Lab]\na=1\n[Lab]\n").is_err());
+        let defaults = parse("[DEFAULT]\na=1\n").unwrap().0;
+        let own = parse("[Lab]\nb=2\n").unwrap().1.remove(0).1;
+        assert_eq!(merged(&defaults, &own).len(), 2);
+    }
+
+    #[test]
+    fn config_path_supports_environment_and_legacy_fallbacks() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let alternate = home.path().join("alternate-config");
+        fs::write(&alternate, "[Lab]\nregion=us-phoenix-1\n").unwrap();
+        let fallback = home.path().join(".oraclebmc/config");
+        fs::create_dir_all(fallback.parent().unwrap()).unwrap();
+        fs::write(&fallback, "[Lab]\nregion=us-phoenix-1\n").unwrap();
+        let env = crate::ProfileEnvGuard::new(&["HOME", "OCI_CLI_CONFIG_FILE", "OCI_CONFIG_FILE"]);
+        env.set("HOME", home.path());
+        env.set("OCI_CLI_CONFIG_FILE", &alternate);
+        env.remove("OCI_CONFIG_FILE");
+        assert_eq!(config_path(&[]).1, alternate);
+        env.remove("OCI_CLI_CONFIG_FILE");
+        env.set("OCI_CONFIG_FILE", home.path().join("alternate-config"));
+        assert_eq!(config_path(&[]).1, home.path().join("alternate-config"));
+        env.set("OCI_CONFIG_FILE", "");
+        assert_eq!(config_path(&[]).1, fallback);
+        env.remove("OCI_CONFIG_FILE");
+        assert_eq!(config_path(&[]).1, fallback);
+        assert!(config_path(&["--config-file".into(), "~/explicit".into()])
+            .1
+            .ends_with("explicit"));
+        let empty_home = tempfile::tempdir().unwrap();
+        env.set("HOME", empty_home.path());
+        assert_eq!(config_path(&[]).1, empty_home.path().join(".oci/config"));
+        env.remove("HOME");
+        assert_eq!(config_path(&[]).1, PathBuf::from("~/.oci/config"));
+        assert!(expand("~/relative").ends_with("relative"));
+    }
+}

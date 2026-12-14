@@ -33,6 +33,45 @@ mod table;
 mod template;
 mod transport;
 mod waiter;
+
+#[cfg(test)]
+pub(crate) static PROFILE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub(crate) struct ProfileEnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
+
+#[cfg(test)]
+impl ProfileEnvGuard {
+    pub(crate) fn new(names: &[&'static str]) -> Self {
+        Self(
+            names
+                .iter()
+                .map(|name| (*name, std::env::var_os(name)))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn set(&self, name: &'static str, value: impl AsRef<std::ffi::OsStr>) {
+        unsafe { std::env::set_var(name, value) };
+    }
+
+    pub(crate) fn remove(&self, name: &'static str) {
+        unsafe { std::env::remove_var(name) };
+    }
+}
+
+#[cfg(test)]
+impl Drop for ProfileEnvGuard {
+    fn drop(&mut self) {
+        for (name, value) in &self.0 {
+            if let Some(value) = value {
+                unsafe { std::env::set_var(name, value) };
+            } else {
+                unsafe { std::env::remove_var(name) };
+            }
+        }
+    }
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod regions;
 mod release;
@@ -154,6 +193,7 @@ fn main() -> ExitCode {
         }
     }
     register_rover_node_read(leaf, &mut operations);
+    register_volume_attachment_list(leaf, &mut operations);
     let op = match leaf {
         Some(known) => match operations.get(known) {
             Some(op) => op,
@@ -186,6 +226,17 @@ fn main() -> ExitCode {
         && values.contains_key("file") == values.contains_key("local_file")
     {
         eprintln!("UsageError: Specify exactly one of --file or --local-file");
+        return ExitCode::FAILURE;
+    }
+    if path == "compute volume-attachment list"
+        && !values
+            .get("compartment_id")
+            .is_some_and(|value| !value[0].is_empty())
+        && !values
+            .get("instance_id")
+            .is_some_and(|value| !value[0].is_empty())
+    {
+        eprintln!("UsageError: Either --compartment-id or --instance-id has to be provided");
         return ExitCode::FAILURE;
     }
     if matches!(op.name, "put_attachment" | "put_awr_hub_object") {
@@ -489,10 +540,43 @@ fn register_rover_node_read(
     operations: &mut std::collections::HashMap<&'static str, operation::Operation>,
 ) {
     if leaf == Some("rover node add-workload") {
-        if let Some(operation) = operation::generated("rover node show") {
-            operations.insert("rover node show", operation);
-        }
+        let operation = operation::generated("rover node show")
+            .expect("generated rover node reader is available");
+        operations.insert("rover node show", operation);
     }
+}
+
+fn register_volume_attachment_list(
+    leaf: Option<&str>,
+    operations: &mut std::collections::HashMap<&'static str, operation::Operation>,
+) {
+    if leaf != Some("compute volume-attachment list") {
+        return;
+    }
+    let mut operation = operation::generated("compute volume-attachment attach")
+        .expect("generated volume attachment operation is available");
+    operation.method = "GET";
+    operation.body.clear();
+    operation.name = "list_volume_attachments";
+    operation.path = "/20160918/volumeAttachments";
+    operation.path_params.clear();
+    operation.response = operation::Response::Array;
+    operation.query = vec![
+        ("availabilityDomain", "availability_domain"),
+        ("compartmentId", "compartment_id"),
+        ("limit", "limit"),
+        ("page", "page"),
+        ("instanceId", "instance_id"),
+        ("volumeId", "volume_id"),
+    ];
+    operation.headers.clear();
+    operation.accept = Some("application/json, application/x-json-stream");
+    operation.lookup_compute_instance_compartment = true;
+    operation.paginate = true;
+    operations.insert("compute volume-attachment list", operation);
+    let instance = operation::generated("compute instance get")
+        .expect("generated compute instance reader is available");
+    operations.insert("compute instance get", instance);
 }
 
 #[test]
@@ -514,6 +598,22 @@ fn rover_node_workload_registers_its_generated_reader() {
     let mut unrelated = operation::registry();
     register_rover_node_read(Some("rover node update"), &mut unrelated);
     assert!(!unrelated.contains_key("rover node show"));
+}
+
+#[test]
+fn volume_attachment_list_registers_its_generated_operations() {
+    let mut operations = operation::registry();
+    register_volume_attachment_list(Some("compute volume-attachment list"), &mut operations);
+    let list = operations.get("compute volume-attachment list").unwrap();
+    assert_eq!(list.method, "GET");
+    assert_eq!(list.path, "/20160918/volumeAttachments");
+    assert_eq!(
+        list.accept,
+        Some("application/json, application/x-json-stream")
+    );
+    assert!(list.lookup_compute_instance_compartment);
+    assert!(operations.contains_key("compute instance get"));
+    register_volume_attachment_list(None, &mut operations);
 }
 
 fn confirm(message: &str) -> bool {

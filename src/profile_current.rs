@@ -132,3 +132,78 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
     );
     ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(path: &std::path::Path) -> Vec<String> {
+        vec!["--config-file".into(), path.display().to_string()]
+    }
+
+    #[test]
+    fn current_profiles_and_errors() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        fs::write(
+            &config,
+            "# comment\n[DEFAULT]\nregion = us-phoenix-1\nkey_file = Cargo.toml\n[Lab]\nuser = user-id\n[Other]\nignored malformed line\nsecurity_token_file = token\n",
+        )
+        .unwrap();
+        assert_eq!(run(&args(&config), None), ExitCode::SUCCESS);
+        assert_eq!(run(&args(&config), Some("Lab")), ExitCode::SUCCESS);
+        assert_eq!(run(&args(&config), Some("Other")), ExitCode::SUCCESS);
+        assert_eq!(run(&args(&config), Some("Missing")), ExitCode::FAILURE);
+        assert_eq!(
+            run(&args(&dir.path().join("missing")), None),
+            ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn current_option_path_and_status_helpers() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = crate::ProfileEnvGuard::new(&["HOME"]);
+        assert_eq!(
+            option(
+                &["--x".into(), "first".into(), "--x".into(), "last".into()],
+                "--x"
+            )
+            .as_deref(),
+            Some("last")
+        );
+        assert!(expand("relative").ends_with("relative"));
+        assert!(expand("~/relative").ends_with("relative"));
+        env.remove("HOME");
+        assert_eq!(expand("~/relative"), PathBuf::from("~/relative"));
+        assert_eq!(status(None), "not_configured");
+        assert_eq!(status(Some("Cargo.toml")), "present");
+        assert_eq!(status(Some("missing-file")), "missing");
+    }
+
+    #[test]
+    fn current_reads_config_profile_and_auth_from_environment() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        fs::write(
+            &config,
+            "[DEFAULT]\nregion=us-phoenix-1\n[Lab]\nsecurity_token_file=token\n",
+        )
+        .unwrap();
+        let env = crate::ProfileEnvGuard::new(&[
+            "HOME",
+            "OCI_CLI_CONFIG_FILE",
+            "OCI_CLI_PROFILE",
+            "OCI_CLI_AUTH",
+        ]);
+        env.set("HOME", dir.path());
+        env.set("OCI_CLI_CONFIG_FILE", &config);
+        env.set("OCI_CLI_PROFILE", "Lab");
+        env.remove("OCI_CLI_AUTH");
+        assert_eq!(run(&[], None), ExitCode::SUCCESS);
+        env.remove("OCI_CLI_CONFIG_FILE");
+        assert_eq!(run(&[], None), ExitCode::FAILURE);
+    }
+}

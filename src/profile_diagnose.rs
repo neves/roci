@@ -267,20 +267,159 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
         "effective-auth-type": effective_auth,
         "findings": findings
     });
-    if let (Some(details), Some(object)) = (details, document.as_object_mut()) {
-        if let Some(details) = details.as_object() {
-            object.extend(details.clone());
-        }
+    if let Some(details) = details {
+        document
+            .as_object_mut()
+            .expect("profile diagnosis is an object")
+            .extend(
+                details
+                    .as_object()
+                    .expect("profile details are an object")
+                    .clone(),
+            );
     }
     let mut output = Vec::new();
-    match crate::output::write_envelope(&mut output, document, &crate::output::Format::default()) {
-        Ok(()) => {
-            print!("{}", String::from_utf8_lossy(&output));
+    crate::output::write_envelope(&mut output, document, &crate::output::Format::default())
+        .expect("serialize profile diagnosis");
+    print!("{}", String::from_utf8_lossy(&output));
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_config(config: &str, profile: Option<&str>, extra: &[&str]) -> ExitCode {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config");
+        std::fs::write(&path, config).unwrap();
+        let mut args = vec!["--config-file".into(), path.display().to_string()];
+        args.extend(extra.iter().map(|arg| (*arg).into()));
+        run(&args, profile)
+    }
+
+    #[test]
+    fn diagnose_auth_findings_and_config_errors() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        assert_eq!(run_config("[Lab]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n", Some("Lab"), &[]), ExitCode::SUCCESS);
+        assert_eq!(
+            run_config(
+                "[Lab]\nregion=us-phoenix-1\nsecurity_token_file=missing\n",
+                Some("Lab"),
+                &[]
+            ),
             ExitCode::SUCCESS
-        }
-        Err(error) => {
-            println!("{error}");
+        );
+        assert_eq!(
+            run_config(
+                "[Lab]\nregion=us-phoenix-1\ndelegation_token_file=missing\n",
+                Some("Lab"),
+                &["--auth", "instance_obo_user"]
+            ),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(run_config("[Lab]\n", Some("Lab"), &[]), ExitCode::SUCCESS);
+        assert_eq!(
+            run_config(
+                "[Lab]\nregion=us-phoenix-1\n",
+                Some("Lab"),
+                &["--auth", "custom"]
+            ),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(run_config("[Lab]\nregion=us-phoenix-1\nsecurity_token_file=token\ndelegation_token_file=delegation\nuser=u\nfingerprint=f\n", Some("Lab"), &[]), ExitCode::SUCCESS);
+        assert_eq!(run_config("[Lab]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n", Some("Missing"), &[]), ExitCode::SUCCESS);
+        assert_eq!(
+            run_config(
+                "[Lab]\nregion=us-phoenix-1\n",
+                Some("Lab"),
+                &["--region", "us-ashburn-1", "--auth", "security_token"]
+            ),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            run_config(
+                "[Lab]\nregion=us-phoenix-1\n",
+                Some("Lab"),
+                &["--config-file", "missing"]
+            ),
             ExitCode::FAILURE
-        }
+        );
+    }
+
+    #[test]
+    fn diagnose_helper_branches() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = crate::ProfileEnvGuard::new(&["HOME"]);
+        let basic = finding("info", "code", "message".into(), None, None);
+        assert!(basic.get("field").is_none());
+        let detailed = finding("error", "code", "message".into(), Some("key"), Some("path"));
+        assert_eq!(detailed["path"], "path");
+        assert!(str_value(&Map::new(), "missing").is_none());
+        let mut values = Map::new();
+        values.insert("empty".into(), json!(""));
+        assert!(str_value(&values, "empty").is_none());
+        values.insert("value".into(), json!("present"));
+        assert_eq!(str_value(&values, "value").as_deref(), Some("present"));
+        assert_eq!(resolved_file("relative"), "relative");
+        assert!(resolved_file("~/relative").ends_with("relative"));
+        env.remove("HOME");
+        assert_eq!(resolved_file("~/relative"), "~/relative");
+        assert_eq!(auth_type(None), "unknown");
+        assert_eq!(auth_type(Some(&Map::new())), "unknown");
+        values.insert("security_token_file".into(), json!("token"));
+        assert_eq!(auth_type(Some(&values)), "security_token");
+        values.remove("security_token_file");
+        values.insert("delegation_token_file".into(), json!("token"));
+        assert_eq!(auth_type(Some(&values)), "instance_obo_user");
+        values.remove("delegation_token_file");
+        values.insert("user".into(), json!("u"));
+        assert_eq!(auth_type(Some(&values)), "api_key");
+    }
+
+    #[test]
+    fn diagnose_environment_fallbacks_and_overrides() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let fallback = home.path().join(".oraclebmc/config");
+        std::fs::create_dir_all(fallback.parent().unwrap()).unwrap();
+        std::fs::write(
+            &fallback,
+            "[Lab]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n",
+        )
+        .unwrap();
+        let env = crate::ProfileEnvGuard::new(&[
+            "HOME",
+            "OCI_CLI_CONFIG_FILE",
+            "OCI_CONFIG_FILE",
+            "OCI_CLI_PROFILE",
+            "OCI_CLI_REGION",
+            "OCI_CLI_AUTH",
+        ]);
+        env.set("HOME", home.path());
+        env.remove("OCI_CLI_CONFIG_FILE");
+        env.remove("OCI_CONFIG_FILE");
+        env.set("OCI_CLI_PROFILE", "Lab");
+        env.set("OCI_CLI_REGION", "us-ashburn-1");
+        env.set("OCI_CLI_AUTH", "custom");
+        assert_eq!(run(&[], None), ExitCode::SUCCESS);
+        env.set("OCI_CLI_AUTH", "api_key");
+        env.set("OCI_CLI_REGION", "us-phoenix-1");
+        assert_eq!(run(&[], None), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn diagnose_defaults_to_default_profile() {
+        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = crate::ProfileEnvGuard::new(&["OCI_CLI_PROFILE"]);
+        env.remove("OCI_CLI_PROFILE");
+        assert_eq!(
+            run_config(
+                "[DEFAULT]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n",
+                None,
+                &[]
+            ),
+            ExitCode::SUCCESS
+        );
     }
 }

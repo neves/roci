@@ -43,7 +43,9 @@ fn versions() -> Vec<Case> {
 }
 
 fn check(case: &Case) -> Result<(), String> {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    let executable =
+        std::env::var_os("ROCI_TEST_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_roci").into());
+    let mut command = Command::new(executable);
     command.env_clear();
     let mut files = Vec::new();
     let mut file_paths = std::collections::BTreeMap::new();

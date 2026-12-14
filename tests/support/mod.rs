@@ -22,6 +22,8 @@ pub struct Page {
     #[serde(default)]
     method: Option<String>,
     #[serde(default)]
+    headers: std::collections::HashMap<String, String>,
+    #[serde(default)]
     body: String,
     next: Option<String>,
 }
@@ -119,7 +121,12 @@ fn verify(
         ));
     }
     for (name, value) in [
-        ("accept", "application/json"),
+        (
+            "accept",
+            page.and_then(|page| page.headers.get("accept"))
+                .or_else(|| exchange.headers.get("accept"))
+                .map_or("application/json", String::as_str),
+        ),
         ("content-type", content_type),
         ("opc-client-retries", if no_retry { "" } else { "true" }),
     ] {
@@ -239,6 +246,7 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
                         path: "/n".into(),
                         reply: serde_json::Value::Null,
                         method: Some("GET".into()),
+                        headers: std::collections::HashMap::new(),
                         body: String::new(),
                         next: None,
                     };

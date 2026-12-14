@@ -5,6 +5,11 @@
     "cases": "version.json"
   },
   {
+    "key": "compute volume-attachment list",
+    "kind": "leaf",
+    "cases": "compute-volume-attachment-list.json"
+  },
+  {
     "key": "profile diagnose",
     "kind": "leaf",
     "cases": "profile-diagnose.json"
