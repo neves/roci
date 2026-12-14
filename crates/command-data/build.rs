@@ -1,4 +1,5 @@
 use std::{env, fs, path::PathBuf};
+
 fn main() {
     println!("cargo:rerun-if-changed=../../data/commands.txt");
     let text = fs::read_to_string("../../data/commands.txt").unwrap();
@@ -17,20 +18,23 @@ fn main() {
 
     println!("cargo:rerun-if-changed=../../data/generated.tsv");
     let generated = fs::read_to_string("../../data/generated.tsv").unwrap();
-    let mut records = String::new();
+    let mut paths = String::new();
+    let mut records = Vec::new();
     let mut ranges = Vec::new();
     let mut previous = "";
     for line in generated.lines() {
         let (path, operation) = line.split_once('\t').unwrap();
         assert!(previous < path, "duplicate or unordered operation {path}");
-        let start = u32::try_from(records.len()).unwrap();
-        records.push_str(path);
-        let separator = u32::try_from(records.len()).unwrap();
-        records.push_str(operation);
-        let end = u32::try_from(records.len()).unwrap();
-        ranges.push([start, separator, end]);
+        let path_start = u32::try_from(paths.len()).unwrap();
+        paths.push_str(path);
+        let path_end = u32::try_from(paths.len()).unwrap();
+        let record_start = u32::try_from(records.len()).unwrap();
+        records.extend(lz4_flex::block::compress_prepend_size(operation.as_bytes()));
+        let record_end = u32::try_from(records.len()).unwrap();
+        ranges.push([path_start, path_end, record_start, record_end]);
         previous = path;
     }
+    fs::write(dir.join("generated-paths"), paths).unwrap();
     fs::write(dir.join("generated"), records).unwrap();
     fs::write(dir.join("generated-ranges.rs"), format!("&{ranges:?}")).unwrap();
 

@@ -3,3 +3,9 @@ name = "roci-command-data"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+[dependencies]
+lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-decode", "safe-encode", "checked-decode"] }
+
+[build-dependencies]
+lz4_flex = { version = "0.14", default-features = false, features = ["alloc", "safe-decode", "safe-encode", "checked-decode"] }

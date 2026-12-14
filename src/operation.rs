@@ -1,4 +1,4 @@
-use roci_command_data::{GENERATED_DATA, GENERATED_RANGES};
+use roci_command_data::{generated_record, GENERATED_PATHS, GENERATED_RANGES};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -218,27 +218,22 @@ fn encode(value: &str) -> String {
     encoded.replace('*', "%2A").replace("%7E", "~")
 }
 
-fn generated_path([start, separator, _]: [u32; 3]) -> &'static str {
-    &GENERATED_DATA[start as usize..separator as usize]
-}
-
-fn generated_record([_, separator, end]: [u32; 3]) -> &'static str {
-    &GENERATED_DATA[separator as usize..end as usize]
+fn generated_path([start, end, ..]: [u32; 4]) -> &'static str {
+    &GENERATED_PATHS[start as usize..end as usize]
 }
 
 pub fn generated(path: &str) -> Option<Operation> {
     let index = GENERATED_RANGES
         .binary_search_by(|&range| generated_path(range).cmp(path))
         .ok()?;
-    let record = generated_record(GENERATED_RANGES[index]);
-    Some(serde_json::from_str(record).expect("validated generated operation"))
+    Some(serde_json::from_str(generated_record(index)).expect("validated generated operation"))
 }
 
 #[test]
 fn generated_routes_have_required_path_parameters() {
-    for &range in GENERATED_RANGES {
+    for (index, &range) in GENERATED_RANGES.iter().enumerate() {
         let path = generated_path(range);
         assert_eq!(crate::index::lookup(path), Some(path));
-        let _: Operation = serde_json::from_str(generated_record(range)).unwrap();
+        let _: Operation = serde_json::from_str(generated_record(index)).unwrap();
     }
 }
