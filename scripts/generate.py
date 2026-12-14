@@ -416,6 +416,7 @@ def generate(row):
     }
     lookup_db_home = path.startswith("db patch") and path.endswith(" by-database")
     database_list = path == "db database list"
+    rover_approval = path == "rover node request-approval"
     if database_list:
         row["operation"] = "list_databases"
         row["response"] = "list[DatabaseSummary]"
@@ -450,6 +451,7 @@ def generate(row):
     command = cli
     for word in words:
         command = command.commands[word]
+    rover_module = inspect.unwrap(command.callback).__globals__.get("rovernode_cli")
     options = [parameters.option(p) for p in command.params if p.name != "help"]
     # Capture the public command but derive wire fields from the generated
     # operation it invokes. Translate the wrapper's kwargs back to CLI names.
@@ -656,6 +658,13 @@ def generate(row):
             required.insert(0, next(p for p in options if p["name"] == namespace))
     if path == "os private-endpoint update" and not any(p["name"]=="namespace_name" for p in required):
         required.insert(0,next(p for p in options if p["name"]=="namespace_name"))
+    if rover_approval:
+        command = rover_module.update_rover_node
+        info = classify(command)
+        assert info[-1] == "direct"
+        row = dict(row, **dict(zip(("spec", "client", "operation", "verb", "response"), info[2:7])))
+        rename["rover_node_id"] = "node_id"
+        fixed.update(lifecycle_state="ACTIVE", lifecycle_state_details="PENDING_APPROVAL")
     write = row["verb"] in ("POST", "PUT", "PATCH")
     if write:
         confirmation = any(p["name"] == "force" for p in options)
@@ -741,6 +750,10 @@ def generate(row):
             op["no_payload"] = True
         elif path == "iam group add-user":
             op["body"] = [("userId", "user_id", "str"), ("groupId", "group_id", "str")]
+        elif rover_approval:
+            op["body"] = [("lifecycleState", "lifecycle_state", "str"),
+                          ("lifecycleStateDetails", "lifecycle_state_details", "str")]
+            op["pre_request_stdout"] = "Changing the state of the rover node to PENDING_APPROVAL"
         elif re.fullmatch(r"iam tag(-namespace)? (retire|reactivate)", path):
             fixed["is_retired"] = str(path.endswith(" retire")).lower()
             op["body"] = [("isRetired", "is_retired", "bool")]
@@ -1091,7 +1104,8 @@ def generate(row):
     if certificate or download or (response == "Empty" and not case["stdout"]):
         return op, case
     envelope = {"data": expected["items"], "prefixes": []} if object_list or object_versions else {"data": expected}
-    if json.loads(case["stdout"]) != envelope:
+    rendered = case["stdout"].split("\n", 1)[1] if rover_approval else case["stdout"]
+    if json.loads(rendered) != envelope:
         return "response conversion"
     return op, case
 

@@ -247,6 +247,7 @@ unsupported spec shapes so new commands cannot be silently skipped.
 - [x] **R37at** Project Data Integration schedule frequency response variants.
 - [x] **R37au** Resolve the database home before Database patch and patch-history requests.
 - [x] **R37av** List Databases by resolving DB homes, then listing their Databases with reference filters and limits.
+- [x] **R37aw** Replay Rover node approval through the shared node update operation.
 - [ ] **R37** Implement the most common missing program operation on one
   representative leaf. Repeat with a new checkbox per operation until no
   shared program gaps remain. Recheck all affected leaves after each change.

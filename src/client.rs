@@ -199,6 +199,7 @@ pub fn execute<'a>(
             | "update_log_analytics_log_group"
     );
     let stdout_errors = op.stdout_errors;
+    let mut pre_request_stdout = op.pre_request_stdout;
     if object_copy
         && !args.contains_key("destination_region")
         && args.contains_key("namespace_name")
@@ -569,6 +570,9 @@ pub fn execute<'a>(
             op.target(&params)
         };
         crate::endpoint::set_target(&mut url, &target);
+        if let Some(message) = pre_request_stdout.take() {
+            println!("{message}");
+        }
         let host = &url[Position::BeforeHost..Position::AfterPort];
         let start = std::time::Instant::now();
         let limit = if opts.no_retry {

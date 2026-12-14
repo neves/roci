@@ -4340,6 +4340,16 @@ fn database_list_follows_home_pages_before_rendering() {
 }
 
 #[test]
+fn rover_node_request_approval_uses_fixed_update_state() {
+    let row = include_str!("generated.tsv")
+        .lines()
+        .find(|line| line.starts_with("rover node request-approval\t"))
+        .unwrap();
+    let case: Case = serde_json::from_str(row.split_once('\t').unwrap().1).unwrap();
+    check(&case).unwrap();
+}
+
+#[test]
 fn database_list_filters_lifecycle_state_across_all_homes_under_limit() {
     let case: Case = serde_json::from_value(serde_json::json!({
         "id":"database-list-lifecycle-state-limit",

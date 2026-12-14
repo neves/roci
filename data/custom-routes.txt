@@ -939,6 +939,7 @@ rover node change-compartment
 rover node delete
 rover node get-certificate
 rover node get-encryption-key
+rover node request-approval
 rover node show
 rover standalone-cluster change-compartment
 rover standalone-cluster delete
