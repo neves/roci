@@ -1,5 +1,5 @@
 mod support;
-use std::process::Command;
+use std::process::{Command, Output};
 
 #[test]
 fn required_version_cases_are_present() {
@@ -43,6 +43,13 @@ fn versions() -> Vec<Case> {
 }
 
 fn check(case: &Case) -> Result<(), String> {
+    check_with(case, support::run)
+}
+
+fn check_with(
+    case: &Case,
+    replay: impl FnOnce(&mut Command, &support::Exchange) -> Result<Output, String>,
+) -> Result<(), String> {
     let executable =
         std::env::var_os("ROCI_TEST_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_roci").into());
     let mut command = Command::new(executable);
@@ -88,7 +95,7 @@ fn check(case: &Case) -> Result<(), String> {
     }
     let observed = match &case.request {
         Some(exchange) => {
-            support::run(&mut command, exchange).map_err(|e| format!("{}: {e}", case.id))?
+            replay(&mut command, exchange).map_err(|e| format!("{}: {e}", case.id))?
         }
         None if case.request_only => return Err("request-only case without exchange".into()),
         None => command.output().expect("execute roci"),
@@ -245,41 +252,29 @@ fn manifest_status() {
         .collect();
     let mut keys = BTreeSet::new();
     let mut ids = BTreeSet::new();
-    let mut report = Report::default();
+    let mut suites = Vec::new();
     for entry in entries {
         assert!(
             keys.insert(entry.key.clone()),
             "duplicate key {}",
             entry.key
         );
-        let mut outcomes = vec![];
-        if let Some(file) = entry.cases {
+        let cases = if let Some(file) = entry.cases {
             let path = dir.join(&file);
             assert!(files.remove(&path), "missing or duplicate suite {file}");
             let cases: Vec<Case> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
             assert!(!cases.is_empty(), "empty suite {file}");
-            for case in cases {
+            for case in &cases {
                 assert!(ids.insert(case.id.clone()), "duplicate case {}", case.id);
                 if matches!(entry.kind, Kind::ErrorOnly) {
                     assert!(case.exit_code != 0 && case.request.is_none() && !case.request_only);
                 }
-                match check(&case) {
-                    Ok(()) => {
-                        println!("PASS {}", case.id);
-                        outcomes.push(if case.request_only {
-                            Outcome::RequestOnly
-                        } else {
-                            Outcome::Full
-                        });
-                    }
-                    Err(err) => {
-                        eprintln!("FAIL {err}");
-                        outcomes.push(Outcome::Failed);
-                    }
-                }
             }
-        }
-        report.record(&entry.key, entry.kind, &outcomes);
+            cases
+        } else {
+            Vec::new()
+        };
+        suites.push((entry.key, entry.kind, cases));
     }
     let mut generated = Vec::new();
     for line in include_str!("generated.tsv").lines() {
@@ -294,6 +289,9 @@ fn manifest_status() {
         assert!(case.argv.join(" ").starts_with(name));
         generated.push((name, case));
     }
+    assert!(files.is_empty(), "unregistered suites {files:?}");
+    assert!(!ids.is_empty(), "no cases registered");
+    let mut report = Report::default();
     std::thread::scope(|scope| {
         let workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
@@ -302,13 +300,41 @@ fn manifest_status() {
         let handles: Vec<_> = chunks
             .map(|chunk| {
                 scope.spawn(|| {
+                    // tiny_http starts a connection pool for each server and its
+                    // worker threads can linger after the server is dropped.
+                    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
                     chunk
                         .iter()
-                        .map(|(name, case)| (*name, check(case)))
+                        .map(|(name, case)| {
+                            let result = check_with(case, |command, exchange| {
+                                support::run_with_server(&server, command, exchange)
+                            });
+                            (*name, result)
+                        })
                         .collect::<Vec<_>>()
                 })
             })
             .collect();
+        for (key, kind, cases) in suites {
+            let outcomes = cases
+                .iter()
+                .map(|case| match check(case) {
+                    Ok(()) => {
+                        println!("PASS {}", case.id);
+                        if case.request_only {
+                            Outcome::RequestOnly
+                        } else {
+                            Outcome::Full
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("FAIL {err}");
+                        Outcome::Failed
+                    }
+                })
+                .collect::<Vec<_>>();
+            report.record(&key, kind, &outcomes);
+        }
         for handle in handles {
             for (name, result) in handle.join().unwrap() {
                 match result {
@@ -321,8 +347,6 @@ fn manifest_status() {
             }
         }
     });
-    assert!(files.is_empty(), "unregistered suites {files:?}");
-    assert!(!ids.is_empty(), "no cases executed");
     println!(
         "{} of {} cases passed, {} remaining",
         ids.len() - report.remaining,

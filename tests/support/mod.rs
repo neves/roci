@@ -194,6 +194,17 @@ fn verify(
 }
 
 pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String> {
+    let server = Server::http("127.0.0.1:0").unwrap();
+    run_with_server(&server, command, exchange)
+}
+
+// The caller must use the server for just one exchange at a time. The
+// request handler drains the server queue through the unblock sent after exit.
+pub fn run_with_server(
+    server: &Server,
+    command: &mut Command,
+    exchange: &Exchange,
+) -> Result<Output, String> {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oci");
     fs::create_dir(&dir).unwrap();
@@ -229,7 +240,6 @@ pub fn run(command: &mut Command, exchange: &Exchange) -> Result<Output, String>
         fs::set_permissions(dir.join(file), fs::Permissions::from_mode(0o600)).unwrap();
     }
     let no_retry = command.get_args().any(|arg| arg == "--no-retry");
-    let server = Server::http("127.0.0.1:0").unwrap();
     let host = server.server_addr().to_string();
     command
         .env("HOME", home.path())
