@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 pub type Values = BTreeMap<String, Vec<String>>;
-const SERVICES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/parameters.rs"));
+use roci_command_data::PARAMETERS as SERVICES;
 const TIP:&str="For OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.";
 
 #[derive(Default, Deserialize)]

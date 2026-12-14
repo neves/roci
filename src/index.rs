@@ -1,8 +1,7 @@
+use roci_command_data::{COMMAND_OFFSETS as OFFSETS, COMMAND_PATHS as PATHS};
+
 // Fixed-width offsets let dispatch search the embedded UTF-8 paths without
 // constructing a command tree or decoding any service metadata.
-const PATHS: &str = include_str!(concat!(env!("OUT_DIR"), "/commands"));
-const OFFSETS: &[u32] = include!(concat!(env!("OUT_DIR"), "/offsets.rs"));
-
 pub fn lookup(path: &str) -> Option<&'static str> {
     let entry = |pair: &[u32]| &PATHS[pair[0] as usize..pair[1] as usize];
     let mut low = 0;

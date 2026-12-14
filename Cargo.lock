@@ -839,6 +839,7 @@ dependencies = [
  "rand",
  "rcgen",
  "ring",
+ "roci-command-data",
  "rpassword",
  "rsa",
  "rustls-pki-types",
@@ -854,6 +855,10 @@ dependencies = [
  "x509-cert",
  "zeroize",
 ]
+
+[[package]]
+name = "roci-command-data"
+version = "0.1.0"
 
 [[package]]
 name = "rpassword"

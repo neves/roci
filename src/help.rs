@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-const SERVICES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/help.rs"));
+use roci_command_data::HELP as SERVICES;
 
 fn load(bytes: &[u8]) -> HashMap<String, String> {
     let decoded =

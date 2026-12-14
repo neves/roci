@@ -6,10 +6,11 @@ publish = false
 
 [profile.release]
 strip = true
-lto = true
+lto = "thin"
 panic = "abort"
 
 [dependencies]
+roci-command-data = { path = "crates/command-data" }
 tiny_http = "0.12"
 rand = "0.8"
 rsa = "0.9"

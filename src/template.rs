@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::collections::HashMap;
 
-const SERVICES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/templates.rs"));
+use roci_command_data::TEMPLATES as SERVICES;
 type Examples = HashMap<String, HashMap<String, Value>>;
 
 fn load(data: &[u8]) -> Examples {
