@@ -1518,6 +1518,26 @@ fn put_preserves_an_explicit_content_type() {
     succeeds(&out);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_download_stops_at_an_unreadable_local_subdirectory() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let blocked = root.path().join("blocked");
+    fs::create_dir(&blocked).unwrap();
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).unwrap();
+    let output = run_with_command(
+        command_without_privileged_file_access(),
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700)).unwrap();
+    fails(&output, "Permission denied");
+    assert!(blocked.is_dir());
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
