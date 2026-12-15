@@ -500,6 +500,27 @@ fn setup_config_does_not_write_a_profile_that_cannot_represent_the_key_path() {
     assert!(!home.join(".oci/config").exists());
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_config_keeps_a_config_path_created_during_key_staging() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = home.path().join(".oci");
+    let config = directory.join("config");
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", directory.join(".tmp"))
+        .env("ROCI_TEST_CREATE_DIRECTORY_BEFORE_WRITE", &config);
+    let output = run_setup(
+        command,
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n\n\nN/A\nN/A\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Is a directory"));
+    assert!(config.is_dir());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
