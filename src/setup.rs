@@ -11,7 +11,7 @@ use rsa::{
 };
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, IsTerminal, Read, Write},
+    io::{self, BufRead, BufReader, IsTerminal, Write},
     path::{Component, Path, PathBuf},
     process::ExitCode,
 };
@@ -291,6 +291,25 @@ fn write_key_pair(
         None
     };
     publish_file(public, public_path, public_exists)?;
+    publish_private_key(
+        private,
+        private_path,
+        private_exists,
+        public_path,
+        previous_public,
+    )?;
+    println!("Public key written to: {}", public_path.display());
+    println!("Private key written to: {}", private_path.display());
+    Ok(())
+}
+
+fn publish_private_key(
+    private: tempfile::NamedTempFile,
+    private_path: &Path,
+    private_exists: bool,
+    public_path: &Path,
+    previous_public: Option<tempfile::NamedTempFile>,
+) -> Result<()> {
     if let Err(error) = publish_file(private, private_path, private_exists) {
         let restored: Result<()> = match previous_public {
             Some(backup) => {
@@ -317,8 +336,6 @@ fn write_key_pair(
         })?;
         return Err(error);
     }
-    println!("Public key written to: {}", public_path.display());
-    println!("Private key written to: {}", private_path.display());
     Ok(())
 }
 
@@ -638,28 +655,40 @@ fn option<'a>(values: &'a Values, name: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+fn invalid_passphrase_file(name: &str, reason: &str) -> OptionUsage {
+    OptionUsage(format!(
+        "Invalid value for '--passphrase-file': '{name}': {reason}"
+    ))
+}
+
+fn passphrase_file_error(name: &str, error: io::Error) -> OptionUsage {
+    let reason = match error.kind() {
+        io::ErrorKind::NotFound => "No such file or directory",
+        io::ErrorKind::PermissionDenied => "Permission denied",
+        _ => return invalid_passphrase_file(name, &error.to_string()),
+    };
+    invalid_passphrase_file(name, reason)
+}
+
+fn stdin_passphrase(mut input: impl BufRead, terminal: bool, text: &mut String) -> io::Result<()> {
+    if terminal {
+        input.read_line(text)?;
+    } else {
+        input.read_to_string(text)?;
+    }
+    Ok(())
+}
+
 pub fn keys(values: &Values) -> Result<()> {
     let supplied = option(values, "passphrase").filter(|p| !p.is_empty());
     let file = option(values, "passphrase_file");
     let source = match file {
         None | Some("-") => None,
         Some(name) => {
-            let invalid = |reason: &str| {
-                OptionUsage(format!(
-                    "Invalid value for '--passphrase-file': '{name}': {reason}"
-                ))
-            };
             if Path::new(name).is_dir() {
-                return Err(invalid("Is a directory").into());
+                return Err(invalid_passphrase_file(name, "Is a directory").into());
             }
-            Some(fs::File::open(name).map_err(|error| {
-                let reason = match error.kind() {
-                    io::ErrorKind::NotFound => "No such file or directory",
-                    io::ErrorKind::PermissionDenied => "Permission denied",
-                    _ => return invalid(&error.to_string()),
-                };
-                invalid(reason)
-            })?)
+            Some(fs::File::open(name).map_err(|error| passphrase_file_error(name, error))?)
         }
     };
     let pass = match (supplied, file) {
@@ -674,10 +703,9 @@ pub fn keys(values: &Values) -> Result<()> {
             let mut text = Zeroizing::new(String::new());
             if let Some(file) = source {
                 BufReader::new(file).read_line(&mut text)?;
-            } else if io::stdin().is_terminal() {
-                io::stdin().read_line(&mut text)?;
             } else {
-                io::stdin().read_to_string(&mut text)?;
+                let stdin = io::stdin();
+                stdin_passphrase(stdin.lock(), stdin.is_terminal(), &mut text)?;
             }
             // Python text mode normalizes CRLF and CR, retaining the newline.
             if let Some(end) = text.find(['\r', '\n']) {
@@ -726,4 +754,132 @@ pub fn keys(values: &Values) -> Result<()> {
         fingerprint(&key.to_public_key())?
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_pair_checks_lock_and_detects_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("key.pem");
+        let public = dir.path().join("key_public.pem");
+        let lock = fs::File::create(dir.path().join(".roci-setup-keys.lock")).unwrap();
+        let key = session::session_key(2048).unwrap();
+
+        lock.lock().unwrap();
+        let write = || write_key_pair(&public, &private, &key, None, [false, false]);
+        assert!(write().unwrap_err().to_string().contains("Could not lock"));
+        assert!(!public.exists());
+        assert!(!private.exists());
+        lock.unlock().unwrap();
+
+        fs::write(&private, b"concurrent key").unwrap();
+        assert_eq!(
+            write().unwrap_err().to_string(),
+            "Key files changed during setup"
+        );
+        assert!(!public.exists());
+        assert_eq!(fs::read(&private).unwrap(), b"concurrent key");
+    }
+
+    #[test]
+    fn failed_private_publication_restores_or_removes_public_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let public = dir.path().join("public.pem");
+        let private = dir.path().join("private.pem");
+        fs::create_dir(&private).unwrap();
+
+        for previous in [Some(b"previous public".as_slice()), None] {
+            let backup = previous.map(|previous| stage_file(&public, previous).unwrap());
+            fs::write(&public, b"new public").unwrap();
+            let stage = stage_file(&private, b"private").unwrap();
+
+            assert!(publish_private_key(stage, &private, true, &public, backup).is_err());
+            assert!(private.is_dir());
+            if let Some(previous) = previous {
+                assert_eq!(fs::read(&public).unwrap(), previous);
+            } else {
+                assert!(!public.exists());
+            }
+        }
+    }
+
+    #[test]
+    fn failed_rollback_reports_both_paths_and_keeps_the_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let public = dir.path().join("public.pem");
+        let private = dir.path().join("private.pem");
+        fs::create_dir(&public).unwrap();
+        fs::create_dir(&private).unwrap();
+        let backup = stage_file(&public, b"previous public").unwrap();
+        let saved = backup.path().to_owned();
+        let stage = stage_file(&private, b"private").unwrap();
+
+        let error = publish_private_key(stage, &private, true, &public, Some(backup))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(&format!("Could not write {}", private.display())));
+        assert!(error.contains(&format!("restore {}", public.display())));
+        assert!(error.contains(&format!("previous public key saved at {}", saved.display())));
+        assert_eq!(fs::read(saved).unwrap(), b"previous public");
+    }
+
+    #[test]
+    fn config_rejects_line_breaks_in_serialized_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config {
+            path: dir.path().join("config"),
+            profile: "DEFAULT".into(),
+            existing: None,
+            update: ConfigUpdate::New,
+        };
+        for (path, pass) in [
+            ("key\nregion=bogus", None),
+            ("key", Some("a\rregion=bogus")),
+        ] {
+            let key = SigningKey {
+                path: path.into(),
+                fingerprint: "fixture".into(),
+                pass: pass.map(|value| Zeroizing::new(value.to_owned())),
+            };
+            assert_eq!(
+                config
+                    .stage("user", "tenant", "region", &key, true)
+                    .unwrap_err()
+                    .to_string(),
+                "Invalid config key path or passphrase"
+            );
+            assert!(!config.path.exists());
+        }
+    }
+
+    #[test]
+    fn passphrase_stdin_reads_a_terminal_line_without_waiting_for_eof() {
+        let mut input = &b"first line\nsecond line\n"[..];
+        let mut text = String::new();
+        stdin_passphrase(&mut input, true, &mut text).unwrap();
+        assert_eq!(text, "first line\n");
+        assert_eq!(input, b"second line\n");
+        text.clear();
+        stdin_passphrase(input, false, &mut text).unwrap();
+        assert_eq!(text, "second line\n");
+    }
+
+    #[test]
+    fn passphrase_file_reports_access_and_other_io_errors() {
+        assert_eq!(
+            passphrase_file_error("secret", io::ErrorKind::PermissionDenied.into()).to_string(),
+            "Invalid value for '--passphrase-file': 'secret': Permission denied"
+        );
+        assert_eq!(
+            passphrase_file_error("secret", io::Error::other("fixture error")).to_string(),
+            "Invalid value for '--passphrase-file': 'secret': fixture error"
+        );
+        assert_eq!(
+            validate_profile("").unwrap_err().to_string(),
+            "Profile name must be a non-empty string."
+        );
+    }
 }

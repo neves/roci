@@ -385,7 +385,7 @@ fn keys_validates_passphrase_sources_and_replaces_existing_keys() {
         let out = setup(home.path(), &setup_args, input);
         assert_eq!(out.status.code(), Some(2), "{out:?}");
         assert!(
-            String::from_utf8_lossy(&out.stderr).contains(expected),
+            String::from_utf8_lossy(&out.stdout).contains(expected),
             "{out:?}"
         );
     }
