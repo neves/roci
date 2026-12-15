@@ -276,8 +276,9 @@ unsupported spec shapes so new commands cannot be silently skipped.
   Covered by compartment, instance, paginated, and validation cases.
 - [ ] **R39** Check unsupported command and option errors, including exit
   codes and absence of network or filesystem side effects.
-- [ ] **R40** Add deterministic differential fuzzing against the pinned CLI
-  on isolated fixtures. Save seeds and promote mismatches into regression cases.
+- [x] **R40** Run seeded differential fuzzing of modeled GET commands against the
+  pinned CLI on isolated fixtures. Save seeds and promote replayable mismatches
+  into [regression cases](tests/fuzz-regressions.json).
 
 ## 6. Release gates and rollback
 

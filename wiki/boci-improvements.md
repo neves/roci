@@ -7,3 +7,5 @@ At the start of that work, `neves/roci@c74d97b` already had Homebrew and mise in
 On 2026-12-15, the user chose the `wiki/` directory in the roci repository for this record.
 
 See the [wiki index](index.md).
+
+On 2026-12-15, an interruption required [recovering changes from the implementation worktrees](recovering-worktrees.md).

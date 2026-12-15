@@ -1,0 +1,9 @@
+# Recovering interrupted implementation work
+
+On 2026-12-15, a workspace credit interruption ended four agents working on the [improvements from boci](boci-improvements.md). Their final messages described only part of the work saved locally. Both commits and uncommitted files were still available in their worktrees.
+
+On 2026-12-15, `neves/roci@f9c5c18` combined the saved changes. The recovery imported commits first, applied tracked diffs with Git's three-way merge, and copied the untracked source and tests separately. Setup, updater, and Object Storage all changed the CLI entry point, so the merge kept each route and verified them together.
+
+On 2026-12-15, the Linux Rust workspace suite passed at `neves/roci@3e11a0e`. The whole-suite build caught an old function name in a session unit test even though the dedicated setup and bootstrap tests passed. This is a reason to run the workspace suite after integrating changes to shared modules.
+
+See the [wiki index](index.md).
