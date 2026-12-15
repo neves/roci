@@ -39,10 +39,7 @@ jobs:
         run: rustup default stable
       - name: Prepare native musl toolchain
         if: ${{ endsWith(matrix.platform, '-musl') }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
-          rustup target add "$(rustc -vV | sed -n 's/^host: \(.*\)-gnu$/\1-musl/p')"
+        run: rustup target add "$(rustc -vV | sed -n 's/^host: \(.*\)-gnu$/\1-musl/p')"
       - name: Build and package
         shell: bash
         env:

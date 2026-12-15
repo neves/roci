@@ -16,7 +16,7 @@ The snapshot below describes the repository at `c74d97b`. The [Rust manifest tes
 | Shared CLI features verified | 6 |
 | Cases in the manifest | 9,441 |
 
-Check the [command inventory](../data/inventory.tsv) and the [explicit case manifest](../tests/cases/manifest.json) for a particular command. The [generated cases](../tests/generated.tsv) cover most of the surface. Reproduce the snapshot or measure a newer checkout with:
+Check the [command inventory](../data/inventory.tsv) and the [explicit case manifest](../tests/cases/manifest.json) for a particular command. The [generated cases](../tests/generated.tsv) cover most of the surface. Run the same test on your checkout with the following command.
 
 ```sh
 ROCI_LIST_GAPS=1 cargo test --locked --release --test parity manifest_status -- --nocapture
@@ -28,6 +28,7 @@ ROCI_LIST_GAPS=1 cargo test --locked --release --test parity manifest_status -- 
 | --- | --- |
 | Version and help | `roci --version` reports the roci release. OCI-compatible help uses the upstream `oci` command name. |
 | Unimplemented commands | Commands such as `compute instance list-vnics` appear in the pinned inventory. Running them exits with status 3 and a diagnostic. roci does not invoke the Oracle CLI as a fallback. |
+| Self-update | `roci update` and `roci update --check` are roci extensions for managing direct installs. |
 | Object Storage | `os bucket delete --empty` exits with status 3. The manifest covers ordinary bucket deletion separately. |
 | Cloud Bridge | The two `discovery asset-source create` and `update` entries reproduce an upstream callback error. They have no verified success case. |
 

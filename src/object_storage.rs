@@ -118,7 +118,14 @@ use transfer::{Body, Headers};
 use url::{Position, Url};
 
 pub fn is_transfer(command: &str) -> bool {
-    matches!(command, "os object put" | "os object resume-put")
+    matches!(
+        command,
+        "os object put"
+            | "os object resume-put"
+            | "os object bulk-delete"
+            | "os object bulk-delete-versions"
+            | "os object bulk-upload"
+    )
 }
 
 pub fn transfer_operation(command: &str) -> &str {
@@ -313,6 +320,9 @@ pub fn transfer(
     match canonical {
         "os object put" => transfer::put(client, &bucket, args, format),
         "os object resume-put" => transfer::resume_put(client, &bucket, args, format),
+        "os object bulk-delete" => transfer::delete(client, &bucket, args, format, false),
+        "os object bulk-delete-versions" => transfer::delete(client, &bucket, args, format, true),
+        "os object bulk-upload" => transfer::bulk::upload(client, &bucket, args, format),
         _ => unreachable!("not an Object Storage transfer: {canonical}"),
     }
 }

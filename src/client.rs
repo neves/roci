@@ -17,16 +17,16 @@ pub struct Options {
     debug: bool,
     config: Option<String>,
     profile: Option<String>,
-    endpoint: Option<String>,
+    pub(crate) endpoint: Option<String>,
     federation: Option<String>,
-    cert_bundle: Option<String>,
-    proxy: Option<String>,
+    pub(crate) cert_bundle: Option<String>,
+    pub(crate) proxy: Option<String>,
     routing: crate::endpoint::Routing,
     explicit_dual_stack: bool,
     purpose: Option<String>,
-    region: Option<String>,
-    connect: i64,
-    read: i64,
+    pub(crate) region: Option<String>,
+    pub(crate) connect: i64,
+    pub(crate) read: i64,
     pub no_retry: bool,
     pub max_retries: i64,
 }
@@ -1291,7 +1291,7 @@ fn read_body(mut input: impl std::io::Read) -> Result<String> {
     Ok(text)
 }
 
-fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
+pub(crate) fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
     if connect < 0 || read < 0 {
         let display = |v: i64, default: &str| {
             if v == 0 {

@@ -9,7 +9,9 @@ use std::{
     path::Path,
 };
 
+pub(super) mod bulk;
 mod multipart;
+pub(super) use bulk::delete;
 pub(super) use multipart::resume_put;
 
 pub(super) type Headers = BTreeMap<String, String>;
@@ -58,7 +60,7 @@ pub(super) fn flag(values: &Values, name: &str) -> bool {
 }
 
 pub(super) fn render(value: Value, format: &Format) -> Result<()> {
-    crate::output::write_envelope(&mut io::stdout().lock(), value, format)
+    crate::output::write_document(&mut io::stdout().lock(), value, format)
 }
 
 const PUT_HEADERS: &[&str] = &[

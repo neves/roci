@@ -21,10 +21,11 @@ pub struct Session {
     pub region: String,
     pub key: RsaPrivateKey,
     pub tenant: String,
+    pub user: String,
     pub token: Zeroizing<String>,
 }
 
-fn tenant(token: &str) -> Result<String, String> {
+fn claims(token: &str) -> Result<(String, String), String> {
     let parts: Vec<_> = token.split('.').collect();
     let [_, body, _] = parts.as_slice() else {
         return Err("Malformed security token".into());
@@ -39,19 +40,23 @@ fn tenant(token: &str) -> Result<String, String> {
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         || claims["exp"].as_i64().unwrap_or_default() <= now.timestamp()
-        || claims["sub"].as_str().is_none_or(str::is_empty)
     {
         return Err("Invalid or expired security token".into());
     }
-    claims["tenant"]
-        .as_str()
-        .filter(|s| {
-            !s.is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-        })
-        .map(str::to_owned)
-        .ok_or_else(|| "Invalid tenant".into())
+    let identifier = |claim: &str| {
+        claims[claim]
+            .as_str()
+            .filter(|s| {
+                !s.is_empty()
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+            })
+            .map(str::to_owned)
+    };
+    Ok((
+        identifier("tenant").ok_or("Invalid tenant")?,
+        identifier("sub").ok_or("Invalid user")?,
+    ))
 }
 
 impl Login {
@@ -151,12 +156,13 @@ impl Login {
                 .find(|(k, _)| k == "security_token")
                 .map(|(_, v)| Zeroizing::new(v.into_owned()));
             if let (Ok(0..=65536), Some(token)) = (read, token) {
-                if let Ok(tenant) = tenant(&token) {
+                if let Ok((tenant, user)) = claims(&token) {
                     let _ = request.respond(Response::empty(200));
                     return Ok(Session {
                         region: self.region,
                         key: self.key,
                         tenant,
+                        user,
                         token,
                     });
                 }

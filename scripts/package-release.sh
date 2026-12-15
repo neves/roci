@@ -19,9 +19,6 @@ case "$host/$platform" in
         triple=${host%-gnu}-musl
         target=(--target "$triple")
         build_dir=target/$triple/release
-        export CC=musl-gcc
-        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
-        export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
         ;;
     x86_64-pc-windows-msvc/windows-x64) binary=roci.exe ;;
     *) echo "Cannot package $platform on Rust host $host" >&2; exit 1 ;;

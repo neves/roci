@@ -33,6 +33,7 @@ mod signer;
 mod table;
 mod template;
 mod transport;
+mod update;
 mod waiter;
 
 #[cfg(test)]
@@ -87,7 +88,11 @@ fn main() -> ExitCode {
     if setup::autocomplete::complete() {
         return ExitCode::SUCCESS;
     }
-    let mut invocation = match parser::scan(env::args().skip(1)) {
+    let mut args = env::args().skip(1).peekable();
+    if args.next_if_eq("update").is_some() {
+        return update::run(args);
+    }
+    let mut invocation = match parser::scan(args) {
         Ok(parsed) => parsed,
         Err(err) => {
             eprintln!("{err}");
@@ -198,6 +203,12 @@ fn main() -> ExitCode {
     }
     if path == "setup autocomplete" {
         return setup::run(&display, setup::autocomplete::install());
+    }
+    if path == "setup bootstrap" {
+        return setup::run(
+            &display,
+            setup::bootstrap::run(&values, invocation.global, &rc, &display),
+        );
     }
     let mut operations = operation::registry();
     if let Some(known) = leaf {
@@ -532,7 +543,9 @@ fn main() -> ExitCode {
     }
     match client::execute(op, &operations, options, &values, &display, &path) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) if error.is::<renew::Declined>() => ExitCode::FAILURE,
+        Err(error) if error.is::<renew::Declined>() || error.is::<output::SilentError>() => {
+            ExitCode::FAILURE
+        }
         Err(error) if error.is::<output::StdoutError>() => {
             println!("{error}");
             ExitCode::FAILURE

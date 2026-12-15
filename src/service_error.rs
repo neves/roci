@@ -45,6 +45,18 @@ pub fn format_error(
         .to_owned();
     let endpoint = response.get_url().to_owned();
     let text = response.into_string().unwrap_or_default();
+    format_status(status, method, service, operation, &id, &endpoint, text)
+}
+
+pub(crate) fn format_status(
+    status: u16,
+    method: &str,
+    service: &str,
+    operation: &str,
+    id: &str,
+    endpoint: &str,
+    text: String,
+) -> (bool, Box<dyn std::error::Error>) {
     let body = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| {
         let message = if method == "HEAD" && text.is_empty() {
             format!("The service returned error code {status}")

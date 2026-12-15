@@ -191,3 +191,23 @@ fn resume_put_reads_all_part_pages_and_uploads_only_missing_parts() {
         json!({"etag":"done"})
     );
 }
+
+#[test]
+fn bulk_delete_versions_deletes_only_selected_version_ids() {
+    let mut command = command("os object bulk-delete-versions -ns store -bn demo --object-name a/b --force --parallel-operations-count 1");
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/objectversions?start=a%2Fb&limit=1000&fields=name","reply":{
+            "items":[{"name":"a/b","versionId":"v+1","isDeleteMarker":true},{"name":"a/b","versionId":"v2"},
+                {"name":"other","versionId":"v3"}]}}),
+            json!({"path":"/n/store/b/demo/o/a%2Fb?versionId=v%2B1","method":"DELETE","status":204,"reply":null}),
+            json!({"path":"/n/store/b/demo/o/a%2Fb?versionId=v2","method":"DELETE","status":204,"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"delete-failures":{},"deleted-objects":["a/b,v+1","a/b,v2"]})
+    );
+}

@@ -154,6 +154,7 @@ mod tests {
         Session {
             key: super::super::session_key(2048).unwrap(),
             tenant: "test-tenant".into(),
+            user: "test-user".into(),
             token: Zeroizing::new("test-token".into()),
             region: "us-ashburn-1".into(),
         }

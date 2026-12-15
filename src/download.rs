@@ -17,6 +17,7 @@ pub fn save(reader: &mut dyn Read, destination: &Path, expected: Option<u64>) ->
     temp.persist(destination).map(|_| ()).map_err(|e| e.error)
 }
 
+#[derive(Clone)]
 pub struct CustomerKey {
     encoded: zeroize::Zeroizing<String>,
     checksum: String,

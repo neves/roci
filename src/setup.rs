@@ -1,4 +1,5 @@
 pub mod autocomplete;
+pub mod bootstrap;
 
 use crate::{parameters::Values, Result};
 use md5::{Digest, Md5};
@@ -81,6 +82,9 @@ pub fn run(display: &str, result: Result<()>) -> ExitCode {
                     crate::parameters::TIP
                 );
                 ExitCode::from(2)
+            } else if let Some(error) = error.downcast_ref::<crate::output::StdoutError>() {
+                println!("{error}");
+                ExitCode::FAILURE
             } else {
                 eprintln!("{error}");
                 ExitCode::FAILURE
@@ -268,7 +272,13 @@ struct Config {
     path: PathBuf,
     profile: String,
     existing: Option<Zeroizing<String>>,
-    append: bool,
+    update: ConfigUpdate,
+}
+
+enum ConfigUpdate {
+    New,
+    Append,
+    ReplaceProfile,
 }
 
 fn config_location(home: &Path) -> Result<Option<Config>> {
@@ -296,7 +306,7 @@ fn config_location(home: &Path) -> Result<Option<Config>> {
                     validate_profile(&profile)?;
                     let upper = profile.to_ascii_uppercase();
                     if !names.contains(&upper) {
-                        return Ok(Some(Config { path, profile, existing, append: true }));
+                        return Ok(Some(Config { path, profile, existing, update: ConfigUpdate::Append }));
                     }
                     println!("Profile {upper} already exists in config. Cannot specify a profile that conflicts with any existing profile(s): {}", names.join(", "));
                 }
@@ -316,7 +326,7 @@ fn config_location(home: &Path) -> Result<Option<Config>> {
         path,
         existing,
         profile: "DEFAULT".into(),
-        append: false,
+        update: ConfigUpdate::New,
     }))
 }
 
@@ -467,9 +477,18 @@ impl Config {
             return Err("Invalid config key path or passphrase".into());
         }
         let mut text = Zeroizing::new(String::new());
-        if let Some(previous) = self.existing.as_ref().filter(|_| self.append) {
-            text.push_str(previous);
-            text.push_str("\n\n");
+        if let Some(previous) = &self.existing {
+            match self.update {
+                ConfigUpdate::New => {}
+                ConfigUpdate::Append => {
+                    text.push_str(previous);
+                    text.push_str("\n\n");
+                }
+                ConfigUpdate::ReplaceProfile => {
+                    bootstrap::retain_other_config(previous, &self.profile, &mut text);
+                    text.push_str("\n\n");
+                }
+            }
         }
         text.push_str(&format!("[{}]\nuser={user}\nfingerprint={}\nkey_file={key_path}\ntenancy={tenancy}\nregion={region}\n", self.profile, key.fingerprint));
         if let Some(pass) = pass {

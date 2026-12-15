@@ -20,7 +20,7 @@ def render(release, output):
                 if field not in ("license", "provides", "conflicts")]
     for field in ("license", "provides", "conflicts"):
         pkgbuild.append(f"{field}=('{package[field]}')")
-    pkgbuild.append("arch=('x86_64' 'aarch64')")
+    pkgbuild += ["arch=('x86_64' 'aarch64')", "options=('!strip' '!debug')"]
 
     srcinfo = [f"pkgbase = {package['pkgname']}"]
     for field in ("pkgdesc", "pkgver", "pkgrel", "url"):
@@ -28,6 +28,8 @@ def render(release, output):
     srcinfo += ["\tarch = x86_64", "\tarch = aarch64"]
     for field in ("license", "provides", "conflicts"):
         srcinfo.append(f"\t{field} = {package[field]}")
+
+    srcinfo += ["\toptions = !strip", "\toptions = !debug"]
 
     for arch, cpu in (("x86_64", "x64"), ("aarch64", "arm64")):
         archive = f"roci-linux-{cpu}.tar.gz"

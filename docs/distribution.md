@@ -23,3 +23,9 @@ gh attestation verify roci-linux-x64.tar.gz --repo neves/roci \
 ```
 
 To roll back a direct install, verify the previous release archive and replace the executable with the one from that archive. Use the package manager's version selection for managed installs.
+
+## Update a direct install
+
+Run `roci update --check` to compare the installed version with the latest stable release. Run `roci update` to install it. The updater uses an authenticated GitHub CLI that supports `gh attestation verify`, and `tar` for extraction. It needs write access to the executable's directory.
+
+Before replacing the executable, roci checks the archive's SHA-256, verifies GitHub build provenance for the release workflow and exact tag, and checks the extracted binary's version. It uses the asset for the running binary's architecture and libc. On Windows, the previous executable is retained as `roci.previous.exe`. Use your package manager to update a managed install.

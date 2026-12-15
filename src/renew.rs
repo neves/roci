@@ -1,6 +1,10 @@
 //! Reauthentication is a separate action. Never retry the interrupted operation.
 use crate::Result;
-use roci::session::{login::Login, reauthenticate_region, store::valid_profile};
+use roci::session::{
+    login::{Login, Session},
+    reauthenticate_region,
+    store::valid_profile,
+};
 use std::{
     io::{self, Write},
     path::Path,
@@ -68,6 +72,20 @@ fn launch(url: &str) -> bool {
         .is_ok()
 }
 
+pub(crate) fn complete_login(login: Login) -> Result<Session> {
+    if launch(login.url.as_str()) {
+        println!("    Please switch to newly opened browser window to log in!");
+        println!("    You can also open the following URL in a web browser window to continue:");
+    } else {
+        println!("    Open the following URL in a web browser window to continue:");
+    }
+    println!("{}", login.url);
+    let _ = io::stdout().flush();
+    let session = login.finish()?;
+    println!("    Completed browser authentication process!");
+    Ok(session)
+}
+
 pub fn run(config: &Path, profile: &str, region: Option<&str>, protected: bool) -> Result<()> {
     println!("ERROR: This CLI session has expired, so it cannot currently be used to run commands");
     let Some(region) = reauthenticate_region(region, &mut prompt)? else {
@@ -77,16 +95,7 @@ pub fn run(config: &Path, profile: &str, region: Option<&str>, protected: bool) 
         return Err(format!("Invalid profile name '{profile}'").into());
     }
     let login = Login::start(&region, 8181)?;
-    if launch(login.url.as_str()) {
-        println!("    Please switch to newly opened browser window to log in!");
-        println!("    You can also open the following URL in a web browser window to continue:");
-    } else {
-        println!("    Open the following URL in a web browser window to continue:");
-    }
-    println!("{}", login.url);
-    let _ = io::stdout().flush();
-    login.finish().map_err(Into::into).and_then(|session| {
-        println!("    Completed browser authentication process!");
+    complete_login(login).and_then(|session| {
         let (pass, remember) = if protected { passphrase()? } else { (None, false) };
         crate::config::expand("~/.oci/sessions").and_then(|root| {
             session.persist(config, &root, profile, pass.as_ref().map(|s| s.as_str()), remember).map_err(Into::into)

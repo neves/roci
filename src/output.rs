@@ -67,31 +67,41 @@ pub fn write_envelope(
     mut envelope: Value,
     format: &Format,
 ) -> Result<()> {
-    if envelope != json!({}) {
-        envelope.sort_all_objects();
-        if let Some(expression) = &format.query {
-            let result = jmespath::compile(expression.as_deref().map_err(String::clone)?)
-                .and_then(|expr| expr.search(&envelope))
-                .map_err(crate::query::diagnostic)?;
-            envelope = serde_json::to_value(result.as_ref()).expect("JMESPath result");
-            if envelope.is_null() {
-                eprintln!("Query returned empty result, no output to show.");
-                return Ok(());
-            }
-        } else if format.table {
-            envelope = envelope["data"].take();
-        }
-        if format.table {
-            return output
-                .write_all(crate::table::render(&envelope).as_bytes())
-                .map_err(Into::into);
-        }
-        if let (true, Some(text)) = (format.raw, envelope.as_str()) {
-            return writeln!(output, "{text}").map_err(Into::into);
-        }
-        serde_json::to_writer_pretty(&mut *output, &envelope)?;
-        writeln!(output)?;
+    if envelope == json!({}) {
+        return Ok(());
     }
+    if format.table && format.query.is_none() {
+        envelope = envelope["data"].take();
+    }
+    write_document(output, envelope, format)
+}
+
+pub fn write_document(
+    output: &mut dyn std::io::Write,
+    mut envelope: Value,
+    format: &Format,
+) -> Result<()> {
+    envelope.sort_all_objects();
+    if let Some(expression) = &format.query {
+        let result = jmespath::compile(expression.as_deref().map_err(String::clone)?)
+            .and_then(|expr| expr.search(&envelope))
+            .map_err(crate::query::diagnostic)?;
+        envelope = serde_json::to_value(result.as_ref()).expect("JMESPath result");
+        if envelope.is_null() {
+            eprintln!("Query returned empty result, no output to show.");
+            return Ok(());
+        }
+    }
+    if format.table {
+        return output
+            .write_all(crate::table::render(&envelope).as_bytes())
+            .map_err(Into::into);
+    }
+    if let (true, Some(text)) = (format.raw, envelope.as_str()) {
+        return writeln!(output, "{text}").map_err(Into::into);
+    }
+    serde_json::to_writer_pretty(&mut *output, &envelope)?;
+    writeln!(output)?;
     Ok(())
 }
 
@@ -266,3 +276,14 @@ fn python_string_literal(value: &str) -> String {
     output.push(quote);
     output
 }
+
+#[derive(Debug)]
+pub struct SilentError;
+
+impl std::fmt::Display for SilentError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("command failed")
+    }
+}
+
+impl std::error::Error for SilentError {}

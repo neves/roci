@@ -1,0 +1,325 @@
+use crate::Result;
+use ring::digest::{Context, SHA256};
+use serde::Deserialize;
+use std::{
+    env,
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io::Read,
+    path::Path,
+    process::{Command, ExitCode, Stdio},
+};
+
+const REPO: &str = "neves/roci";
+const WORKFLOW: &str = "neves/roci/.github/workflows/release.yml";
+const USAGE: &str = "Usage: roci update [--check]\n\nCheck for or install a verified release of a directly installed roci binary.\n";
+
+pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
+    let args = args.collect::<Vec<_>>();
+    let check = match args.as_slice() {
+        [] => false,
+        [flag] if flag == "--check" => true,
+        [flag] if matches!(flag.as_str(), "-h" | "--help") => {
+            print!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        _ => {
+            eprint!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match update(check) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("roci update: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Release {
+    tag_name: String,
+    is_draft: bool,
+    is_prerelease: bool,
+}
+
+fn update(check: bool) -> Result<()> {
+    let executable = env::current_exe()?.canonicalize()?;
+    if !check {
+        if let Some(manager) = package_manager(&executable) {
+            return Err(format!("Use {manager} to update {}", executable.display()).into());
+        }
+    }
+    let information = github()
+        .args([
+            "release",
+            "view",
+            "--repo",
+            REPO,
+            "--json",
+            "tagName,isDraft,isPrerelease",
+        ])
+        .output()
+        .map_err(|err| format!("run GitHub CLI (gh): {err}"))?;
+    if !information.status.success() {
+        return Err(format!(
+            "query latest release: {}",
+            String::from_utf8_lossy(&information.stderr).trim()
+        )
+        .into());
+    }
+    let release: Release = serde_json::from_slice(&information.stdout)?;
+    if release.is_draft || release.is_prerelease {
+        return Err("expected a published stable release".into());
+    }
+    let version = release
+        .tag_name
+        .strip_prefix('v')
+        .ok_or("invalid release tag")?;
+    let latest = version_parts(version)?;
+    let current = env!("CARGO_PKG_VERSION");
+    if latest <= version_parts(current)? {
+        println!("roci {current} is up to date");
+        return Ok(());
+    }
+    if check {
+        println!("roci {version} is available (installed {current})");
+        return Ok(());
+    }
+
+    let (archive, member) = release_asset()?;
+    let directory = executable
+        .parent()
+        .ok_or("executable has no parent directory")?;
+    // Keep this file in place so concurrent processes always lock the same inode.
+    let mut lock_name = OsString::from(".");
+    lock_name.push(executable.file_name().ok_or("executable has no filename")?);
+    lock_name.push(".update.lock");
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join(lock_name))?;
+    lock.try_lock()
+        .map_err(|err| format!("lock the update: {err}"))?;
+    let installed = executable_version(&executable)?;
+    if latest <= version_parts(&installed)? {
+        println!("roci {installed} is up to date");
+        return Ok(());
+    }
+
+    let stage = tempfile::tempdir_in(directory)?;
+    require_success(
+        github().current_dir(stage.path()).args([
+            "release",
+            "download",
+            &release.tag_name,
+            "--repo",
+            REPO,
+            "--pattern",
+            "SHA256SUMS",
+            "--pattern",
+            &archive,
+        ]),
+        "download release",
+    )?;
+    verify_checksum(stage.path(), &archive)?;
+    require_success(
+        github()
+            .current_dir(stage.path())
+            .args(["attestation", "verify", &archive])
+            .args([
+                "--repo",
+                REPO,
+                "--signer-workflow",
+                WORKFLOW,
+                "--source-ref",
+            ])
+            .arg(format!("refs/tags/{}", release.tag_name))
+            .arg("--deny-self-hosted-runners")
+            .stdout(Stdio::null()),
+        "verify release attestation",
+    )?;
+
+    let candidate = stage.path().join(member);
+    let output = File::create_new(&candidate)?;
+    require_success(
+        Command::new("tar")
+            .current_dir(stage.path())
+            .args(["-xOzf", &archive, member])
+            .stdout(output),
+        "extract release binary",
+    )?;
+    #[cfg(unix)]
+    fs::set_permissions(&candidate, fs::metadata(&executable)?.permissions())?;
+    if executable_version(&candidate)? != version {
+        return Err(format!("release binary does not report version {version}").into());
+    }
+    OpenOptions::new()
+        .write(true)
+        .open(&candidate)?
+        .sync_all()?;
+
+    replace(&executable, &candidate)?;
+    println!("Updated roci to {version}");
+    Ok(())
+}
+
+fn version_parts(text: &str) -> Result<[u32; 3]> {
+    let parts: Vec<_> = text.split('.').collect();
+    let [major, minor, patch] = parts.as_slice() else {
+        return Err(format!("invalid release version: {text}").into());
+    };
+    let parse = |part: &str| -> Result<u32> {
+        let number: u32 = part.parse()?;
+        if number.to_string() != part {
+            return Err(format!("invalid release version: {text}").into());
+        }
+        Ok(number)
+    };
+    Ok([parse(major)?, parse(minor)?, parse(patch)?])
+}
+
+fn release_asset() -> Result<(String, &'static str)> {
+    let platform = match (env::consts::OS, env::consts::ARCH) {
+        ("linux", "x86_64") => "linux-x64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("macos", "x86_64") => "darwin-x64",
+        ("macos", "aarch64") => "darwin-arm64",
+        ("windows", "x86_64") => "windows-x64",
+        (os, arch) => return Err(format!("no release for {os}/{arch}").into()),
+    };
+    let suffix = if cfg!(target_env = "musl") {
+        "-musl"
+    } else {
+        ""
+    };
+    let binary = if cfg!(windows) { "roci.exe" } else { "roci" };
+    Ok((format!("roci-{platform}{suffix}.tar.gz"), binary))
+}
+
+fn package_manager(executable: &Path) -> Option<&'static str> {
+    let path = executable
+        .to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase();
+    if path.contains("/node_modules/") {
+        Some("npm")
+    } else if path.contains("/cellar/") {
+        Some("Homebrew")
+    } else if path.contains("/scoop/apps/") || under_env(executable, &["SCOOP", "SCOOP_GLOBAL"]) {
+        Some("Scoop")
+    } else if path.contains("/mise/installs/") || under_env(executable, &["MISE_DATA_DIR"]) {
+        Some("mise")
+    } else if path.starts_with("/nix/store/") {
+        Some("Nix")
+    } else if executable.parent() == Some(Path::new("/usr/bin")) {
+        Some("your system package manager")
+    } else {
+        None
+    }
+}
+
+fn under_env(path: &Path, names: &[&str]) -> bool {
+    names
+        .iter()
+        .filter_map(env::var_os)
+        .filter_map(|directory| fs::canonicalize(directory).ok())
+        .any(|directory| path.starts_with(directory))
+}
+
+fn executable_version(executable: &Path) -> Result<String> {
+    let output = Command::new(executable).arg("--version").output()?;
+    if !output.status.success() {
+        return Err(format!("{} does not report its version", executable.display()).into());
+    }
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+}
+
+fn github() -> Command {
+    let mut command = Command::new("gh");
+    command
+        .env("GH_HOST", "github.com")
+        .env("GH_PROMPT_DISABLED", "1");
+    command
+}
+
+fn require_success(command: &mut Command, description: &str) -> Result<()> {
+    let status = command
+        .status()
+        .map_err(|error| format!("{description}: {error}"))?;
+    if !status.success() {
+        return Err(format!("{description} failed ({status})").into());
+    }
+    Ok(())
+}
+
+fn verify_checksum(directory: &Path, archive: &str) -> Result<()> {
+    let mut expected = None;
+    let manifest = fs::read_to_string(directory.join("SHA256SUMS"))?;
+    for line in manifest.lines() {
+        let mut fields = line.split_ascii_whitespace();
+        let (Some(checksum), Some(name), None) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Err("invalid SHA256SUMS entry".into());
+        };
+        if name.trim_start_matches('*') == archive {
+            if expected.is_some()
+                || checksum.len() != 64
+                || !checksum.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Err("invalid SHA256SUMS checksum for release archive".into());
+            }
+            expected = Some(checksum);
+        }
+    }
+    let expected = expected.ok_or("release archive missing from SHA256SUMS")?;
+    let archive_path = directory.join(archive);
+    let mut archive = File::open(&archive_path)
+        .map_err(|err| format!("read {}: {err}", archive_path.display()))?;
+    let mut hash = Context::new(&SHA256);
+    let mut buffer = [0; 32768];
+    loop {
+        let count = archive.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+    }
+    let actual: String = hash
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err("checksum mismatch for release archive".into());
+    }
+    Ok(())
+}
+
+fn replace(executable: &Path, candidate: &Path) -> Result<()> {
+    #[cfg(windows)]
+    {
+        // Windows permits renaming the running executable but blocks replacing it.
+        let backup = executable.with_extension("previous.exe");
+        fs::rename(executable, &backup)?;
+        if let Err(error) = fs::rename(candidate, executable) {
+            fs::rename(&backup, executable).map_err(|restore| {
+                format!(
+                    "replace failed ({error}); restore {} manually ({restore})",
+                    backup.display()
+                )
+            })?;
+            return Err(error.into());
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(candidate, executable)?;
+        Ok(())
+    }
+}
