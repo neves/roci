@@ -1181,6 +1181,26 @@ fn multipart_put_stops_when_part_workers_cannot_start() {
     fails(&output, "Resource temporarily unavailable");
 }
 
+#[cfg(unix)]
+#[test]
+fn sync_download_preserves_an_empty_directory_with_an_unrepresentable_name() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let invalid = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"invalid\xff"));
+    fs::create_dir(&invalid).unwrap();
+    let output = run(
+        &["sync", "--dest-dir", ".", "--delete", "--include", "*"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    fails(&output, "non-UTF-8");
+    assert!(invalid.is_dir());
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
