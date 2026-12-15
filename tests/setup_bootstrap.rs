@@ -17,6 +17,10 @@ use std::{
 
 static LOGIN_PORT: Mutex<()> = Mutex::new(());
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[path = "support/linux_io_fault.rs"]
+mod linux_io_fault;
+
 fn command(home: &std::path::Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
@@ -59,8 +63,7 @@ fn bootstrap_requires_a_home_even_with_an_explicit_config() {
 
 #[test]
 fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
-    let _port = LOGIN_PORT.lock().unwrap();
-    for (mode, answers) in [
+    check_bootstrap_exchanges([
         ("success", "N/A\nN/A\n".to_owned()),
         (
             "replace",
@@ -95,7 +98,12 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
         ),
         ("config-changed", "N/A\nN/A\n".to_owned()),
-    ] {
+    ]);
+}
+
+fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, String)>) {
+    let _port = LOGIN_PORT.lock().unwrap();
+    for (mode, answers) in cases {
         let home = tempfile::tempdir().unwrap();
         let config = home.path().join(".oci/bootstrap");
         let keys = home.path().join(".oci/sessions/BOOT");
@@ -115,6 +123,12 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let endpoint = format!("http://{}", server.server_addr());
         let mut command = command(home.path());
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        if mode == "staging-directory-fault" {
+            command
+                .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+                .env("ROCI_TEST_MKDIR_PATH_PREFIX", keys.join("api-key-"));
+        }
         command.args([
             "setup",
             "bootstrap",
@@ -239,6 +253,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 | "missing-home-region"
                 | "key-directory-blocked"
                 | "config-location-blocked"
+                | "staging-directory-fault"
         ) {
             exchanges.truncate(1);
         }
@@ -385,6 +400,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
             "key-list-invalid" => Some("Invalid API key listing"),
+            "staging-directory-fault" => Some("Input/output error"),
             "deletion-aborted" | "confirmation-aborted" => Some("Abort"),
             _ => None,
         };
@@ -399,7 +415,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
             } else {
                 assert!(!config.exists());
-                if mode == "key-list-malformed" {
+                if matches!(mode, "key-list-malformed" | "staging-directory-fault") {
                     assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
                 }
             }
@@ -474,6 +490,12 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             assert!(text.contains(&format!("Deleted Api key with fingerprint: {FINGERPRINT}")));
         }
     }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn bootstrap_does_not_upload_an_api_key_if_staging_directory_creation_fails() {
+    check_bootstrap_exchanges([("staging-directory-fault", "N/A\nN/A\n".to_owned())]);
 }
 
 #[test]
