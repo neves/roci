@@ -1115,6 +1115,26 @@ fn bulk_delete_makes_no_mutations_when_workers_cannot_start() {
     fails(&output, "Resource temporarily unavailable");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_upload_does_not_list_remote_extras_when_workers_cannot_start() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("first"), b"first").unwrap();
+    fs::write(root.path().join("second"), b"second").unwrap();
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/first", 404, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/second", 404, ""),
+        ],
+    );
+    fails(&output, "Resource temporarily unavailable");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
