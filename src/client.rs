@@ -568,12 +568,12 @@ pub fn execute<'a>(
     if lookup_db_home {
         op = &reads["db database get"];
     }
-    let mut lookup_instance_compartment = op.lookup_compute_instance_compartment
-        && !params
-            .get("compartment_id")
-            .is_some_and(|value| !value[0].is_empty());
-    if lookup_instance_compartment {
-        op = &reads["compute instance get"];
+    let mut lookup_instance_compartment = false;
+    if let Some(lookup) =
+        crate::compute::volume_attachment_list::instance_lookup(canonical, &params, reads)
+    {
+        op = lookup;
+        lookup_instance_compartment = true;
     }
     let mut lookup_rover_node = op.lookup_rover_node;
     if lookup_rover_node {
@@ -874,7 +874,7 @@ pub fn execute<'a>(
             .map(str::to_owned);
         let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
         if lookup_instance_compartment {
-            set_instance_compartment(&mut params, &data);
+            crate::compute::volume_attachment_list::set_instance_compartment(&mut params, &data);
             lookup_instance_compartment = false;
             op = operation;
             continue;
@@ -1272,12 +1272,6 @@ pub fn execute<'a>(
     }
 }
 
-fn set_instance_compartment(params: &mut crate::parameters::Values, data: &serde_json::Value) {
-    if let Some(compartment_id) = data["compartment-id"].as_str() {
-        params.insert("compartment_id".into(), vec![compartment_id.to_owned()]);
-    }
-}
-
 fn serialize_rover_workloads(operation: &Operation, params: &crate::parameters::Values) -> Vec<u8> {
     crate::body::serialize(operation, params)
         .expect("constructed Rover workload JSON is valid")
@@ -1347,18 +1341,6 @@ mod tests {
     fn failed_reads_are_propagated() {
         assert!(read_body(&b"\xff"[..]).is_err());
         assert_eq!(read_body(&b"hello"[..]).unwrap(), "hello");
-    }
-
-    #[test]
-    fn instance_lookup_carries_compartment_into_list_request() {
-        let mut params = crate::parameters::Values::new();
-        set_instance_compartment(
-            &mut params,
-            &serde_json::json!({"compartment-id": "compartment-1"}),
-        );
-        assert_eq!(params["compartment_id"], ["compartment-1"]);
-        set_instance_compartment(&mut params, &serde_json::json!({}));
-        assert_eq!(params["compartment_id"], ["compartment-1"]);
     }
 
     #[test]

@@ -1,5 +1,9 @@
+#[path = "support/parity.rs"]
+mod replay;
 mod support;
-use std::process::{Command, Output};
+
+use replay::{check, check_with, Case};
+use std::process::Command;
 
 #[test]
 fn required_version_cases_are_present() {
@@ -17,124 +21,8 @@ fn wrong_version_is_rejected() {
     assert_eq!(check(&case).unwrap_err(), "version: stdout mismatch");
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Case {
-    stdin: Option<String>,
-    #[serde(default)]
-    files: std::collections::BTreeMap<String, String>,
-    #[serde(default)]
-    env: std::collections::BTreeMap<String, String>,
-    #[serde(default)]
-    outputs: std::collections::BTreeMap<String, String>,
-    id: String,
-    argv: Vec<String>,
-    request: Option<support::Exchange>,
-    #[serde(default)]
-    request_only: bool,
-    stdout: String,
-    stdout_bytes: Option<Vec<u8>>,
-    stderr: String,
-    exit_code: i32,
-}
-
 fn versions() -> Vec<Case> {
     serde_json::from_str(include_str!("cases/version.json")).unwrap()
-}
-
-fn check(case: &Case) -> Result<(), String> {
-    check_with(case, support::run)
-}
-
-fn check_with(
-    case: &Case,
-    replay: impl FnOnce(&mut Command, &support::Exchange) -> Result<Output, String>,
-) -> Result<(), String> {
-    let executable =
-        std::env::var_os("ROCI_TEST_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_roci").into());
-    let mut command = Command::new(executable);
-    command.env_clear();
-    let mut files = Vec::new();
-    let mut file_paths = std::collections::BTreeMap::new();
-    let mut outputs = Vec::new();
-    for arg in &case.argv {
-        if let Some(content) = case.files.get(arg) {
-            let dir = tempfile::tempdir().unwrap();
-            let name = std::path::Path::new(arg).file_name().unwrap();
-            let file = dir.path().join(name);
-            std::fs::write(&file, content).unwrap();
-            command.arg(&file);
-            file_paths.insert(arg.as_str(), file);
-            files.push(dir);
-        } else if let Some(expected) = case.outputs.get(arg) {
-            let dir = tempfile::tempdir().unwrap();
-            command.arg(dir.path().join("output"));
-            outputs.push((dir, expected));
-        } else {
-            command.arg(arg);
-        }
-    }
-    for (name, value) in &case.env {
-        command.env(name, value);
-    }
-    assert_eq!(
-        files.len(),
-        case.files.len(),
-        "unbound fixture in {}",
-        case.id
-    );
-    if let Some(input) = &case.stdin {
-        use std::io::{Seek, Write};
-        let mut file = tempfile::tempfile().unwrap();
-        file.write_all(input.as_bytes()).unwrap();
-        file.rewind().unwrap();
-        command.stdin(file);
-    }
-    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
-        command.env("LLVM_PROFILE_FILE", profile);
-    }
-    let observed = match &case.request {
-        Some(exchange) => {
-            replay(&mut command, exchange).map_err(|e| format!("{}: {e}", case.id))?
-        }
-        None if case.request_only => return Err("request-only case without exchange".into()),
-        None => command.output().expect("execute roci"),
-    };
-    assert_eq!(
-        outputs.len(),
-        case.outputs.len(),
-        "unbound output in {}",
-        case.id
-    );
-    for (dir, expected) in outputs {
-        let actual = std::fs::read(dir.path().join("output"))
-            .map_err(|e| format!("{}: output file: {e}", case.id))?;
-        if actual != expected.as_bytes() {
-            return Err(format!("{}: output file mismatch", case.id));
-        }
-    }
-    for (field, matches) in [
-        ("exit code", observed.status.code() == Some(case.exit_code)),
-        (
-            "stdout",
-            case.request_only || {
-                let mut expected = case
-                    .stdout
-                    .replace("{roci_version}", env!("CARGO_PKG_VERSION"));
-                for (name, path) in &file_paths {
-                    expected =
-                        expected.replace(&format!("{{file:{name}}}"), &path.to_string_lossy());
-                }
-                observed.stdout == case.stdout_bytes.as_deref().unwrap_or(expected.as_bytes())
-            },
-        ),
-        ("stderr", observed.stderr == case.stderr.as_bytes()),
-    ] {
-        if !matches {
-            return Err(format!("{}: {field} mismatch", case.id));
-        }
-    }
-    Ok(())
 }
 
 #[test]
@@ -190,6 +78,44 @@ struct Entry {
     key: String,
     kind: Kind,
     cases: Option<String>,
+}
+
+fn case_directory() -> &'static std::path::Path {
+    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/cases"))
+}
+
+fn manifest() -> Vec<Entry> {
+    serde_json::from_str(include_str!("cases/manifest.json")).unwrap()
+}
+
+fn case_suite(file: &str) -> Vec<Case> {
+    let text = std::fs::read(case_directory().join(file)).unwrap();
+    serde_json::from_slice(&text).unwrap()
+}
+
+#[test]
+#[ignore = "set ROCI_PARITY_COMMAND to an exact command path or manifest key"]
+fn replay_command() {
+    let key = std::env::var("ROCI_PARITY_COMMAND")
+        .expect("set ROCI_PARITY_COMMAND to an exact command path or manifest key");
+    let cases = manifest()
+        .into_iter()
+        .find(|entry| entry.key == key)
+        .and_then(|entry| entry.cases)
+        .map(|file| case_suite(&file))
+        .or_else(|| {
+            include_str!("generated.tsv")
+                .lines()
+                .map(|line| line.split_once('\t').unwrap())
+                .find(|(name, _)| *name == key)
+                .map(|(_, record)| vec![serde_json::from_str(record).unwrap()])
+        })
+        .unwrap_or_default();
+    assert!(!cases.is_empty(), "no recorded parity cases for {key:?}");
+    for case in &cases {
+        check(case).unwrap_or_else(|err| panic!("{err}"));
+        println!("PASS {}", case.id);
+    }
 }
 
 #[derive(PartialEq)]
@@ -250,11 +176,9 @@ impl Report {
 
 #[test]
 fn manifest_status() {
-    use std::{collections::BTreeSet, fs, path::Path};
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
-    let entries: Vec<Entry> =
-        serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
-    let mut files: BTreeSet<_> = fs::read_dir(&dir)
+    use std::{collections::BTreeSet, fs};
+    let dir = case_directory();
+    let mut files: BTreeSet<_> = fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| {
@@ -264,7 +188,7 @@ fn manifest_status() {
     let mut keys = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut suites = Vec::new();
-    for entry in entries {
+    for entry in manifest() {
         assert!(
             keys.insert(entry.key.clone()),
             "duplicate key {}",
@@ -273,7 +197,7 @@ fn manifest_status() {
         let cases = if let Some(file) = entry.cases {
             let path = dir.join(&file);
             assert!(files.remove(&path), "missing or duplicate suite {file}");
-            let cases: Vec<Case> = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            let cases = case_suite(&file);
             assert!(!cases.is_empty(), "empty suite {file}");
             for case in &cases {
                 assert!(ids.insert(case.id.clone()), "duplicate case {}", case.id);

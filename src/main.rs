@@ -1,6 +1,7 @@
 mod auth;
 mod body;
 mod client;
+mod compute;
 mod config;
 mod data_flow;
 mod data_integration;
@@ -217,7 +218,7 @@ fn main() -> ExitCode {
         }
     }
     register_rover_node_read(leaf, &mut operations);
-    register_volume_attachment_list(leaf, &mut operations);
+    compute::volume_attachment_list::register(leaf, &mut operations);
     let op = match leaf {
         Some(known) => match operations.get(object_storage::transfer_operation(known)) {
             Some(op) => op,
@@ -252,15 +253,8 @@ fn main() -> ExitCode {
         eprintln!("UsageError: Specify exactly one of --file or --local-file");
         return ExitCode::FAILURE;
     }
-    if path == "compute volume-attachment list"
-        && !values
-            .get("compartment_id")
-            .is_some_and(|value| !value[0].is_empty())
-        && !values
-            .get("instance_id")
-            .is_some_and(|value| !value[0].is_empty())
-    {
-        eprintln!("UsageError: Either --compartment-id or --instance-id has to be provided");
+    if let Err(message) = compute::volume_attachment_list::validate(&path, &values) {
+        eprintln!("{message}");
         return ExitCode::FAILURE;
     }
     if matches!(op.name, "put_attachment" | "put_awr_hub_object") {
@@ -572,39 +566,6 @@ fn register_rover_node_read(
     }
 }
 
-fn register_volume_attachment_list(
-    leaf: Option<&str>,
-    operations: &mut std::collections::HashMap<&'static str, operation::Operation>,
-) {
-    if leaf != Some("compute volume-attachment list") {
-        return;
-    }
-    let mut operation = operation::generated("compute volume-attachment attach")
-        .expect("generated volume attachment operation is available");
-    operation.method = "GET";
-    operation.body.clear();
-    operation.name = "list_volume_attachments";
-    operation.path = "/20160918/volumeAttachments";
-    operation.path_params.clear();
-    operation.response = operation::Response::Array;
-    operation.query = vec![
-        ("availabilityDomain", "availability_domain"),
-        ("compartmentId", "compartment_id"),
-        ("limit", "limit"),
-        ("page", "page"),
-        ("instanceId", "instance_id"),
-        ("volumeId", "volume_id"),
-    ];
-    operation.headers.clear();
-    operation.accept = Some("application/json, application/x-json-stream");
-    operation.lookup_compute_instance_compartment = true;
-    operation.paginate = true;
-    operations.insert("compute volume-attachment list", operation);
-    let instance = operation::generated("compute instance get")
-        .expect("generated compute instance reader is available");
-    operations.insert("compute instance get", instance);
-}
-
 #[test]
 fn every_enabled_operation_has_an_index_entry() {
     let registry = operation::registry();
@@ -624,22 +585,6 @@ fn rover_node_workload_registers_its_generated_reader() {
     let mut unrelated = operation::registry();
     register_rover_node_read(Some("rover node update"), &mut unrelated);
     assert!(!unrelated.contains_key("rover node show"));
-}
-
-#[test]
-fn volume_attachment_list_registers_its_generated_operations() {
-    let mut operations = operation::registry();
-    register_volume_attachment_list(Some("compute volume-attachment list"), &mut operations);
-    let list = operations.get("compute volume-attachment list").unwrap();
-    assert_eq!(list.method, "GET");
-    assert_eq!(list.path, "/20160918/volumeAttachments");
-    assert_eq!(
-        list.accept,
-        Some("application/json, application/x-json-stream")
-    );
-    assert!(list.lookup_compute_instance_compartment);
-    assert!(operations.contains_key("compute instance get"));
-    register_volume_attachment_list(None, &mut operations);
 }
 
 fn confirm(message: &str) -> bool {

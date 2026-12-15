@@ -17,8 +17,6 @@ pub struct Operation {
     pub lookup_db_home: bool,
     #[serde(default)]
     pub lookup_rover_node: bool,
-    #[serde(default)]
-    pub lookup_compute_instance_compartment: bool,
     pub accept: Option<&'static str>,
     #[serde(default)]
     pub database_list: bool,
