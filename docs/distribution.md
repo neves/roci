@@ -8,7 +8,7 @@ The [Release workflow](../.github/workflows/release.yml) builds locked release a
 | mise | `mise use -g github:neves/roci` | Uses GitHub Releases directly. |
 | Homebrew | `brew install neves/tap/roci` | `HOMEBREW_TAP_TOKEN` with Contents write access to `neves/homebrew-tap`. |
 | Scoop | Add the `neves` bucket as shown in the README and run `scoop install neves/roci`. | `SCOOP_BUCKET_TOKEN` with Contents write access to `neves/scoop-bucket`. |
-| Nix | `nix profile install github:neves/roci` | The flake builds from the pinned Nix inputs and Cargo lockfile. Append `/vVERSION` to pin the source release. |
+| Nix | `nix profile install github:neves/roci` | The flake builds from pinned Nix inputs and the Cargo lockfile. Intel macOS uses the Nixpkgs 26.05 Darwin input. Append `/vVERSION` to pin the source release. |
 | AUR | `yay -S roci-bin` | An AUR account with ownership of `roci-bin`, its SSH key in `AUR_SSH_PRIVATE_KEY`, and the verified AUR SSH host key in the `AUR_KNOWN_HOSTS` repository variable. |
 | npm | `npm install -g roci-cli` | Access to `roci-cli` and the seven `@neves/roci-*` packages. Set a granular write token in `NPM_TOKEN` or authorize `release.yml` as a trusted publisher for each package. |
 

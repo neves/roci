@@ -164,6 +164,7 @@ jobs:
         env:
           ROCI_VERSION: ${{ needs.prepare-distribution.outputs.version }}
         run: |
+          nix flake check --no-build --all-systems --no-update-lock-file
           nix build --no-update-lock-file --no-link --print-out-paths > nix-output
           test "$("$(cat nix-output)/bin/roci" --version)" = "$ROCI_VERSION"
 
