@@ -317,7 +317,7 @@ pub(super) fn put_single(
         {
             checksum_header(
                 algorithm,
-                RangeReader {
+                &mut RangeReader {
                     file,
                     offset: 0,
                     remaining: length,
@@ -414,7 +414,7 @@ impl Read for RangeReader<'_> {
 
 fn checksum_header(
     algorithm: &str,
-    mut reader: impl Read,
+    reader: &mut dyn Read,
     headers: &mut Headers,
 ) -> io::Result<()> {
     use ring::digest::{Context, SHA256, SHA384};
@@ -522,13 +522,14 @@ mod tests {
                 remaining,
             };
             let mut headers = Headers::new();
-            checksum_header(algorithm, range(9), &mut headers).unwrap();
+            checksum_header(algorithm, &mut range(9), &mut headers).unwrap();
             assert_eq!(headers[header], digest);
-            let error = checksum_header(algorithm, range(11), &mut Headers::new()).unwrap_err();
+            let error =
+                checksum_header(algorithm, &mut range(11), &mut Headers::new()).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
         }
         let mut headers = Headers::new();
-        checksum_header("unsupported", io::empty(), &mut headers).unwrap();
+        checksum_header("unsupported", &mut io::empty(), &mut headers).unwrap();
         assert!(headers.is_empty());
         assert_eq!(
             file_md5(source.as_file(), 12)
@@ -546,6 +547,18 @@ mod tests {
             remaining: 1,
         };
         assert!(reader.read(&mut [0]).is_err());
+    }
+
+    #[test]
+    fn an_unrecognized_checksum_algorithm_leaves_the_body_and_headers_alone() {
+        let mut body = io::Cursor::new(b"payload");
+        let mut headers = Headers::from([("content-type".into(), "text/plain".into())]);
+        checksum_header("unsupported", &mut body, &mut headers).unwrap();
+        assert_eq!(body.position(), 0);
+        assert_eq!(
+            headers,
+            Headers::from([("content-type".into(), "text/plain".into())])
+        );
     }
 
     #[test]

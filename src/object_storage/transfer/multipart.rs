@@ -268,7 +268,7 @@ fn file_parts(
             headers.insert("opc-checksum-algorithm".into(), algorithm.into());
             checksum_header(
                 algorithm,
-                RangeReader {
+                &mut RangeReader {
                     file,
                     offset,
                     remaining: length,
