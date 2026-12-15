@@ -151,6 +151,15 @@ fn setup_bootstrap_rejects_a_relative_home_when_the_working_directory_is_gone() 
     assert!(String::from_utf8_lossy(&output.stderr).contains("No such file or directory"));
 }
 
+#[test]
+fn setup_bootstrap_reports_an_invalid_global_timeout() {
+    let home = tempfile::tempdir().unwrap();
+    let output = setup(home.path(), &["bootstrap", "--read-timeout", "wrong"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not a valid integer"));
+    assert!(!home.path().join(".oci").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
