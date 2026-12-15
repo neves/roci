@@ -322,26 +322,18 @@ pub(super) fn put_stdin(
         conditions.clone(),
     )?;
     let upload = Upload::new(client, bucket, name, &id, options.key.as_ref());
-    let mut parts = Vec::new();
-    let mut stdin = io::stdin().lock();
-    let result = (|| -> Result<()> {
-        loop {
-            let mut bytes = Vec::new();
-            stdin.by_ref().take(size).read_to_end(&mut bytes)?;
-            if bytes.is_empty() {
-                return Ok(());
+    let parts = match read_parts(&mut io::stdin().lock(), size, &mut |number, bytes| {
+        let headers = [("content-md5".into(), STANDARD.encode(Md5::digest(bytes)))].into();
+        upload.part(number, Body::Bytes(bytes), headers)
+    }) {
+        Ok(parts) => parts,
+        Err(error) => {
+            if let Err(abort_error) = upload.abort() {
+                eprintln!("Could not abort upload {id}: {abort_error}");
             }
-            let number = next_stdin_part(parts.len() as u64)?;
-            let headers = [("content-md5".into(), STANDARD.encode(Md5::digest(&bytes)))].into();
-            parts.push(upload.part(number, Body::Bytes(&bytes), headers)?);
+            return Err(error);
         }
-    })();
-    if let Err(error) = result {
-        if let Err(abort_error) = upload.abort() {
-            eprintln!("Could not abort upload {id}: {abort_error}");
-        }
-        return Err(error);
-    }
+    };
     if parts.is_empty() {
         upload.abort()?;
         let target = object_target(bucket, "o", name);
@@ -362,6 +354,25 @@ pub(super) fn put_stdin(
     let response = upload.commit(&parts)?;
     eprintln!("Uploading object part");
     Ok(response)
+}
+
+type UploadPart<'a> = dyn FnMut(u64, &[u8]) -> Result<UploadedPart> + 'a;
+
+fn read_parts(
+    source: &mut dyn Read,
+    size: u64,
+    upload: &mut UploadPart<'_>,
+) -> Result<Vec<UploadedPart>> {
+    let mut parts = Vec::new();
+    loop {
+        let mut bytes = Vec::new();
+        (&mut *source).take(size).read_to_end(&mut bytes)?;
+        if bytes.is_empty() {
+            return Ok(parts);
+        }
+        let number = next_stdin_part(parts.len() as u64)?;
+        parts.push(upload(number, &bytes)?);
+    }
 }
 
 fn next_stdin_part(completed: u64) -> Result<u64> {
@@ -465,6 +476,26 @@ fn uploaded_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stdin_upload_does_not_submit_more_than_the_supported_parts() {
+        let mut input = io::repeat(0).take(MAX_PARTS + 1);
+        let mut submitted = 0;
+        let error = read_parts(&mut input, 1, &mut |number, bytes| {
+            submitted += 1;
+            assert_eq!(number, submitted);
+            assert_eq!(bytes, [0]);
+            Ok(UploadedPart {
+                number,
+                etag: "fixture".into(),
+                md5: None,
+            })
+        })
+        .err()
+        .unwrap();
+        assert_eq!(submitted, MAX_PARTS);
+        assert!(error.to_string().contains("10000 parts"));
+    }
     use crate::object_storage::transfer_tests::client;
 
     #[test]
