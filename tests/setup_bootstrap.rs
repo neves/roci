@@ -128,10 +128,18 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             command
                 .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
                 .env("ROCI_TEST_MKDIR_PATH_PREFIX", keys.join("api-key-"));
-        } else if mode == "public-key-write-fault" {
+        } else if matches!(mode, "public-key-write-fault" | "private-key-write-fault") {
             command
                 .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
-                .env("ROCI_TEST_WRITE_PATH_PREFIX", keys.join("api-key-"));
+                .env("ROCI_TEST_WRITE_PATH_PREFIX", keys.join("api-key-"))
+                .env(
+                    "ROCI_TEST_WRITE_FAILURE_CALL",
+                    if mode == "private-key-write-fault" {
+                        "2"
+                    } else {
+                        "1"
+                    },
+                );
         }
         command.args([
             "setup",
@@ -259,6 +267,7 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
                 | "config-location-blocked"
                 | "staging-directory-fault"
                 | "public-key-write-fault"
+                | "private-key-write-fault"
         ) {
             exchanges.truncate(1);
         }
@@ -405,7 +414,9 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
             "key-list-invalid" => Some("Invalid API key listing"),
-            "staging-directory-fault" | "public-key-write-fault" => Some("Input/output error"),
+            "staging-directory-fault" | "public-key-write-fault" | "private-key-write-fault" => {
+                Some("Input/output error")
+            }
             "deletion-aborted" | "confirmation-aborted" => Some("Abort"),
             _ => None,
         };
@@ -422,7 +433,10 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
                 assert!(!config.exists());
                 if matches!(
                     mode,
-                    "key-list-malformed" | "staging-directory-fault" | "public-key-write-fault"
+                    "key-list-malformed"
+                        | "staging-directory-fault"
+                        | "public-key-write-fault"
+                        | "private-key-write-fault"
                 ) {
                     assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
                 }
@@ -510,6 +524,12 @@ fn bootstrap_does_not_upload_an_api_key_if_staging_directory_creation_fails() {
 #[test]
 fn bootstrap_does_not_upload_when_staging_the_public_key_fails() {
     check_bootstrap_exchanges([("public-key-write-fault", "N/A\nN/A\n".to_owned())]);
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn bootstrap_does_not_upload_when_staging_the_private_key_fails() {
+    check_bootstrap_exchanges([("private-key-write-fault", "N/A\nN/A\n".to_owned())]);
 }
 
 #[test]
