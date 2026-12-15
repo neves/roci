@@ -1,0 +1,347 @@
+use super::*;
+use crate::object_storage::{object_target, with_query, TransferClient};
+use md5::Md5;
+use serde::Deserialize;
+use serde_json::json;
+
+const MIB: u64 = 1024 * 1024;
+const MAX_PARTS: u64 = 10_000;
+
+pub(super) fn part_size(values: &Values, length: u64, default_mib: u64) -> Result<u64> {
+    let requested = get(values, "part_size")
+        .map(str::parse::<u64>)
+        .transpose()
+        .map_err(|_| "UsageError: --part-size must be a positive number of MiB")?
+        .unwrap_or(default_mib);
+    let mib = requested.max(length.div_ceil(MAX_PARTS * MIB));
+    mib.checked_mul(MIB)
+        .filter(|bytes| *bytes > 0 && requested > 0)
+        .ok_or_else(|| "UsageError: --part-size must be a positive number of MiB".into())
+}
+
+pub(super) fn use_multipart(values: &Values, length: u64, part_size: u64) -> bool {
+    // OCI compares the explicit MiB threshold with the file's byte count.
+    let threshold = if values.contains_key("part_size") {
+        part_size / MIB
+    } else {
+        part_size
+    };
+    !flag(values, "no_multipart") && length > threshold
+}
+
+fn create(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    name: &str,
+    path: &Path,
+    options: &UploadOptions<'_>,
+    mut headers: Headers,
+) -> Result<String> {
+    let mut details = json!({"object": name});
+    if let Some(value) = content_type(options.values, path) {
+        details["contentType"] = value.into();
+    }
+    for (wire, option) in [
+        ("contentLanguage", "content_language"),
+        ("contentEncoding", "content_encoding"),
+        ("contentDisposition", "content_disposition"),
+        ("cacheControl", "cache_control"),
+        ("storageTier", "storage_tier"),
+    ] {
+        if let Some(value) = get(options.values, option) {
+            details[wire] = value.into();
+        }
+    }
+    if !options.metadata.is_empty() {
+        details["metadata"] = Value::Object(
+            options
+                .metadata
+                .iter()
+                .map(|(key, value)| {
+                    let key = if key.starts_with("opc-meta-") {
+                        key.clone()
+                    } else {
+                        format!("opc-meta-{key}")
+                    };
+                    (key, metadata_text(value).into())
+                })
+                .collect(),
+        );
+    }
+    headers.extend(supplied_headers(
+        options.values,
+        &["opc-sse-kms-key-id", "opc-checksum-algorithm"],
+    ));
+    let payload = serde_json::to_vec(&details)?;
+    #[derive(Deserialize)]
+    struct Created {
+        #[serde(rename = "uploadId")]
+        upload_id: String,
+    }
+    let response = client.send(
+        "POST",
+        "create_multipart_upload",
+        &format!("{bucket}/u"),
+        &headers,
+        options.key.as_ref(),
+        Body::Json(&payload),
+        None,
+    )?;
+    let result: Created = serde_json::from_reader(response.into_reader())?;
+    if result.upload_id.is_empty() {
+        return Err("Object Storage returned an empty upload ID".into());
+    }
+    Ok(result.upload_id)
+}
+
+struct Upload<'a> {
+    client: &'a TransferClient<'a>,
+    target: String,
+    key: Option<&'a CustomerKey>,
+}
+
+#[derive(serde::Serialize)]
+struct UploadedPart {
+    #[serde(rename = "partNum")]
+    number: u64,
+    etag: String,
+    #[serde(skip)]
+    md5: Option<String>,
+}
+
+impl Upload<'_> {
+    fn new<'a>(
+        client: &'a TransferClient<'a>,
+        bucket: &str,
+        name: &str,
+        id: &str,
+        key: Option<&'a CustomerKey>,
+    ) -> Upload<'a> {
+        Upload {
+            client,
+            target: with_query(object_target(bucket, "u", name), &[("uploadId", id)]),
+            key,
+        }
+    }
+
+    fn part(&self, number: u64, body: Body<'_>, mut headers: Headers) -> Result<UploadedPart> {
+        headers.insert("content-type".into(), "application/octet-stream".into());
+        let target = with_query(
+            self.target.clone(),
+            &[("uploadPartNum", &number.to_string())],
+        );
+        let response = self.client.send(
+            "PUT",
+            "upload_part",
+            &target,
+            &headers,
+            self.key,
+            body,
+            None,
+        )?;
+        let etag = response
+            .header("etag")
+            .ok_or("Upload part response did not include an ETag")?;
+        Ok(UploadedPart {
+            number,
+            etag: etag.to_owned(),
+            md5: response.header("opc-content-md5").map(str::to_owned),
+        })
+    }
+
+    fn commit(&self, parts: &[UploadedPart]) -> Result<ureq::Response> {
+        let payload = serde_json::to_vec(&json!({"partsToCommit":parts,"partsToExclude":[]}))?;
+        self.client.send(
+            "POST",
+            "commit_multipart_upload",
+            &self.target,
+            &Headers::new(),
+            None,
+            Body::Json(&payload),
+            None,
+        )
+    }
+
+    fn abort(&self) -> Result<()> {
+        self.client.send(
+            "DELETE",
+            "abort_multipart_upload",
+            &self.target,
+            &Headers::new(),
+            None,
+            Body::Empty,
+            None,
+        )?;
+        Ok(())
+    }
+}
+
+pub(super) fn put_file(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    name: &str,
+    path: &Path,
+    file: &File,
+    length: u64,
+    part_size: u64,
+    options: &UploadOptions<'_>,
+    conditions: Headers,
+    progress: bool,
+) -> Result<(ureq::Response, Option<String>)> {
+    for name in [
+        "content-md5",
+        "opc_content_sha256",
+        "opc_content_sha384",
+        "opc_content_crc32c",
+    ] {
+        if get(options.values, &name.replace('-', "_")).is_some() {
+            eprintln!("Warning: The --{name} option cannot be used with multipart uploads. It will be ignored.");
+        }
+    }
+    let id = create(client, bucket, name, path, options, conditions)?;
+    let count = length.div_ceil(part_size);
+    if progress {
+        eprintln!("Upload ID: {id}\nSplit file into {count} parts for upload.");
+    }
+    let upload = Upload::new(client, bucket, name, &id, options.key.as_ref());
+    let parts = file_parts(
+        &upload,
+        file,
+        length,
+        part_size,
+        options.values,
+        BTreeMap::new(),
+    );
+    if progress {
+        eprintln!("Uploading object");
+    }
+    let parts = parts?;
+    let response = upload.commit(&parts)?;
+    let md5 = if flag(options.values, "verify_checksum") {
+        let mut digest = Md5::new();
+        for part in &parts {
+            let sum = part
+                .md5
+                .as_deref()
+                .ok_or("Upload part response did not include an MD5 checksum")?;
+            digest.update(STANDARD.decode(sum)?);
+        }
+        Some(format!(
+            "{}-{}",
+            STANDARD.encode(digest.finalize()),
+            parts.len()
+        ))
+    } else {
+        None
+    };
+    Ok((response, md5))
+}
+
+fn file_parts(
+    upload: &Upload<'_>,
+    file: &File,
+    length: u64,
+    part_size: u64,
+    values: &Values,
+    mut completed: BTreeMap<u64, UploadedPart>,
+) -> Result<Vec<UploadedPart>> {
+    let pending: Vec<_> = (1..=length.div_ceil(part_size))
+        .filter(|number| !completed.contains_key(number))
+        .collect();
+    let workers = if flag(values, "disable_parallel_uploads") {
+        1
+    } else {
+        get(values, "parallel_upload_count")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(10)
+    };
+    let uploaded = super::super::parallel_map(&pending, workers, |&number| {
+        let offset = (number - 1) * part_size;
+        let length = (length - offset).min(part_size);
+        let body = Body::File(file, offset, length);
+        let mut headers = Headers::new();
+        if let Some(algorithm) = get(values, "opc_checksum_algorithm") {
+            headers.insert("opc-checksum-algorithm".into(), algorithm.into());
+            checksum_header(
+                algorithm,
+                RangeReader {
+                    file,
+                    offset,
+                    remaining: length,
+                },
+                &mut headers,
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        upload
+            .part(number, body, headers)
+            .map_err(|error| error.to_string())
+    })?;
+    for result in uploaded {
+        let part = result?;
+        completed.insert(part.number, part);
+    }
+    Ok(completed.into_values().collect())
+}
+
+pub(super) fn put_stdin(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    name: &str,
+    options: &UploadOptions<'_>,
+    conditions: Headers,
+) -> Result<ureq::Response> {
+    let size = part_size(options.values, 0, 10)?;
+    let id = create(
+        client,
+        bucket,
+        name,
+        Path::new(name),
+        options,
+        conditions.clone(),
+    )?;
+    let upload = Upload::new(client, bucket, name, &id, options.key.as_ref());
+    let mut parts = Vec::new();
+    let mut stdin = io::stdin().lock();
+    let result = (|| -> Result<()> {
+        loop {
+            let mut bytes = Vec::new();
+            stdin.by_ref().take(size).read_to_end(&mut bytes)?;
+            if bytes.is_empty() {
+                return Ok(());
+            }
+            let number = parts.len() as u64 + 1;
+            if number > MAX_PARTS {
+                return Err("Multipart stdin upload exceeds 10000 parts".into());
+            }
+            let headers = [("content-md5".into(), STANDARD.encode(Md5::digest(&bytes)))].into();
+            parts.push(upload.part(number, Body::Bytes(&bytes), headers)?);
+        }
+    })();
+    if let Err(error) = result {
+        if let Err(abort_error) = upload.abort() {
+            eprintln!("Could not abort upload {id}: {abort_error}");
+        }
+        return Err(error);
+    }
+    if parts.is_empty() {
+        upload.abort()?;
+        let target = object_target(bucket, "o", name);
+        let mut headers = options.single_headers(Path::new(name), conditions);
+        if content_type(options.values, Path::new(name)).is_none() {
+            headers.insert("content-type".into(), "application/json".into());
+        }
+        return client.send(
+            "PUT",
+            "put_object",
+            &target,
+            &headers,
+            options.key.as_ref(),
+            Body::Bytes(&[]),
+            None,
+        );
+    }
+    let response = upload.commit(&parts)?;
+    eprintln!("Uploading object part");
+    Ok(response)
+}

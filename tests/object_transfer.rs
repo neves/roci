@@ -39,3 +39,125 @@ fn put_uploads_binary_with_the_basename_and_renders_oci_headers() {
         json!({"etag": "test-etag", "opc-content-md5": "test-md5"})
     );
 }
+
+fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process::Output {
+    use tiny_http::{Header, Response, Server};
+
+    let home = support::home(&serde_json::from_value(json!({"path": "/", "reply": null})).unwrap());
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let host = server.server_addr().to_string();
+    command
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .args(["--endpoint", &format!("http://{host}"), "--no-retry"]);
+    std::thread::scope(|scope| {
+        let handler = scope.spawn(|| {
+            let mut requests = server.incoming_requests();
+            for step in steps {
+                let Some(mut request) = requests.next() else {
+                    return Err(format!("missing request to {}", step["path"]));
+                };
+                let expected_body = step["body_bytes"].as_array().map_or_else(
+                    || step["body"].as_str().unwrap_or("").as_bytes().to_vec(),
+                    |bytes| {
+                        bytes
+                            .iter()
+                            .map(|byte| byte.as_u64().unwrap() as u8)
+                            .collect()
+                    },
+                );
+                let mut actual_body = Vec::new();
+                request.as_reader().read_to_end(&mut actual_body).unwrap();
+                assert!(
+                    actual_body == expected_body,
+                    "unexpected payload for {}",
+                    request.url()
+                );
+                if let Some(headers) = step["headers"].as_object() {
+                    for (name, expected) in headers {
+                        let actual = request.headers().iter().find(|header| {
+                            header.field.as_str().as_str().eq_ignore_ascii_case(name)
+                        });
+                        assert_eq!(
+                            actual.map(|h| h.value.as_str()),
+                            expected.as_str(),
+                            "header {name}"
+                        );
+                    }
+                }
+                let mut fields = step.clone();
+                let binary = fields.as_object_mut().unwrap().remove("binaryReply");
+                let exchange: support::Exchange = serde_json::from_value(fields).unwrap();
+                support::verify(
+                    &request,
+                    &exchange.path,
+                    &host,
+                    true,
+                    &exchange,
+                    false,
+                    None,
+                )?;
+                let data = match binary {
+                    Some(value) => serde_json::from_value(value).unwrap(),
+                    None => serde_json::to_vec(&step["reply"]).unwrap(),
+                };
+                let mut response = Response::from_data(data)
+                    .with_status_code(step["status"].as_u64().unwrap_or(200) as u16);
+                if let Some(headers) = step["responseHeaders"].as_object() {
+                    for (name, value) in headers {
+                        response = response.with_header(
+                            Header::from_bytes(name.as_str(), value.as_str().unwrap()).unwrap(),
+                        );
+                    }
+                }
+                request.respond(response).unwrap();
+            }
+            if let Some(request) = requests.next() {
+                return Err(format!(
+                    "unexpected request: {} {}",
+                    request.method(),
+                    request.url()
+                ));
+            }
+            Ok(())
+        });
+        let output = command.output().unwrap();
+        server.unblock();
+        handler
+            .join()
+            .unwrap()
+            .unwrap_or_else(|error| panic!("{error}; {output:?}"));
+        output
+    })
+}
+
+#[test]
+fn multipart_put_creates_upload_sends_parts_and_commits_etags_in_order() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    let first = vec![0xff; 1024 * 1024];
+    let second = vec![0, 1];
+    std::fs::write(&file, [&first[..], &second[..]].concat()).unwrap();
+    let mut command = command("os object put -ns store -bn demo --force --part-size 1 --disable-parallel-uploads --name a/b --file");
+    command.arg(&file);
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/u", "method":"POST", "body":r#"{"object":"a/b"}"#, "reply":{"uploadId":"upload+"}}),
+            json!({"path":"/n/store/b/demo/u/a%2Fb?uploadId=upload%2B&uploadPartNum=1", "method":"PUT",
+            "headers":{"content-type":"application/octet-stream"}, "unsignedBody":true, "body_bytes":first,
+            "responseHeaders":{"etag":"one"}, "reply":null}),
+            json!({"path":"/n/store/b/demo/u/a%2Fb?uploadId=upload%2B&uploadPartNum=2", "method":"PUT",
+            "headers":{"content-type":"application/octet-stream"}, "unsignedBody":true, "body_bytes":second,
+            "responseHeaders":{"etag":"two"}, "reply":null}),
+            json!({"path":"/n/store/b/demo/u/a%2Fb?uploadId=upload%2B", "method":"POST",
+            "body":r#"{"partsToCommit":[{"partNum":1,"etag":"one"},{"partNum":2,"etag":"two"}],"partsToExclude":[]}"#,
+            "responseHeaders":{"etag":"all"}, "reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"etag":"all"})
+    );
+}

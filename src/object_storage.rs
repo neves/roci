@@ -111,7 +111,7 @@ mod transfer;
 
 use crate::{output::Format, signer::SigningKey, Result};
 use std::{
-    cell::RefCell,
+    sync::Mutex,
     time::{Instant, SystemTime},
 };
 use transfer::{Body, Headers};
@@ -132,8 +132,8 @@ pub fn transfer_operation(command: &str) -> &str {
 pub struct TransferClient<'a> {
     pub agent: ureq::Agent,
     pub url: Url,
-    pub signer: RefCell<(String, Box<dyn SigningKey>)>,
-    pub refresh: Option<&'a dyn Fn() -> Result<crate::instance::Identity>>,
+    pub signer: Mutex<(String, Box<dyn SigningKey>)>,
+    pub refresh: Option<&'a (dyn Fn() -> Result<crate::instance::Identity> + Sync)>,
     pub delegated: Option<&'a str>,
     pub request_id: Option<&'a str>,
     pub debug: bool,
@@ -168,21 +168,25 @@ impl TransferClient<'_> {
                 );
             }
             let date = httpdate::fmt_http_date(SystemTime::now());
-            let (auth, _) = {
-                let (signer_id, signer) = &*self.signer.borrow();
-                crate::signer::sign_request(
-                    signer.as_ref(),
-                    signer_id,
-                    crate::signer::Request {
-                        date: &date,
-                        host: Some(&url[Position::BeforeHost..Position::AfterPort]),
-                        target: &url[Position::BeforePath..],
-                        delegated: self.delegated,
-                        method,
-                        content_type,
-                        body: None,
-                    },
-                )?
+            let ((auth, digest), signing_id) = {
+                let guard = self.signer.lock().expect("signing key lock");
+                let (signer_id, signer) = &*guard;
+                (
+                    crate::signer::sign_request(
+                        signer.as_ref(),
+                        signer_id,
+                        crate::signer::Request {
+                            date: &date,
+                            host: Some(&url[Position::BeforeHost..Position::AfterPort]),
+                            target: &url[Position::BeforePath..],
+                            delegated: self.delegated,
+                            method,
+                            content_type,
+                            body: body.signing_bytes(),
+                        },
+                    )?,
+                    signer_id.clone(),
+                )
             };
             let id = self
                 .request_id
@@ -196,6 +200,9 @@ impl TransferClient<'_> {
                 .set("opc-request-id", &id)
                 .set("accept", "application/json")
                 .set("content-type", content_type);
+            if let Some(digest) = digest {
+                request = request.set("x-content-sha256", &digest);
+            }
             if self.retry_limit > 0 {
                 request = request.set("opc-client-retries", "true");
             }
@@ -220,9 +227,12 @@ impl TransferClient<'_> {
                             return Ok(response)
                         }
                         ureq::Error::Status(401, _) if refresh.is_some() => {
-                            let identity = refresh.take().unwrap()()?;
-                            self.signer
-                                .replace((identity.key_id, Box::new(identity.key)));
+                            let mut signer = self.signer.lock().expect("signing key lock");
+                            let acquire = refresh.take().unwrap();
+                            if signer.0 == signing_id {
+                                let identity = acquire()?;
+                                *signer = (identity.key_id, Box::new(identity.key));
+                            }
                             continue;
                         }
                         error => error,
@@ -235,7 +245,7 @@ impl TransferClient<'_> {
                         &id,
                     );
                     if !transient
-                        || !matches!(method, "HEAD" | "GET")
+                        || !(matches!(method, "HEAD" | "GET") || operation == "upload_part")
                         || !crate::client::can_retry(attempt, self.retry_limit, start.elapsed())
                     {
                         return Err(error);
@@ -304,4 +314,48 @@ pub fn transfer(
         "os object put" => transfer::put(client, &bucket, args, format),
         _ => unreachable!("not an Object Storage transfer: {canonical}"),
     }
+}
+
+fn with_query(mut path: String, parameters: &[(&str, &str)]) -> String {
+    use std::fmt::Write;
+    for (name, value) in parameters {
+        let delimiter = if path.contains('?') { '&' } else { '?' };
+        write!(
+            path,
+            "{delimiter}{name}={}",
+            crate::operation::encode(value)
+        )
+        .expect("writing to String");
+    }
+    path
+}
+
+fn parallel_map<T: Sync, R: Send>(
+    items: &[T],
+    workers: usize,
+    process: impl Fn(&T) -> R + Sync,
+) -> Result<Vec<R>> {
+    if workers <= 1 || items.len() <= 1 {
+        return Ok(items.iter().map(process).collect());
+    }
+    let size = items.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let mut threads = Vec::new();
+        for chunk in items.chunks(size) {
+            let process = &process;
+            threads.push(
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || chunk.iter().map(process).collect::<Vec<_>>())?,
+            );
+        }
+        let mut result = Vec::with_capacity(items.len());
+        for thread in threads {
+            result.extend(
+                thread
+                    .join()
+                    .map_err(|_| "Object Storage worker panicked")?,
+            );
+        }
+        Ok(result)
+    })
 }

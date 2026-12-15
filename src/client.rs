@@ -497,9 +497,9 @@ pub fn execute<'a>(
         let mut client = crate::object_storage::TransferClient {
             agent: service,
             url,
-            signer: std::cell::RefCell::new((key_id, key)),
+            signer: std::sync::Mutex::new((key_id, key)),
             refresh: principal_auth
-                .then_some(&acquire as &dyn Fn() -> Result<crate::instance::Identity>),
+                .then_some(&acquire as &(dyn Fn() -> Result<crate::instance::Identity> + Sync)),
             delegated,
             request_id: propagated.as_deref(),
             debug: opts.debug,

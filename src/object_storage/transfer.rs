@@ -5,28 +5,43 @@ use serde_json::{Map, Value};
 use std::{
     collections::BTreeMap,
     fs::File,
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read},
     path::Path,
 };
+
+mod multipart;
 
 pub(super) type Headers = BTreeMap<String, String>;
 
 pub(super) enum Body<'a> {
     Empty,
+    Bytes(&'a [u8]),
+    Json(&'a [u8]),
     File(&'a File, u64, u64),
 }
 
-impl Body<'_> {
+impl<'a> Body<'a> {
+    pub(super) fn signing_bytes(&self) -> Option<&'a [u8]> {
+        match self {
+            Self::Json(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+
     pub(super) fn send(&self, request: ureq::Request) -> Result<ureq::Response> {
         match self {
             Self::Empty => Ok(request.call()?),
-            Self::File(mut file, offset, length) => {
-                file.seek(SeekFrom::Start(*offset))?;
+            Self::Bytes(bytes) | Self::Json(bytes) => Ok(request.send_bytes(bytes)?),
+            Self::File(file, offset, length) => {
                 let request = request.set("content-length", &length.to_string());
                 if *length == 0 {
                     Ok(request.send_bytes(&[])?)
                 } else {
-                    Ok(request.send(file.take(*length))?)
+                    Ok(request.send(RangeReader {
+                        file,
+                        offset: *offset,
+                        remaining: *length,
+                    })?)
                 }
             }
         }
@@ -207,7 +222,7 @@ pub(super) fn put(
     upload_options(values)?;
     let path = Path::new(get(values, "file").unwrap());
     let name = object_name(values, path)?;
-    if path == Path::new("-") {
+    if path == Path::new("-") && flag(values, "no_multipart") {
         return Err(
             "UsageError: The --no-multipart flag is not valid when taking input from STDIN.".into(),
         );
@@ -244,35 +259,37 @@ pub(super) fn put(
         }
     }
     let options = UploadOptions::new(values)?;
-    let file = File::open(path)?;
-    let info = file.metadata()?;
-    if !info.is_file() {
-        return Err(format!(
-            "Error: Invalid value for '--file': File '{}' is a directory.",
-            path.display()
-        )
-        .into());
+    if path == Path::new("-") {
+        let response = multipart::put_stdin(client, bucket, name, &options, conditions)?;
+        render(display_headers(&response, PUT_HEADERS), format)?;
+        return if flag(values, "verify_checksum") {
+            Err(crate::output::StdoutError("Cannot open file to generate hash".into()).into())
+        } else {
+            Ok(())
+        };
     }
-    if values.contains_key("parallel_upload_count") {
-        eprintln!("Warning: File is being uploaded as a single part so --parallel-upload-count will be ignored.");
-    }
-    let response = put_single(
-        client,
-        &target,
-        &options,
-        path,
-        &file,
-        info.len(),
-        conditions,
-    )?;
+    let file = open_file(path)?;
+    let length = file.metadata()?.len();
+    let part_size = multipart::part_size(values, length, 128)?;
+    let (response, md5) = if multipart::use_multipart(values, length, part_size) {
+        multipart::put_file(
+            client, bucket, name, path, &file, length, part_size, &options, conditions, true,
+        )?
+    } else {
+        if values.contains_key("parallel_upload_count") {
+            eprintln!("Warning: File is being uploaded as a single part so --parallel-upload-count will be ignored.");
+        }
+        let response = put_single(client, &target, &options, path, &file, length, conditions)?;
+        let md5 = if flag(values, "verify_checksum") {
+            Some(file_md5(&file, length)?)
+        } else {
+            None
+        };
+        (response, md5)
+    };
     render(display_headers(&response, PUT_HEADERS), format)?;
-    if flag(values, "verify_checksum") {
-        let mut reader = &file;
-        reader.seek(SeekFrom::Start(0))?;
-        let mut checksum = Md5::new();
-        io::copy(&mut reader, &mut checksum)?;
-        let local = STANDARD.encode(checksum.finalize());
-        verify_md5(&response, &local)?;
+    if let Some(md5) = md5 {
+        verify_md5(&response, &md5)?;
     }
     Ok(())
 }
@@ -286,7 +303,23 @@ pub(super) fn put_single(
     length: u64,
     conditions: Headers,
 ) -> Result<ureq::Response> {
-    let headers = options.single_headers(path, conditions);
+    let mut headers = options.single_headers(path, conditions);
+    if let Some(algorithm) = get(options.values, "opc_checksum_algorithm") {
+        if !CHECKSUM_HEADERS
+            .iter()
+            .any(|name| headers.contains_key(*name))
+        {
+            checksum_header(
+                algorithm,
+                RangeReader {
+                    file,
+                    offset: 0,
+                    remaining: length,
+                },
+                &mut headers,
+            )?;
+        }
+    }
     let response = client.send(
         "PUT",
         "put_object",
@@ -311,5 +344,112 @@ fn verify_md5(response: &ureq::Response, local: &str) -> Result<()> {
         return Err(format!("md5 checksum does not match [Local: {local}]").into());
     }
     eprintln!("md5 checksum matches [Local: {local}]");
+    Ok(())
+}
+
+fn open_file(path: &Path) -> Result<File> {
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(format!(
+            "Error: Invalid value for '--file': File '{}' is a directory.",
+            path.display()
+        )
+        .into());
+    }
+    Ok(file)
+}
+
+fn file_md5(file: &File, length: u64) -> Result<String> {
+    let mut digest = Md5::new();
+    io::copy(
+        &mut RangeReader {
+            file,
+            offset: 0,
+            remaining: length,
+        },
+        &mut digest,
+    )?;
+    Ok(STANDARD.encode(digest.finalize()))
+}
+
+struct RangeReader<'a> {
+    file: &'a File,
+    offset: u64,
+    remaining: u64,
+}
+
+impl Read for RangeReader<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let length = self.remaining.min(buffer.len() as u64) as usize;
+        if length == 0 {
+            return Ok(0);
+        }
+        #[cfg(unix)]
+        let count =
+            std::os::unix::fs::FileExt::read_at(self.file, &mut buffer[..length], self.offset)?;
+        #[cfg(windows)]
+        let count = std::os::windows::fs::FileExt::seek_read(
+            self.file,
+            &mut buffer[..length],
+            self.offset,
+        )?;
+        if count == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "upload source shrank during transfer",
+            ));
+        }
+        self.remaining -= count as u64;
+        self.offset += count as u64;
+        Ok(count)
+    }
+}
+
+fn checksum_header(
+    algorithm: &str,
+    mut reader: impl Read,
+    headers: &mut Headers,
+) -> io::Result<()> {
+    use ring::digest::{Context, SHA256, SHA384};
+    let mut buffer = [0u8; 32 * 1024];
+    let (header, digest) = match algorithm.to_ascii_uppercase().as_str() {
+        "SHA256" | "SHA384" => {
+            let sha256 = algorithm.eq_ignore_ascii_case("SHA256");
+            let (header, algo) = if sha256 {
+                ("opc-content-sha256", &SHA256)
+            } else {
+                ("opc-content-sha384", &SHA384)
+            };
+            let mut digest = Context::new(algo);
+            loop {
+                let size = reader.read(&mut buffer)?;
+                if size == 0 {
+                    break;
+                }
+                digest.update(&buffer[..size]);
+            }
+            (header, STANDARD.encode(digest.finish().as_ref()))
+        }
+        "CRC32C" => {
+            let table: [u32; 256] = std::array::from_fn(|index| {
+                (0..8).fold(index as u32, |crc, _| {
+                    (crc >> 1) ^ (0x82F63B78 & 0u32.wrapping_sub(crc & 1))
+                })
+            });
+            let mut crc = u32::MAX;
+            loop {
+                let size = reader.read(&mut buffer)?;
+                if size == 0 {
+                    break;
+                }
+                for &byte in &buffer[..size] {
+                    crc = (crc >> 8) ^ table[((crc as u8) ^ byte) as usize];
+                }
+            }
+            ("opc-content-crc32c", STANDARD.encode((!crc).to_be_bytes()))
+        }
+        _ => return Ok(()),
+    };
+    headers.insert(header.into(), digest);
     Ok(())
 }

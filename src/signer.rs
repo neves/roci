@@ -89,7 +89,7 @@ pub fn parse(text: &str, pass: Option<&str>) -> Result<RsaKeyPair> {
     Ok(key)
 }
 
-pub trait SigningKey {
+pub trait SigningKey: Send {
     fn signature(&self, message: &str) -> Result<String>;
 }
 impl SigningKey for RsaKeyPair {
