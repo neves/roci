@@ -115,3 +115,12 @@ struct dirent64 *readdir64(DIR *directory) {
     errno = saved_errno;
     return real_readdir64(directory);
 }
+
+int mkdir(const char *path, mode_t mode) {
+    if (matches_path(path, "ROCI_TEST_MKDIR_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_mkdir)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
+    return real_mkdir(path, mode);
+}
