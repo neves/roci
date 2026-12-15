@@ -63,8 +63,15 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("run GitHub CLI (gh)"));
 
+    let lock_path = bin.join(".roci.update.lock");
+    fs::create_dir(&lock_path).unwrap();
+    let output = invoke(&installed, fixture, "ok", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("roci update:"));
+    fs::remove_dir(&lock_path).unwrap();
+
     {
-        let lock = fs::File::create(bin.join(".roci.update.lock")).unwrap();
+        let lock = fs::File::create(&lock_path).unwrap();
         lock.try_lock().unwrap();
         let result = invoke(&installed, fixture, "ok", &[]);
         assert_eq!(result.status.code(), Some(1), "{result:?}");
@@ -123,13 +130,18 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
             "query latest release: release metadata unavailable",
         ),
         ("draft", &[][..], 1, "stable release"),
+        ("malformed-json", &[][..], 1, "roci update:"),
+        ("download-fail", &[][..], 1, "download release failed"),
+        ("missing-sums", &[][..], 1, "roci update:"),
         ("bad-sums", &[][..], 1, "missing from SHA256SUMS"),
         ("malformed-sums", &[][..], 1, "invalid SHA256SUMS entry"),
         ("duplicate-sums", &[][..], 1, "invalid SHA256SUMS checksum"),
         ("bad-digest", &[][..], 1, "checksum mismatch"),
         ("attest-fail", &[][..], 1, "attestation"),
+        ("extract-fail", &[][..], 1, "extract release binary failed"),
         ("wrong-version", &[][..], 1, "does not report"),
         ("version-exit", &[][..], 1, "does not report its version"),
+        ("version-unavailable", &[][..], 1, "roci update:"),
         ("missing-archive", &[][..], 1, "roci-"),
         ("ok", &[][..], 0, "Updated roci"),
     ] {
@@ -158,6 +170,41 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("up to date"));
     assert_eq!(fs::read(&installed).unwrap(), new.as_bytes());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn checksum_read_failure_keeps_the_installed_binary() {
+    let fixture = TempDir::new().unwrap();
+    let fixture = fixture.path();
+    let bin = fixture.join("bin");
+    fs::create_dir(&bin).unwrap();
+    executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
+    let installed = bin.join("roci");
+    let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
+    executable(&installed, &original);
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        _ => return,
+    };
+    let libc = if cfg!(target_env = "musl") {
+        "-musl"
+    } else {
+        ""
+    };
+    let archive = format!("roci-linux-{arch}{libc}.tar.gz");
+    fs::write(fixture.join(&archive), []).unwrap();
+    fs::write(
+        fixture.join("SHA256SUMS"),
+        format!("{}  {archive}\n", "0".repeat(64)),
+    )
+    .unwrap();
+
+    let output = invoke(&installed, fixture, "unreadable-archive", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Is a directory"));
+    assert_eq!(fs::read(&installed).unwrap(), original);
 }
 
 #[test]

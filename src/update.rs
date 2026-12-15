@@ -369,4 +369,21 @@ mod tests {
         let error = require_success(&mut command, "extract release binary").unwrap_err();
         assert!(error.to_string().starts_with("extract release binary:"));
     }
+
+    #[test]
+    fn rejects_nonnumeric_release_components() {
+        for version in ["x.0.0", "1.x.0", "1.2.x"] {
+            assert!(version_parts(version).is_err(), "{version}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_replacement_preserves_the_existing_binary() {
+        let fixture = tempfile::tempdir().unwrap();
+        let installed = fixture.path().join("roci");
+        fs::write(&installed, b"installed binary").unwrap();
+        assert!(replace(&installed, &fixture.path().join("missing")).is_err());
+        assert_eq!(fs::read(&installed).unwrap(), b"installed binary");
+    }
 }

@@ -9,6 +9,7 @@ case "$1 $2" in
       bad-version) tag=v1.2 ;;
       noncanonical-version) tag=v01.2.3 ;;
       view-fail) echo 'release metadata unavailable' >&2; exit 1 ;;
+      malformed-json) echo 'not JSON'; exit 0 ;;
       already-updated)
         tag=v$UPDATE_NEW
         cp "$UPDATE_FIXTURE/roci" "$UPDATE_INSTALLED.next"
@@ -22,14 +23,20 @@ case "$1 $2" in
     ;;
   "release download")
     [ "$3" = "v$UPDATE_NEW" ]
+    if [ "$UPDATE_MODE" = download-fail ]; then exit 1; fi
     dest=$PWD
     case "$UPDATE_MODE" in
       bad-sums) printf 'invalid manifest\n' > "$dest/SHA256SUMS" ;;
       malformed-sums) printf 'invalid\n' > "$dest/SHA256SUMS" ;;
+      missing-sums) ;;
       duplicate-sums) cat "$UPDATE_FIXTURE/SHA256SUMS" "$UPDATE_FIXTURE/SHA256SUMS" > "$dest/SHA256SUMS" ;;
       *) cp "$UPDATE_FIXTURE/SHA256SUMS" "$dest/" ;;
     esac
-    if [ "$UPDATE_MODE" != missing-archive ]; then
+    if [ "$UPDATE_MODE" = unreadable-archive ]; then
+      for asset in "$UPDATE_FIXTURE/"*.tar.gz; do
+        mkdir "$dest/${asset##*/}"
+      done
+    elif [ "$UPDATE_MODE" != missing-archive ]; then
       cp "$UPDATE_FIXTURE/"*.tar.gz "$dest/"
     fi
     if [ "$UPDATE_MODE" = bad-digest ]; then
@@ -42,16 +49,21 @@ case "$1 $2" in
       *"--repo neves/roci --signer-workflow neves/roci/.github/workflows/release.yml --source-ref refs/tags/v$UPDATE_NEW --deny-self-hosted-runners") ;;
       *) exit 1 ;;
     esac
-    if [ "$UPDATE_MODE" = wrong-version ] || [ "$UPDATE_MODE" = version-exit ]; then
+    if [ "$UPDATE_MODE" = extract-fail ]; then
+      printf 'invalid archive\n' > "$3"
+    fi
+    case "$UPDATE_MODE" in
+      wrong-version|version-exit|version-unavailable)
       tmp=$(mktemp -d)
-      if [ "$UPDATE_MODE" = wrong-version ]; then
-        printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci"
-      else
-        printf '#!/bin/sh\nexit 4\n' > "$tmp/roci"
-      fi
+      case "$UPDATE_MODE" in
+        wrong-version) printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci" ;;
+        version-exit) printf '#!/bin/sh\nexit 4\n' > "$tmp/roci" ;;
+        version-unavailable) printf '#!/missing-interpreter\n' > "$tmp/roci" ;;
+      esac
       tar -czf "$3" -C "$tmp" roci
       rm -rf "$tmp"
-    fi
+      ;;
+    esac
     [ "$UPDATE_MODE" != attest-fail ]
     ;;
   *) exit 1 ;;
