@@ -2,17 +2,13 @@
 
 use crate::regions::origin;
 
-/// Dual-stack origin for a client, or `None` when the client declares no
+/// Dual-stack template for a client, or `None` when the client declares no
 /// dual-stack template and must retain its base hostname. Only the SDK
 /// clients below declare one; other clients can share the same IPv4
 /// hostname, notably iaas and generativeai, so capability is never
 /// inferred from host prefixes.
-fn dual_stack_origin(
-    service: &str,
-    template: &str,
-    region: &str,
-) -> Result<Option<String>, String> {
-    let dual = match service {
+fn dual_stack_template(service: &str, template: &str) -> Option<String> {
+    Some(match service {
         "compute" | "blockstorage" | "virtual_network" | "compute_management"
         | "object_storage" => template.replace("{region}.", "{region}.ds.oci."),
         "java_download" => "download.javamanagement.{region}.ds.oci.{domain}".into(),
@@ -29,9 +25,8 @@ fn dual_stack_origin(
         | "logging"
         | "logging_management"
         | "management_agent" => template.replace("{region}.", "{region}.ds."),
-        _ => return Ok(None),
-    };
-    origin(&dual, region).map(Some)
+        _ => return None,
+    })
 }
 
 /// Dual-stack and realm-specific endpoint selection flags.
@@ -73,8 +68,8 @@ impl Routing {
         if !self.dual {
             return Ok(base);
         }
-        match dual_stack_origin(service, template, region)? {
-            Some(dual) => Ok(dual),
+        match dual_stack_template(service, template) {
+            Some(dual) => origin(&dual, region),
             None => Ok(base),
         }
     }
@@ -82,44 +77,56 @@ impl Routing {
 
 #[cfg(test)]
 mod tests {
-    use super::{dual_stack_origin, Routing};
+    use super::Routing;
 
     #[test]
     fn each_template_family_and_unsupported_clients() {
+        let routing = Routing {
+            dual: true,
+            realm: false,
+        };
         for (client, template, expected) in [
             (
                 "compute",
                 "iaas.{region}.{domain}",
-                Some("https://iaas.us-ashburn-1.ds.oci.oraclecloud.com"),
+                "https://iaas.us-ashburn-1.ds.oci.oraclecloud.com",
             ),
             (
                 "object_storage",
                 "objectstorage.{region}.{domain}",
-                Some("https://objectstorage.us-ashburn-1.ds.oci.oraclecloud.com"),
+                "https://objectstorage.us-ashburn-1.ds.oci.oraclecloud.com",
             ),
             (
                 "events",
                 "events.{region}.oci.{domain}",
-                Some("https://events.us-ashburn-1.ds.oci.oraclecloud.com"),
+                "https://events.us-ashburn-1.ds.oci.oraclecloud.com",
             ),
             (
                 "java_download",
                 "javamanagementservice-download.{region}.oci.{domain}",
-                Some("https://download.javamanagement.us-ashburn-1.ds.oci.oraclecloud.com"),
+                "https://download.javamanagement.us-ashburn-1.ds.oci.oraclecloud.com",
             ),
             // Unsupported clients retain the base host even when a
             // supported client shares the hostname.
-            ("work_request", "iaas.{region}.{domain}", None),
-            ("identity", "identity.{region}.{domain}", None),
+            (
+                "work_request",
+                "iaas.{region}.{domain}",
+                "https://iaas.us-ashburn-1.oraclecloud.com",
+            ),
+            (
+                "identity",
+                "identity.{region}.{domain}",
+                "https://identity.us-ashburn-1.oraclecloud.com",
+            ),
         ] {
             assert_eq!(
-                dual_stack_origin(client, template, "iad").unwrap(),
-                expected.map(str::to_owned),
+                routing.service(client, template, "iad", None).unwrap(),
+                expected,
                 "{client}"
             );
         }
         assert_eq!(
-            dual_stack_origin("compute", "iaas.{region}.{domain}", "bad region"),
+            routing.service("compute", "iaas.{region}.{domain}", "bad region", None),
             Err("invalid region".into())
         );
     }
