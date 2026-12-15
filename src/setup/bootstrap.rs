@@ -378,6 +378,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn browser_signer_rejects_an_unencodable_session_key() {
+        let key = crate::setup::tests::multiprime_key();
+        let error = session_signer(&key).err().unwrap();
+        assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
+    }
+
+    #[test]
     fn implicit_identity_endpoint_follows_the_tenancy_region() {
         let url = identity_base(None, "us-ashburn-1").unwrap();
         assert_eq!(
