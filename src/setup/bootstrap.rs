@@ -399,6 +399,13 @@ mod tests {
     }
 
     #[test]
+    fn decode_rejects_an_oversized_identity_reply() {
+        let response = ureq::Response::new(200, "OK", &" ".repeat(10 * 1024 * 1024 + 1)).unwrap();
+        let error = decode(response).unwrap_err();
+        assert!(error.downcast_ref::<std::io::Error>().is_some(), "{error}");
+    }
+
+    #[test]
     fn replacing_default_config_preserves_settings_and_other_profiles() {
         let source = "# header\n[ DEFAULT ]\n User : old-user\nregion = old-region\ncustom_setting = keep\n[WORK]\nuser = work-user\n";
         let mut retained = String::new();
