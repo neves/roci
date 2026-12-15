@@ -220,6 +220,32 @@ fn setup_autocomplete_reports_when_the_shell_profile_cannot_be_appended() {
     assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_keys_preserves_both_keys_when_reading_the_public_backup_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = home.path().join(".oci");
+    fs::create_dir(&directory).unwrap();
+    let public = directory.join("oci_api_key_public.pem");
+    let private = directory.join("oci_api_key.pem");
+    fs::write(&public, b"old public").unwrap();
+    fs::write(&private, b"old private").unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_READ_PATH_PREFIX", &public);
+    let output = run_setup(
+        command,
+        &["keys", "--passphrase", "fixture", "--overwrite"],
+        "",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert_eq!(fs::read(public).unwrap(), b"old public");
+    assert_eq!(fs::read(private).unwrap(), b"old private");
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 3);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command

@@ -2,12 +2,18 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+static int matches_path(const char *path, const char *variable) {
+    const char *prefix = getenv(variable);
+    return prefix != NULL && strncmp(path, prefix, strlen(prefix)) == 0;
+}
 
 static int matches_fd(int fd, const char *variable) {
     const char *prefix = getenv(variable);
@@ -64,4 +70,21 @@ int statx(int fd, const char *path, int flags, unsigned int mask, struct statx *
     int (*real_statx)(int, const char *, int, unsigned int, struct statx *) =
         dlsym(RTLD_NEXT, "statx");
     return real_statx(fd, path, flags, mask, result);
+}
+
+int open64(const char *path, int flags, ...) {
+    if (((flags & O_CREAT) && matches_path(path, "ROCI_TEST_CREATE_PATH_PREFIX")) ||
+        ((flags & O_ACCMODE) == O_RDONLY && matches_path(path, "ROCI_TEST_READ_PATH_PREFIX"))) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_open64)(const char *, int, ...) = dlsym(RTLD_NEXT, "open64");
+    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
+        va_list args;
+        va_start(args, flags);
+        mode_t mode = va_arg(args, mode_t);
+        va_end(args);
+        return real_open64(path, flags, mode);
+    }
+    return real_open64(path, flags);
 }
