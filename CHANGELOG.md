@@ -1,0 +1,10 @@
+# Changelog
+
+## Unreleased
+
+- Published the Oracle OCI CLI compatibility guide with offline parity counts and known differences.
+
+## 0.0.1
+
+- First standalone roci release, based on Oracle OCI CLI 3.98.0.
+- Shipped prebuilt Linux (glibc), macOS and Windows binaries through GitHub Releases, with mise and Homebrew installation.

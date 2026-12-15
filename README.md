@@ -1,6 +1,6 @@
 # roci
 
-Standalone Rust CLI for Oracle Cloud Infrastructure. See the [development plan](PLAN.md) for compatibility status.
+Standalone Rust CLI for Oracle Cloud Infrastructure. See the [compatibility guide](docs/compatibility.md) for the pinned Oracle CLI, measured parity and known differences. Release changes are in the [changelog](CHANGELOG.md).
 
 ## Install
 
