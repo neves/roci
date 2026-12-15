@@ -740,6 +740,34 @@ impl DownloadResult {
 mod tests {
     use super::*;
 
+    #[test]
+    fn local_deletion_removes_only_the_planned_entries_in_live_mode() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("file");
+        let directory = root.path().join("directory");
+        fs::write(&file, b"data").unwrap();
+        fs::create_dir(&directory).unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        let mut deleted = Vec::new();
+        let mut deletion = LocalDeletion {
+            dir: destination.dir.as_ref().unwrap(),
+            root: &destination.path,
+            filter: &Filter::new(&Values::new()).unwrap(),
+            prefix: None,
+            protected: &HashSet::new(),
+            dry: true,
+            deleted: &mut deleted,
+        };
+        deletion.remove(Path::new("file"), false).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"data");
+
+        deletion.dry = false;
+        deletion.remove(Path::new("file"), false).unwrap();
+        deletion.remove(Path::new("directory"), true).unwrap();
+        assert!(!file.exists());
+        assert!(!directory.exists());
+    }
+
     #[cfg(unix)]
     #[test]
     fn destination_inspection_distinguishes_nested_files_from_missing_and_conflicting_paths() {
