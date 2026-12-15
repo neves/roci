@@ -1272,6 +1272,19 @@ fn bulk_download_requires_home_to_expand_a_tilde_destination() {
     fails(&output, "environment variable not found");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_upload_requires_home_to_expand_a_tilde_source() {
+    let output = run_with_command(
+        command_with_explicit_credentials_and_no_home(),
+        &["bulk-upload", "--src-dir", "~/data"],
+        None,
+        "",
+        vec![],
+    );
+    fails(&output, "environment variable not found");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
