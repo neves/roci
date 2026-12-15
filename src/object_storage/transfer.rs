@@ -31,23 +31,27 @@ impl<'a> Body<'a> {
         }
     }
 
-    pub(super) fn send(&self, request: ureq::Request) -> Result<ureq::Response> {
+    pub(super) fn send(
+        &self,
+        request: ureq::Request,
+    ) -> std::result::Result<ureq::Response, Box<ureq::Error>> {
         match self {
-            Self::Empty => Ok(request.call()?),
-            Self::Bytes(bytes) | Self::Json(bytes) => Ok(request.send_bytes(bytes)?),
+            Self::Empty => request.call(),
+            Self::Bytes(bytes) | Self::Json(bytes) => request.send_bytes(bytes),
             Self::File(file, offset, length) => {
                 let request = request.set("content-length", &length.to_string());
                 if *length == 0 {
-                    Ok(request.send_bytes(&[])?)
+                    request.send_bytes(&[])
                 } else {
-                    Ok(request.send(RangeReader {
+                    request.send(RangeReader {
                         file,
                         offset: *offset,
                         remaining: *length,
-                    })?)
+                    })
                 }
             }
         }
+        .map_err(Box::new)
     }
 }
 
@@ -534,6 +538,29 @@ mod tests {
                 .kind(),
             io::ErrorKind::UnexpectedEof
         );
+    }
+
+    #[test]
+    fn a_truncated_single_upload_fails_before_sending_its_checksum() {
+        use crate::object_storage::transfer_tests::client;
+
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        let file = tempfile::tempfile().unwrap();
+        let values = Values::from([("opc_checksum_algorithm".into(), vec!["SHA256".into()])]);
+        let options = UploadOptions::new(&values).unwrap();
+        let error = put_single(
+            &client,
+            "/object",
+            &options,
+            Path::new("object"),
+            &file,
+            1,
+            Headers::new(),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "upload source shrank during transfer");
+        assert!(server.try_recv().unwrap().is_none());
     }
 
     #[test]

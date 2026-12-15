@@ -72,7 +72,7 @@ fn create(
         options.values,
         &["opc-sse-kms-key-id", "opc-checksum-algorithm"],
     ));
-    let payload = serde_json::to_vec(&details)?;
+    let payload = details.to_string();
     #[derive(Deserialize)]
     struct Created {
         #[serde(rename = "uploadId")]
@@ -84,7 +84,7 @@ fn create(
         &format!("{bucket}/u"),
         &headers,
         options.key.as_ref(),
-        Body::Json(&payload),
+        Body::Json(payload.as_bytes()),
         None,
     )?;
     let result: Created = serde_json::from_reader(response.into_reader())?;
@@ -150,14 +150,14 @@ impl Upload<'_> {
     }
 
     fn commit(&self, parts: &[UploadedPart]) -> Result<ureq::Response> {
-        let payload = serde_json::to_vec(&json!({"partsToCommit":parts,"partsToExclude":[]}))?;
+        let payload = json!({"partsToCommit":parts,"partsToExclude":[]}).to_string();
         self.client.send(
             "POST",
             "commit_multipart_upload",
             &self.target,
             &Headers::new(),
             None,
-            Body::Json(&payload),
+            Body::Json(payload.as_bytes()),
             None,
         )
     }
@@ -219,22 +219,26 @@ pub(super) fn put_file(
     let parts = parts?;
     let response = upload.commit(&parts)?;
     let md5 = if flag(options.values, "verify_checksum") {
-        let mut digest = Md5::new();
-        for part in &parts {
-            let sum = part
-                .md5
-                .ok_or("Local MD5 checksum was not calculated for an upload part")?;
-            digest.update(sum);
-        }
-        Some(format!(
-            "{}-{}",
-            STANDARD.encode(digest.finalize()),
-            parts.len()
-        ))
+        Some(multipart_md5(&parts)?)
     } else {
         None
     };
     Ok((response, md5))
+}
+
+fn multipart_md5(parts: &[UploadedPart]) -> Result<String> {
+    let mut digest = Md5::new();
+    for part in parts {
+        let sum = part
+            .md5
+            .ok_or("Local MD5 checksum was not calculated for an upload part")?;
+        digest.update(sum);
+    }
+    Ok(format!(
+        "{}-{}",
+        STANDARD.encode(digest.finalize()),
+        parts.len()
+    ))
 }
 
 fn file_parts(
@@ -327,10 +331,7 @@ pub(super) fn put_stdin(
             if bytes.is_empty() {
                 return Ok(());
             }
-            let number = parts.len() as u64 + 1;
-            if number > MAX_PARTS {
-                return Err("Multipart stdin upload exceeds 10000 parts".into());
-            }
+            let number = next_stdin_part(parts.len() as u64)?;
             let headers = [("content-md5".into(), STANDARD.encode(Md5::digest(&bytes)))].into();
             parts.push(upload.part(number, Body::Bytes(&bytes), headers)?);
         }
@@ -361,6 +362,13 @@ pub(super) fn put_stdin(
     let response = upload.commit(&parts)?;
     eprintln!("Uploading object part");
     Ok(response)
+}
+
+fn next_stdin_part(completed: u64) -> Result<u64> {
+    if completed >= MAX_PARTS {
+        return Err("Multipart stdin upload exceeds 10000 parts".into());
+    }
+    Ok(completed + 1)
 }
 
 pub(in crate::object_storage) fn resume_put(
@@ -452,5 +460,110 @@ fn uploaded_parts(
             return Err("Object Storage returned a repeated multipart page token".into());
         }
         target = with_query(upload.target.clone(), &[("page", &next)]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::object_storage::transfer_tests::client;
+
+    #[test]
+    fn part_size_validates_mib_values_and_respects_the_service_limit() {
+        for invalid in ["-1", "0", "not-a-size", "18446744073709551615"] {
+            let values = Values::from([("part_size".into(), vec![invalid.into()])]);
+            assert!(part_size(&values, 1, 128)
+                .unwrap_err()
+                .to_string()
+                .contains("positive number of MiB"));
+        }
+        assert_eq!(
+            part_size(&Values::new(), MIB * MAX_PARTS + 1, 1).unwrap(),
+            2 * MIB
+        );
+    }
+
+    #[test]
+    fn stdin_parts_stop_at_the_service_limit() {
+        assert_eq!(next_stdin_part(MAX_PARTS - 1).unwrap(), MAX_PARTS);
+        assert_eq!(
+            next_stdin_part(MAX_PARTS).unwrap_err().to_string(),
+            "Multipart stdin upload exceeds 10000 parts"
+        );
+    }
+
+    #[test]
+    fn verified_upload_requires_a_local_checksum_for_each_part() {
+        let part = UploadedPart {
+            number: 1,
+            etag: "etag".into(),
+            md5: None,
+        };
+        assert!(multipart_md5(&[part])
+            .unwrap_err()
+            .to_string()
+            .contains("Local MD5 checksum"));
+    }
+
+    #[test]
+    fn file_upload_without_progress_still_creates_and_commits_all_parts() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), b"ab").unwrap();
+        let values = Values::from([("disable_parallel_uploads".into(), vec!["true".into()])]);
+        let options = UploadOptions::new(&values).unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for (method, path, body, response) in [
+                    ("POST", "/bucket/u", r#"{"object":"object"}"#, r#"{"uploadId":"id"}"#),
+                    ("PUT", "/bucket/u/object?uploadId=id&uploadPartNum=1", "a", ""),
+                    ("PUT", "/bucket/u/object?uploadId=id&uploadPartNum=2", "b", ""),
+                    ("POST", "/bucket/u/object?uploadId=id", r#"{"partsToCommit":[{"partNum":1,"etag":"part"},{"partNum":2,"etag":"part"}],"partsToExclude":[]}"#, ""),
+                ] {
+                    let mut request = server.recv_timeout(std::time::Duration::from_secs(3)).unwrap().expect("upload request");
+                    assert_eq!(request.method().as_str(), method);
+                    assert_eq!(request.url(), path);
+                    let mut received = String::new();
+                    request.as_reader().read_to_string(&mut received).unwrap();
+                    assert_eq!(received, body);
+                    request.respond(tiny_http::Response::from_string(response)
+                        .with_header(tiny_http::Header::from_bytes("etag","part").unwrap())).unwrap();
+                }
+            });
+            let (_, checksum) = put_file(
+                &client,
+                "/bucket",
+                "object",
+                file.path(),
+                file.as_file(),
+                2,
+                1,
+                &options,
+                Headers::new(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(checksum, None);
+        });
+    }
+
+    #[test]
+    fn a_truncated_upload_source_fails_during_either_checksum() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        let upload = Upload::new(&client, "/bucket", "object", "active", None);
+        let file = tempfile::tempfile().unwrap();
+        for (name, value) in [
+            ("opc_checksum_algorithm", "SHA256"),
+            ("verify_checksum", "true"),
+        ] {
+            let values = Values::from([(name.into(), vec![value.into()])]);
+            let error = file_parts(&upload, &file, 1, 1, &values, BTreeMap::new())
+                .err()
+                .unwrap();
+            assert_eq!(error.to_string(), "upload source shrank during transfer");
+            assert!(server.try_recv().unwrap().is_none());
+        }
     }
 }

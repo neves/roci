@@ -230,8 +230,7 @@ impl TransferClient<'_> {
                     return Err(format!("unexpected HTTP status {}", response.status()).into())
                 }
                 Err(error) => {
-                    let error = *error.downcast::<ureq::Error>()?;
-                    let error = match error {
+                    let error = match *error {
                         ureq::Error::Status(status, response) if Some(status) == allowed_status => {
                             return Ok(response)
                         }
@@ -350,6 +349,15 @@ fn parallel_map<T: Sync, R: Send>(
     workers: usize,
     process: impl Fn(&T) -> R + Sync,
 ) -> Result<Vec<R>> {
+    parallel_map_with_builder(items, workers, process, std::thread::Builder::new)
+}
+
+fn parallel_map_with_builder<T: Sync, R: Send>(
+    items: &[T],
+    workers: usize,
+    process: impl Fn(&T) -> R + Sync,
+    builder: impl Fn() -> std::thread::Builder,
+) -> Result<Vec<R>> {
     if workers <= 1 || items.len() <= 1 {
         return Ok(items.iter().map(process).collect());
     }
@@ -359,7 +367,7 @@ fn parallel_map<T: Sync, R: Send>(
         for chunk in items.chunks(size) {
             let process = &process;
             threads.push(
-                std::thread::Builder::new()
+                builder()
                     .spawn_scoped(scope, move || chunk.iter().map(process).collect::<Vec<_>>())?,
             );
         }
@@ -381,6 +389,14 @@ mod transfer_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TestKey;
+
+    struct FailedKey;
+
+    impl SigningKey for FailedKey {
+        fn signature(&self, _: &str) -> Result<String> {
+            Err("test signing failure".into())
+        }
+    }
 
     impl SigningKey for TestKey {
         fn signature(&self, _: &str) -> Result<String> {
@@ -460,6 +476,109 @@ mod transfer_tests {
             assert_eq!(response.status(), 204);
         });
         assert_eq!(refreshes.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn failed_signing_prevents_sending_a_request() {
+        let mut client = client("http://127.0.0.1:1".parse().unwrap());
+        client.signer = Mutex::new(("broken".into(), Box::new(FailedKey)));
+        let error = client
+            .send(
+                "HEAD",
+                "head_object",
+                "/object",
+                &Headers::new(),
+                None,
+                Body::Empty,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(error.to_string(), "test signing failure");
+    }
+
+    #[test]
+    fn authentication_failure_propagates_an_error_from_refresh() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        client.refresh = Some(&|| Err("test refresh failure".into()));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                server
+                    .recv_timeout(std::time::Duration::from_secs(3))
+                    .unwrap()
+                    .unwrap()
+                    .respond(tiny_http::Response::empty(401))
+                    .unwrap();
+            });
+            let error = client
+                .send(
+                    "HEAD",
+                    "head_object",
+                    "/object",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    None,
+                )
+                .unwrap_err();
+            assert_eq!(error.to_string(), "test refresh failure");
+        });
+    }
+
+    #[test]
+    fn a_signer_already_refreshed_by_a_peer_is_reused() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        client.refresh = Some(&|| panic!("the signer was already refreshed"));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for (signing_id, status) in [("old-key", 401), ("new-key", 204)] {
+                    let request = server
+                        .recv_timeout(std::time::Duration::from_secs(3))
+                        .unwrap()
+                        .unwrap();
+                    let authorization = request
+                        .headers()
+                        .iter()
+                        .find(|header| header.field.equiv("authorization"))
+                        .unwrap();
+                    assert!(authorization
+                        .value
+                        .as_str()
+                        .contains(&format!("keyId=\"{signing_id}\"")));
+                    client.signer.lock().unwrap().0 = "new-key".into();
+                    request.respond(tiny_http::Response::empty(status)).unwrap();
+                }
+            });
+            let response = client
+                .send(
+                    "HEAD",
+                    "head_object",
+                    "/object",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    None,
+                )
+                .unwrap();
+            assert_eq!(response.status(), 204);
+        });
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn parallel_map_propagates_thread_creation_errors() {
+        let error = parallel_map_with_builder(
+            &[1, 2],
+            2,
+            |n| *n,
+            || {
+                // This stack cannot fit in the process address space.
+                std::thread::Builder::new().stack_size(usize::MAX / 2)
+            },
+        )
+        .unwrap_err();
+        assert!(error.downcast::<std::io::Error>().is_ok());
     }
 
     #[test]

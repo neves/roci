@@ -58,6 +58,14 @@ fn bulk_delete_dry_run_retries_a_transient_listing_error() {
 }
 
 fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process::Output {
+    run_steps_before_reply(command, steps, |_| {})
+}
+
+fn run_steps_before_reply(
+    command: &mut Command,
+    steps: &[serde_json::Value],
+    before_reply: impl Fn(usize) + Sync,
+) -> std::process::Output {
     use tiny_http::{Header, Response, Server};
 
     let home = support::home(&serde_json::from_value(json!({"path": "/", "reply": null})).unwrap());
@@ -70,7 +78,7 @@ fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process
     std::thread::scope(|scope| {
         let handler = scope.spawn(|| {
             let mut requests = server.incoming_requests();
-            for step in steps {
+            for (index, step) in steps.iter().enumerate() {
                 let Some(mut request) = requests.next() else {
                     return Err(format!("missing request to {}", step["path"]));
                 };
@@ -147,6 +155,7 @@ fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process
                         );
                     }
                 }
+                before_reply(index);
                 request.respond(response).unwrap();
             }
             if let Some(request) = requests.next() {
@@ -1074,6 +1083,7 @@ fn transfer_put_reports_namespace_lookup_failures_and_unexpected_redirects() {
     for response in [
         json!({"path":"/n","status":403,"reply":null}),
         json!({"path":"/n","reply":""}),
+        json!({"path":"/n","reply":null,"repeatReply":10 * 1024 * 1024 + 1}),
     ] {
         let mut cli = command("os object put -bn demo --force --file - --name data");
         assert_transfer_error(run_steps(&mut cli, &[response]), "namespace");
@@ -1085,4 +1095,116 @@ fn transfer_put_reports_namespace_lookup_failures_and_unexpected_redirects() {
         run_steps(&mut cli, &[response]),
         "unexpected HTTP status 302",
     );
+}
+
+#[test]
+fn single_put_calculates_checksums_without_starting_multipart() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"123456789").unwrap();
+    let step = json!({"path":"/n/store/b/demo/o/data","method":"PUT","body":"123456789","unsignedBody":true,
+        "headers":{"content-type":"application/octet-stream","opc-checksum-algorithm":"CRC32C","opc-content-crc32c":"4waSgw=="},
+        "responseHeaders":{"etag":"received"},"reply":null});
+    let mut cli = command("os object put -ns store -bn demo --force --no-multipart --part-size 1 --opc-checksum-algorithm CRC32C --file");
+    cli.arg(&file);
+    let output = run_steps(&mut cli, std::slice::from_ref(&step));
+    assert!(output.status.success(), "{output:?}");
+
+    cli.args(["--query", "data["]);
+    let output = run_steps(&mut cli, &[step]);
+    assert!(!output.status.success(), "{output:?}");
+}
+
+#[test]
+fn single_put_propagates_request_and_local_checksum_errors() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    let mut cli = command("os object put -ns store -bn demo --force --verify-checksum --file");
+    cli.arg(&file);
+    let mut step = json!({"path":"/n/store/b/demo/o/data","method":"PUT","body":"body","unsignedBody":true,
+        "headers":{"content-type":"application/octet-stream"},"status":403,"reply":null});
+    assert_transfer_error(run_steps(&mut cli, std::slice::from_ref(&step)), "403");
+
+    let mut cli = command("os object put -ns store -bn demo --force --verify-checksum --file");
+    cli.arg(&file);
+    step["status"] = 200.into();
+    let output = run_steps_before_reply(&mut cli, &[step], |_| {
+        std::fs::File::create(&file).unwrap();
+    });
+    assert_transfer_error(output, "upload source shrank during transfer");
+}
+
+#[test]
+fn put_stdin_propagates_errors_from_creating_aborting_and_committing() {
+    let create = json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"id"}});
+    let part = json!({"path":"/n/store/b/demo/u/data?uploadId=id&uploadPartNum=1","method":"PUT","unsignedBody":true,
+        "body":"body","headers":{"content-type":"application/octet-stream"},"responseHeaders":{"etag":"part"},"reply":null});
+    let mut denied_create = create.clone();
+    denied_create["status"] = 403.into();
+
+    let mut cli =
+        command("os object put -ns store -bn demo --force --file - --name data --part-size 0");
+    assert_transfer_error(run_steps(&mut cli, &[]), "--part-size must be a positive");
+    let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+    assert_transfer_error(run_steps(&mut cli, &[denied_create]), "403");
+    let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+    let abort = json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"DELETE","status":403,"reply":null});
+    assert_transfer_error(run_steps(&mut cli, &[create.clone(), abort]), "403");
+
+    let commit = json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"POST","reply":null,
+        "body":r#"{"partsToCommit":[{"partNum":1,"etag":"part"}],"partsToExclude":[]}"#});
+    for (status, query) in [(503, "{}"), (200, "data[")] {
+        let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+        cli.args(["--query", query]);
+        stdin_bytes(&mut cli, b"body");
+        let mut response = commit.clone();
+        response["status"] = status.into();
+        let output = run_steps(&mut cli, &[create.clone(), part.clone(), response]);
+        assert!(!output.status.success(), "{output:?}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn put_stdin_aborts_the_upload_if_reading_stdin_fails() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+    cli.stdin(std::fs::File::open(directory.path()).unwrap());
+    let output = run_steps(
+        &mut cli,
+        &[
+            json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"id"}}),
+            json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"DELETE","status":204,"reply":null}),
+        ],
+    );
+    assert_transfer_error(output, "Is a directory");
+}
+
+#[test]
+fn resume_put_does_not_continue_after_a_failed_part_or_commit() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    let target = "/n/store/b/demo/u/data?uploadId=id";
+    for (reply, failed_request) in [
+        (
+            json!([]),
+            json!({"path":format!("{target}&uploadPartNum=1"),"method":"PUT","status":403,"reply":null,
+            "headers":{"content-type":"application/octet-stream"},"body":"body","unsignedBody":true}),
+        ),
+        (
+            json!([{"partNumber":1,"etag":"existing"}]),
+            json!({"path":target,"method":"POST","status":403,"reply":null,
+            "body":r#"{"partsToCommit":[{"partNum":1,"etag":"existing"}],"partsToExclude":[]}"#}),
+        ),
+    ] {
+        let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file");
+        cli.arg(&file);
+        let output = run_steps(
+            &mut cli,
+            &[json!({"path":target,"reply":reply}), failed_request],
+        );
+        assert_transfer_error(output, "403");
+    }
 }
