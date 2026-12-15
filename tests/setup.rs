@@ -75,6 +75,25 @@ fn setup_config_reports_a_relative_path_from_a_removed_working_directory() {
     assert!(!home.path().join(".oci/config").exists());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn setup_config_cannot_generate_keys_in_a_removed_working_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let output = run_setup(
+        command_in_removed_directory(home.path(), cwd.path()),
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\nrelative-keys\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!cwd.path().exists());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("No such file or directory"),
+        "{output:?}"
+    );
+    assert!(!home.path().join(".oci/config").exists());
+}
+
 #[test]
 fn config_writes_an_api_signing_profile_and_key_pair() {
     let home = tempfile::tempdir().unwrap();
