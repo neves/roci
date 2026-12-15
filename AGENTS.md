@@ -25,3 +25,9 @@ unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env ROCI_PARITY_COM
 ```
 
 For command-data or shared execution changes, run the full `manifest_status` replay. The [README development section](README.md#development) lists the full parity and CI commands. See `tests/parity/manifest.rs` for case selection and coverage reporting, and `tests/support/parity.rs` for replay comparisons.
+
+## Agent skills
+
+- Track issues and specs in local Markdown under `.scratch/`. See [Issue tracker](docs/agents/issue-tracker.md).
+- Use the default [triage labels](docs/agents/triage-labels.md).
+- Use the single-context [domain layout](docs/agents/domain.md).
