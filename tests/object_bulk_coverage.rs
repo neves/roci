@@ -1152,6 +1152,35 @@ fn sync_upload_cannot_delete_remote_extras_without_workers() {
     fails(&output, "Resource temporarily unavailable");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn multipart_put_stops_when_part_workers_cannot_start() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("large"), vec![0; 1024 * 1024 + 1]).unwrap();
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &[
+            "put",
+            "--file",
+            "large",
+            "--force",
+            "--part-size",
+            "1",
+            "--parallel-upload-count",
+            "2",
+        ],
+        Some(root.path()),
+        "",
+        vec![Step::json(
+            "POST",
+            "/n/store/b/demo/u",
+            200,
+            json!({"uploadId": "upload"}),
+        )],
+    );
+    fails(&output, "Resource temporarily unavailable");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
