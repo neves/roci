@@ -520,3 +520,26 @@ fn bootstrap_validates_inputs_before_accepting_browser_credentials() {
         assert!(!config.exists());
     }
 }
+
+#[test]
+fn bootstrap_rejects_an_invalid_default_profile_before_using_a_custom_config() {
+    let _port = LOGIN_PORT.lock().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir(home.path().join(".oci")).unwrap();
+    fs::write(home.path().join(".oci/config"), "missing header").unwrap();
+    let output = command(home.path())
+        .args([
+            "setup",
+            "bootstrap",
+            "--config-location",
+            "custom-config",
+            "--region",
+            "us-phoenix-1",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("MissingSectionHeaderError"));
+    assert!(!home.path().join("custom-config").exists());
+}

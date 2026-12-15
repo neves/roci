@@ -229,17 +229,20 @@ fn version_parts(text: &str) -> Result<[u32; 3]> {
 }
 
 fn release_asset(os: &str, arch: &str, musl: bool) -> Result<(String, &'static str)> {
-    let platform = match (os, arch) {
-        ("linux", "x86_64") => "linux-x64",
-        ("linux", "aarch64") => "linux-arm64",
-        ("macos", "x86_64") => "darwin-x64",
-        ("macos", "aarch64") => "darwin-arm64",
-        ("windows", "x86_64") => "windows-x64",
-        (os, arch) => return Err(format!("no release for {os}/{arch}").into()),
-    };
-    let suffix = if musl { "-musl" } else { "" };
-    let binary = if os == "windows" { "roci.exe" } else { "roci" };
-    Ok((format!("roci-{platform}{suffix}.tar.gz"), binary))
+    const ASSETS: [((&str, &str, bool), &str, &str); 7] = [
+        (("linux", "x86_64", false), "linux-x64", "roci"),
+        (("linux", "x86_64", true), "linux-x64-musl", "roci"),
+        (("linux", "aarch64", false), "linux-arm64", "roci"),
+        (("linux", "aarch64", true), "linux-arm64-musl", "roci"),
+        (("macos", "x86_64", false), "darwin-x64", "roci"),
+        (("macos", "aarch64", false), "darwin-arm64", "roci"),
+        (("windows", "x86_64", false), "windows-x64", "roci.exe"),
+    ];
+    ASSETS
+        .iter()
+        .find(|(target, _, _)| *target == (os, arch, musl))
+        .map(|(_, platform, binary)| (format!("roci-{platform}.tar.gz"), *binary))
+        .ok_or_else(|| format!("no release for {os}/{arch}").into())
 }
 
 fn package_manager(executable: &Path) -> Option<&'static str> {
@@ -395,13 +398,21 @@ mod tests {
     }
 
     #[test]
-    fn recognizes_nix_and_system_install_paths() {
+    fn recognizes_standard_managed_install_paths() {
         for (path, manager) in [
+            ("/app/node_modules/roci/bin/roci", "npm"),
+            ("/opt/homebrew/Cellar/roci/bin/roci", "Homebrew"),
+            ("/home/operator/scoop/apps/roci/current/roci", "Scoop"),
+            (
+                "/home/operator/.local/share/mise/installs/roci/current/roci",
+                "mise",
+            ),
             ("/nix/store/pkg-roci/bin/roci", "Nix"),
             ("/usr/bin/roci", "your system package manager"),
         ] {
             assert_eq!(package_manager(Path::new(path)), Some(manager));
         }
+        assert_eq!(package_manager(Path::new("/opt/roci/bin/roci")), None);
     }
 
     #[test]
@@ -414,9 +425,10 @@ mod tests {
 
     #[test]
     fn rejects_nonnumeric_release_components() {
-        for version in ["x.0.0", "1.x.0", "1.2.x"] {
+        for version in ["x.0.0", "1.x.0", "1.2.x", "1.2", "01.2.3"] {
             assert!(version_parts(version).is_err(), "{version}");
         }
+        assert_eq!(version_parts("1.2.3").unwrap(), [1, 2, 3]);
     }
 
     #[test]
@@ -434,11 +446,15 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn failed_replacement_preserves_the_existing_binary() {
+    fn replacement_preserves_the_existing_binary_on_failure() {
         let fixture = tempfile::tempdir().unwrap();
         let installed = fixture.path().join("roci");
         fs::write(&installed, b"installed binary").unwrap();
         assert!(replace(&installed, &fixture.path().join("missing")).is_err());
         assert_eq!(fs::read(&installed).unwrap(), b"installed binary");
+        let candidate = fixture.path().join("candidate");
+        fs::write(&candidate, b"updated binary").unwrap();
+        replace(&installed, &candidate).unwrap();
+        assert_eq!(fs::read(&installed).unwrap(), b"updated binary");
     }
 }
