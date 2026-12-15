@@ -124,3 +124,12 @@ int mkdir(const char *path, mode_t mode) {
     int (*real_mkdir)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
     return real_mkdir(path, mode);
 }
+
+int symlink(const char *source, const char *destination) {
+    if (matches_path(source, "ROCI_TEST_SYMLINK_SOURCE_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_symlink)(const char *, const char *) = dlsym(RTLD_NEXT, "symlink");
+    return real_symlink(source, destination);
+}

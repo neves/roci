@@ -344,6 +344,24 @@ fn setup_autocomplete_does_not_change_the_profile_if_link_staging_cannot_start()
     assert_eq!(fs::read_dir(links).unwrap().count(), 0);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_autocomplete_does_not_change_the_profile_if_symlink_creation_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let profile = home.path().join(".bashrc");
+    let script = home.path().join(".oci/bin/oci_autocomplete.sh");
+    fs::write(&profile, b"# keep\n").unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_SYMLINK_SOURCE_PREFIX", &script);
+    let output = run_setup(command, &["autocomplete"], "\n\n");
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
+    assert_eq!(fs::read_dir(home.path().join("lib")).unwrap().count(), 0);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
