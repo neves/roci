@@ -991,6 +991,18 @@ fn bulk_upload_handles_symlink_cycles_dangling_targets_and_special_files() {
 }
 
 #[test]
+fn bulk_upload_reports_an_invalid_output_query() {
+    let root = tempfile::tempdir().unwrap();
+    let output = run(
+        &["bulk-upload", "--src-dir", ".", "--query", "data["],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    fails(&output, "Invalid jmespath expression");
+}
+
+#[test]
 fn bulk_operations_propagate_query_and_listing_failures() {
     let root = tempfile::tempdir().unwrap();
     for (flags, path) in [
