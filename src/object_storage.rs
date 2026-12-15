@@ -374,3 +374,118 @@ fn parallel_map<T: Sync, R: Send>(
         Ok(result)
     })
 }
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct TestKey;
+
+    impl SigningKey for TestKey {
+        fn signature(&self, _: &str) -> Result<String> {
+            Ok("test-signature".into())
+        }
+    }
+
+    pub(super) fn client(url: Url) -> TransferClient<'static> {
+        TransferClient {
+            agent: ureq::AgentBuilder::new()
+                .timeout(std::time::Duration::from_secs(2))
+                .build(),
+            url,
+            signer: Mutex::new(("old-key".into(), Box::new(TestKey))),
+            refresh: None,
+            delegated: None,
+            request_id: None,
+            debug: false,
+            retry_limit: 0,
+        }
+    }
+
+    #[test]
+    fn authentication_failure_refreshes_the_signer_for_the_next_attempt() {
+        use rsa::pkcs8::EncodePrivateKey;
+
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        let refreshes = AtomicUsize::new(0);
+        let refresh = || {
+            refreshes.fetch_add(1, Ordering::Relaxed);
+            let der = crate::instance::session_key(2048)?.to_pkcs8_der()?;
+            Ok(crate::instance::Identity {
+                region: "us-phoenix-1".into(),
+                key_id: "new-key".into(),
+                key: ring::signature::RsaKeyPair::from_pkcs8(der.as_bytes()).unwrap(),
+            })
+        };
+        client.refresh = Some(&refresh);
+        client.delegated = Some("delegated-test-token");
+        client.request_id = Some("request-id");
+        client.debug = true;
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for (key, status) in [("old-key", 401), ("new-key", 204)] {
+                    let request = server
+                        .recv_timeout(std::time::Duration::from_secs(3))
+                        .unwrap()
+                        .expect("transfer request");
+                    let header = |name| {
+                        request
+                            .headers()
+                            .iter()
+                            .find(|header| header.field.equiv(name))
+                            .unwrap()
+                            .value
+                            .as_str()
+                    };
+                    assert!(header("authorization").contains(&format!("keyId=\"{key}\"")));
+                    assert_eq!(header("opc-obo-token"), "delegated-test-token");
+                    assert_eq!(header("opc-request-id"), "request-id");
+                    request.respond(tiny_http::Response::empty(status)).unwrap();
+                }
+            });
+            let response = client
+                .send(
+                    "HEAD",
+                    "head_object",
+                    "/object",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    None,
+                )
+                .unwrap();
+            assert_eq!(response.status(), 204);
+        });
+        assert_eq!(refreshes.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn parallel_workers_preserve_input_order_and_report_panics() {
+        let squares = parallel_map(&[3, 1, 2], 2, |n| n * n).unwrap();
+        assert_eq!(squares, [9, 1, 4]);
+        let error = parallel_map(&[1, 2], 2, |n| assert_eq!(*n, 2)).unwrap_err();
+        assert_eq!(error.to_string(), "Object Storage worker panicked");
+    }
+
+    #[test]
+    #[should_panic(expected = "not an Object Storage transfer")]
+    fn dispatcher_rejects_non_transfer_commands() {
+        let mut client = client("http://127.0.0.1".parse().unwrap());
+        let args = Values::from([
+            ("namespace".into(), vec!["store".into()]),
+            ("bucket_name".into(), vec!["bucket".into()]),
+        ]);
+        let _ = transfer(
+            &mut client,
+            "os bucket list",
+            "os bucket list",
+            &args,
+            &Format::default(),
+            None,
+            Default::default(),
+        );
+    }
+}

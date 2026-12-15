@@ -456,3 +456,100 @@ fn checksum_header(
     headers.insert(header.into(), digest);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn automatic_content_type_uses_the_file_extension() {
+        let values = Values::from([("content_type".into(), vec!["auto".into()])]);
+        for (filename, expected) in [
+            ("x.LOG", Some("text/plain")),
+            ("x.htm", Some("text/html")),
+            ("x.csv", Some("text/csv")),
+            ("x.json", Some("application/json")),
+            ("x.xml", Some("application/xml")),
+            ("x.pdf", Some("application/pdf")),
+            ("x.png", Some("image/png")),
+            ("x.jpeg", Some("image/jpeg")),
+            ("x.gif", Some("image/gif")),
+            ("x.zip", Some("application/zip")),
+            ("x.unknown", None),
+            ("x", None),
+        ] {
+            assert_eq!(
+                content_type(&values, Path::new(filename)).as_deref(),
+                expected
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let path = Path::new(std::ffi::OsStr::from_bytes(b"x.\xff"));
+            assert_eq!(content_type(&values, path), None);
+            assert_eq!(
+                object_name(&Values::new(), path).unwrap_err().to_string(),
+                "Invalid object name"
+            );
+        }
+    }
+
+    #[test]
+    fn range_checksums_match_known_vectors_and_propagate_io_errors() {
+        let source = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(source.path(), b"x123456789y").unwrap();
+        for (algorithm, header, digest) in [
+            (
+                "sha256",
+                "opc-content-sha256",
+                "FeKw08M4keuw8e9gnsQZQgwg4yDOlMZfvIwzEkSOsiU=",
+            ),
+            (
+                "SHA384",
+                "opc-content-sha384",
+                "60VdVtLBpp3mToMgEfM5PUXz+jHWhC8hr5LS/kacSZ2l4xeYRzNKGEecjR3t6hvj",
+            ),
+            ("CRC32C", "opc-content-crc32c", "4waSgw=="),
+        ] {
+            let range = |remaining| RangeReader {
+                file: source.as_file(),
+                offset: 1,
+                remaining,
+            };
+            let mut headers = Headers::new();
+            checksum_header(algorithm, range(9), &mut headers).unwrap();
+            assert_eq!(headers[header], digest);
+            let error = checksum_header(algorithm, range(11), &mut Headers::new()).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        }
+        let mut headers = Headers::new();
+        checksum_header("unsupported", io::empty(), &mut headers).unwrap();
+        assert!(headers.is_empty());
+        assert_eq!(
+            file_md5(source.as_file(), 12)
+                .unwrap_err()
+                .downcast::<io::Error>()
+                .unwrap()
+                .kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+    }
+
+    #[test]
+    fn upload_options_report_invalid_metadata_and_encryption_keys() {
+        let invalid_json = Values::from([("metadata".into(), vec!["{".into()])]);
+        assert!(UploadOptions::new(&invalid_json).is_err());
+
+        let key = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(key.path(), b"invalid base64!").unwrap();
+        let values = Values::from([(
+            "encryption_key_file".into(),
+            vec![key.path().to_str().unwrap().into()],
+        )]);
+        assert_eq!(
+            UploadOptions::new(&values).err().unwrap().to_string(),
+            "invalid base64 customer encryption key"
+        );
+    }
+}
