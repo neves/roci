@@ -20,6 +20,8 @@ scoop bucket add neves https://github.com/neves/scoop-bucket
 scoop install neves/roci
 ```
 
+For Nix, AUR and npm, see the [distribution guide](docs/distribution.md) for install commands and channel availability.
+
 ## Build and run
 
 Use stable Rust and Cargo. The CLI reads the `DEFAULT` profile in `~/.oci/config`. Use `--profile NAME` or `--config-file PATH` to select another profile or file.
@@ -53,9 +55,9 @@ To run the full suite, including coverage, install the [CI prerequisites](.githu
 unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 ```
 
-Push a tag matching the Cargo version, such as `v0.0.1`, to [publish a release](.github/workflows/release.yml). The Homebrew job uses the `HOMEBREW_TAP_TOKEN` repository secret with write access to `neves/homebrew-tap`.
+Run the [Release workflow](.github/workflows/release.yml) manually to build and test the packages without publishing, or push a tag matching the Cargo version to publish them.
 
-Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew check or Scoop check if the corresponding channel points to a newer release. The Scoop job requires `SCOOP_BUCKET_TOKEN` with write access to `neves/scoop-bucket`.
+Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew or Scoop check if that channel points to a newer release.
 
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.
 
