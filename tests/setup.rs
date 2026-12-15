@@ -5,6 +5,30 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[path = "support/linux_io_fault.rs"]
+mod linux_io_fault;
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_keys_removes_staged_files_after_a_write_error() {
+    let home = tempfile::tempdir().unwrap();
+    let key_dir = home.path().join(".oci");
+    let library = linux_io_fault::compile(home.path());
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", library)
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", key_dir.join(".tmp"));
+    let output = run_setup(command, &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    let entries: Vec<_> = fs::read_dir(key_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, [".roci-setup-keys.lock"]);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command

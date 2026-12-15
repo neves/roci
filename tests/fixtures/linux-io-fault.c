@@ -1,0 +1,30 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int matches_fd(int fd) {
+    const char *prefix = getenv("ROCI_TEST_WRITE_PATH_PREFIX");
+    if (prefix == NULL)
+        return 0;
+    char link[64];
+    char path[4096];
+    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+    ssize_t length = readlink(link, path, sizeof(path) - 1);
+    if (length < 0)
+        return 0;
+    path[length] = '\0';
+    return strncmp(path, prefix, strlen(prefix)) == 0;
+}
+
+ssize_t write(int fd, const void *buffer, size_t length) {
+    if (matches_fd(fd)) {
+        errno = EIO;
+        return -1;
+    }
+    ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+    return real_write(fd, buffer, length);
+}
