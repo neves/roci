@@ -176,6 +176,7 @@ impl Upload<'_> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn put_file(
     client: &TransferClient<'_>,
     bucket: &str,
