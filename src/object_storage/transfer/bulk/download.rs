@@ -1,5 +1,6 @@
 use super::*;
 use crate::download::CustomerKey;
+use cap_fs_ext::DirExt;
 use cap_std::{ambient_authority, fs::Dir};
 use std::{
     fs, io,
@@ -265,10 +266,15 @@ impl Destination {
     fn new(path: &str, dry: bool) -> Result<Self> {
         let expanded = crate::config::expand(path)?;
         let open = || {
-            if fs::symlink_metadata(&expanded)?.is_symlink() {
-                return Err(io::Error::other("destination directory is a symlink"));
+            if let Some(leaf) = expanded.file_name() {
+                let parent = expanded
+                    .parent()
+                    .filter(|path| !path.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                Dir::open_ambient_dir(parent, ambient_authority())?.open_dir_nofollow(leaf)
+            } else {
+                Dir::open_ambient_dir(&expanded, ambient_authority())
             }
-            Dir::open_ambient_dir(&expanded, ambient_authority())
         };
         let dir = match open() {
             Ok(dir) => Some(dir),
@@ -347,12 +353,14 @@ impl Destination {
     ) -> Result<()> {
         let dir = self.dir.as_ref().expect("download destination is open");
         let temporary = format!(".roci-download-{}", uuid::Uuid::new_v4());
-        let mut file = dir
-            .open_with(
-                &temporary,
-                cap_std::fs::OpenOptions::new().write(true).create_new(true),
-            )?
-            .into_std();
+        let mut options = cap_std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = dir.open_with(&temporary, &options)?.into_std();
         let result = write(&mut file).and_then(|()| {
             if let Some(time) = job.modified {
                 file.set_times(fs::FileTimes::new().set_accessed(time).set_modified(time))?;

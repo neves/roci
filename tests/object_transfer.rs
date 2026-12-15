@@ -86,7 +86,11 @@ fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process
                     }
                 }
                 let mut fields = step.clone();
-                let binary = fields.as_object_mut().unwrap().remove("binaryReply");
+                let fields_map = fields.as_object_mut().unwrap();
+                let binary = fields_map.remove("binaryReply");
+                let repeat = fields_map
+                    .remove("repeatReply")
+                    .and_then(|value| value.as_u64());
                 let exchange: support::Exchange = serde_json::from_value(fields).unwrap();
                 support::verify(
                     &request,
@@ -101,8 +105,24 @@ fn run_steps(command: &mut Command, steps: &[serde_json::Value]) -> std::process
                     Some(value) => serde_json::from_value(value).unwrap(),
                     None => serde_json::to_vec(&step["reply"]).unwrap(),
                 };
-                let mut response = Response::from_data(data)
-                    .with_status_code(step["status"].as_u64().unwrap_or(200) as u16);
+                let (body, length): (Box<dyn std::io::Read + Send>, _) =
+                    if let Some(length) = repeat {
+                        use std::io::Read;
+                        (
+                            Box::new(std::io::repeat(b'a').take(length)),
+                            length as usize,
+                        )
+                    } else {
+                        let len = data.len();
+                        (Box::new(std::io::Cursor::new(data)), len)
+                    };
+                let mut response = Response::new(
+                    tiny_http::StatusCode(step["status"].as_u64().unwrap_or(200) as u16),
+                    Vec::new(),
+                    body,
+                    Some(length),
+                    None,
+                );
                 if let Some(headers) = step["responseHeaders"].as_object() {
                     for (name, value) in headers {
                         response = response.with_header(
@@ -518,4 +538,48 @@ fn sync_upload_emits_zero_length_objects_for_empty_directories() {
         report["uploaded-objects"],
         json!({"empty/":{"etag":"marker"}})
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn bulk_download_rejects_a_symlink_given_as_the_destination_with_a_trailing_slash() {
+    let directory = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let link = directory.path().join("link");
+    std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+    let mut command = command("os object bulk-download -ns store -bn demo --overwrite --dest-dir");
+    command.arg(format!("{}/", link.display()));
+    let output = run_steps(&mut command, &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn bulk_download_assembles_multiple_ranges_and_pins_the_object_etag() {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let dest = tempfile::tempdir().unwrap();
+    let mut command =
+        command("os object bulk-download -ns store -bn demo --no-overwrite --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                "reply":{"objects":[{"name":"large","size":134217729}]}}),
+            json!({"path":"/n/store/b/demo/o/large","headers":{"range":"bytes=0-134217727"},
+                "status":206,"responseHeaders":{"content-range":"bytes 0-134217727/134217729","etag":"first"},
+                "repeatReply":134217728,"reply":null}),
+            json!({"path":"/n/store/b/demo/o/large","headers":{"range":"bytes=134217728-134217728","if-match":"first"},
+                "status":206,"responseHeaders":{"content-range":"bytes 134217728-134217728/134217729"},
+                "binaryReply":[98],"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let mut file = std::fs::File::open(dest.path().join("large")).unwrap();
+    assert_eq!(file.metadata().unwrap().len(), 134_217_729);
+    file.seek(SeekFrom::End(-2)).unwrap();
+    let mut tail = [0; 2];
+    file.read_exact(&mut tail).unwrap();
+    assert_eq!(&tail, b"ab");
 }
