@@ -10,6 +10,7 @@ use std::{
 };
 
 mod multipart;
+pub(super) use multipart::resume_put;
 
 pub(super) type Headers = BTreeMap<String, String>;
 

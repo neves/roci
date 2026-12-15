@@ -161,3 +161,33 @@ fn multipart_put_creates_upload_sends_parts_and_commits_etags_in_order() {
         json!({"etag":"all"})
     );
 }
+
+#[test]
+fn resume_put_reads_all_part_pages_and_uploads_only_missing_parts() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    let mut bytes = vec![3; 1024 * 1024];
+    bytes.extend_from_slice(&[4, 5]);
+    std::fs::write(&file, bytes).unwrap();
+    let mut command =
+        command("os object resume-put -ns store -bn demo --part-size 1 --upload-id active --file");
+    command.arg(&file);
+    let root = "/n/store/b/demo/u/data?uploadId=active";
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":root,"reply":[],"responseHeaders":{"opc-next-page":"next/"}}),
+            json!({"path":format!("{root}&page=next%2F"),"reply":[{"partNumber":1,"etag":"existing","size":1048576}]}),
+            json!({"path":format!("{root}&uploadPartNum=2"),"method":"PUT","headers":{"content-type":"application/octet-stream"},
+            "unsignedBody":true,"body_bytes":[4,5],"responseHeaders":{"etag":"added"},"reply":null}),
+            json!({"path":root,"method":"POST","body":r#"{"partsToCommit":[{"partNum":1,"etag":"existing"},{"partNum":2,"etag":"added"}],"partsToExclude":[]}"#,
+            "responseHeaders":{"etag":"done"},"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stderr, b"Uploading object\n");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"etag":"done"})
+    );
+}

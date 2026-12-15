@@ -345,3 +345,95 @@ pub(super) fn put_stdin(
     eprintln!("Uploading object part");
     Ok(response)
 }
+
+pub(in crate::object_storage) fn resume_put(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    values: &Values,
+    format: &Format,
+) -> Result<()> {
+    upload_options(values)?;
+    let path = Path::new(get(values, "file").unwrap());
+    if path == Path::new("-") {
+        return Err("UsageError: Stdin is not supported by resume-put".into());
+    }
+    let name = object_name(values, path)?;
+    let file = open_file(path)?;
+    let length = file.metadata()?.len();
+    if length == 0 {
+        return Ok(());
+    }
+    let size = part_size(values, length, 128)?;
+    let count = length.div_ceil(size);
+    let upload = Upload::new(
+        client,
+        bucket,
+        name,
+        get(values, "upload_id").unwrap(),
+        None,
+    );
+    eprintln!("Uploading object");
+    let parts = uploaded_parts(&upload, length, size, count)?;
+    let parts = file_parts(&upload, &file, length, size, values, parts)?;
+    let response = upload.commit(&parts)?;
+    render(display_headers(&response, PUT_HEADERS), format)
+}
+
+fn uploaded_parts(
+    upload: &Upload<'_>,
+    length: u64,
+    size: u64,
+    part_count: u64,
+) -> Result<BTreeMap<u64, UploadedPart>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Uploaded {
+        part_number: u64,
+        etag: String,
+        size: Option<u64>,
+    }
+    let mut target = upload.target.clone();
+    let mut seen = std::collections::HashSet::new();
+    let mut parts = BTreeMap::new();
+    loop {
+        let response = upload.client.send(
+            "GET",
+            "list_multipart_upload_parts",
+            &target,
+            &Headers::new(),
+            None,
+            Body::Empty,
+            None,
+        )?;
+        let next = response
+            .header("opc-next-page")
+            .filter(|token| !token.is_empty())
+            .map(str::to_owned);
+        let page: Vec<Uploaded> = serde_json::from_reader(response.into_reader())?;
+        for part in page {
+            if !(1..=part_count).contains(&part.part_number)
+                || parts.contains_key(&part.part_number)
+            {
+                return Err("ValueError: There are more parts on the server than parts to resume, please check the upload ID.".into());
+            }
+            let expected = (length - (part.part_number - 1) * size).min(size);
+            if let Some(actual) = part.size.filter(|actual| *actual != expected) {
+                let mib = actual as f64 / MIB as f64;
+                return Err(format!("ValueError: Cannot resume upload with different part size. Parts were uploaded with a part size of {mib:?} MiB").into());
+            }
+            parts.insert(
+                part.part_number,
+                UploadedPart {
+                    number: part.part_number,
+                    etag: part.etag,
+                    md5: None,
+                },
+            );
+        }
+        let Some(next) = next else { return Ok(parts) };
+        if !seen.insert(next.clone()) {
+            return Err("Object Storage returned a repeated multipart page token".into());
+        }
+        target = with_query(upload.target.clone(), &[("page", &next)]);
+    }
+}
