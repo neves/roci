@@ -70,13 +70,26 @@ int fstat64(int fd, struct stat64 *result) {
 int statx(int fd, const char *path, int flags, unsigned int mask, struct statx *result) {
     if (((flags & AT_EMPTY_PATH) && path[0] == '\0' &&
          matches_fd(fd, "ROCI_TEST_FSTAT_PATH_PREFIX")) ||
-        (!(flags & AT_SYMLINK_NOFOLLOW) && matches_path(path, "ROCI_TEST_STAT_PATH_PREFIX"))) {
+        (!(flags & AT_SYMLINK_NOFOLLOW) && matches_path(path, "ROCI_TEST_STAT_PATH_PREFIX")) ||
+        ((flags & AT_SYMLINK_NOFOLLOW) && strcmp(path, "unknown-entry") == 0 &&
+         matches_fd(fd, "ROCI_TEST_UNTYPED_DIRECTORY_PREFIX"))) {
         errno = EIO;
         return -1;
     }
     int (*real_statx)(int, const char *, int, unsigned int, struct statx *) =
         dlsym(RTLD_NEXT, "statx");
     return real_statx(fd, path, flags, mask, result);
+}
+
+int fstatat64(int fd, const char *path, struct stat64 *result, int flags) {
+    if ((flags & AT_SYMLINK_NOFOLLOW) && strcmp(path, "unknown-entry") == 0 &&
+        matches_fd(fd, "ROCI_TEST_UNTYPED_DIRECTORY_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_fstatat64)(int, const char *, struct stat64 *, int) =
+        dlsym(RTLD_NEXT, "fstatat64");
+    return real_fstatat64(fd, path, result, flags);
 }
 
 int open64(const char *path, int flags, ...) {
@@ -111,9 +124,13 @@ struct dirent64 *readdir64(DIR *directory) {
         errno = EIO;
         return NULL;
     }
+    int untyped = matches_fd(dirfd(directory), "ROCI_TEST_UNTYPED_DIRECTORY_PREFIX");
     struct dirent64 *(*real_readdir64)(DIR *) = dlsym(RTLD_NEXT, "readdir64");
     errno = saved_errno;
-    return real_readdir64(directory);
+    struct dirent64 *entry = real_readdir64(directory);
+    if (untyped && entry != NULL && strcmp(entry->d_name, "unknown-entry") == 0)
+        entry->d_type = DT_UNKNOWN;
+    return entry;
 }
 
 int mkdir(const char *path, mode_t mode) {
