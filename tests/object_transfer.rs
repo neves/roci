@@ -234,3 +234,98 @@ fn bulk_upload_filters_nested_files_and_sends_binary_data_with_the_object_prefix
         json!({"uploaded-objects":{"backup/nested/keep.bin":{"etag":"uploaded"}},"upload-failures":{},"skipped-objects":[]})
     );
 }
+
+#[test]
+fn bulk_download_follows_listing_cursors_and_keeps_the_prefix_in_local_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let dest = directory.path().join("new");
+    let mut command = command("os object bulk-download -ns store -bn demo --prefix logs/ --include *.bin --no-overwrite --parallel-operations-count 1 --dest-dir");
+    command.arg(&dest);
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?prefix=logs%2F&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                "reply":{"objects":[{"name":"logs/skip.txt"}],"nextStartWith":"logs/next+"}}),
+            json!({"path":"/n/store/b/demo/o?prefix=logs%2F&start=logs%2Fnext%2B&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                "reply":{"objects":[{"name":"logs/nested/file.bin","size":3}]}}),
+            json!({"path":"/n/store/b/demo/o/logs%2Fnested%2Ffile.bin","binaryReply":[0,255,3],"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        std::fs::read(dest.join("logs/nested/file.bin")).unwrap(),
+        [0, 255, 3]
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"downloaded-objects":["logs/nested/file.bin"],"download-failures":{},"skipped-objects":[]})
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn bulk_download_rejects_traversal_and_symlink_destinations_before_requesting_objects() {
+    use std::os::unix::fs::symlink;
+
+    let directory = tempfile::tempdir().unwrap();
+    let dest = directory.path().join("dest");
+    let outside = directory.path().join("outside");
+    std::fs::create_dir(&dest).unwrap();
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("keep"), b"original").unwrap();
+    symlink(&outside, dest.join("link")).unwrap();
+    symlink(outside.join("keep"), dest.join("leaf")).unwrap();
+
+    let mut command = command("os object bulk-download -ns store -bn demo --overwrite --dest-dir");
+    command.arg(&dest);
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[{"name":"../outside/keep"},{"name":"link/keep"},{"name":"leaf"},{"name":"//outside/keep"},{"name":"..\\outside\\keep"}]}}),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["download-failures"].as_object().unwrap().len(), 5);
+    assert_eq!(std::fs::read(outside.join("keep")).unwrap(), b"original");
+}
+
+#[test]
+fn bulk_download_dry_run_does_not_create_its_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let dest = directory.path().join("absent");
+    let mut command = command("os object bulk-download -ns store -bn demo --dry-run --dest-dir");
+    command.arg(&dest);
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[{"name":"nested/test.bin"}]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"nested/test.bin\n");
+    assert!(!dest.exists());
+}
+
+#[test]
+fn bulk_download_preserves_the_destination_when_a_range_is_incomplete() {
+    let dest = tempfile::tempdir().unwrap();
+    let file = dest.path().join("large");
+    std::fs::write(&file, b"original").unwrap();
+    let mut command = command("os object bulk-download -ns store -bn demo --overwrite --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                "reply":{"objects":[{"name":"large","size":134217729}]}}),
+            json!({"path":"/n/store/b/demo/o/large","headers":{"range":"bytes=0-134217727"},
+                "status":206,"responseHeaders":{"content-range":"bytes 0-134217727/134217729"},"binaryReply":[1,2,3],"reply":null}),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(std::fs::read(file).unwrap(), b"original");
+    assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 1);
+}

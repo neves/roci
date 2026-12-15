@@ -1,10 +1,12 @@
 use super::{flag, get, render, Body, Format, Headers, Result, Value, Values};
 use crate::object_storage::{object_target, parallel_map, with_query, TransferClient};
+mod download;
 mod upload;
 use glob::{MatchOptions, Pattern};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
+pub(in crate::object_storage) use download::download;
 pub(in crate::object_storage) use upload::upload;
 
 #[derive(Deserialize)]
@@ -12,6 +14,7 @@ pub(in crate::object_storage) use upload::upload;
 struct ListedObject {
     name: String,
     version_id: Option<String>,
+    size: Option<u64>,
 }
 
 struct Listing<'a> {
