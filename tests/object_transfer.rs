@@ -723,3 +723,366 @@ fn bulk_download_assembles_multiple_ranges_and_pins_the_object_etag() {
     file.read_exact(&mut tail).unwrap();
     assert_eq!(&tail, b"ab");
 }
+
+fn stdin_bytes(command: &mut Command, bytes: &[u8]) {
+    use std::io::{Seek, Write};
+    let mut input = tempfile::tempfile().unwrap();
+    input.write_all(bytes).unwrap();
+    input.rewind().unwrap();
+    command.stdin(input);
+}
+
+fn assert_transfer_error(output: std::process::Output, message: &str) {
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(message)
+            || String::from_utf8_lossy(&output.stdout).contains(message),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn put_applies_create_and_overwrite_conditions() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    let target = "/n/store/b/demo/o/data";
+    for (head, prompt, expected) in [
+        (
+            json!({"path":target,"method":"HEAD","status":404,"reply":null}),
+            "",
+            "if-none-match",
+        ),
+        (
+            json!({"path":target,"method":"HEAD","responseHeaders":{"etag":"existing"},"reply":null}),
+            "yes\n",
+            "if-match",
+        ),
+        (
+            json!({"path":target,"method":"HEAD","reply":null}),
+            "yes\n",
+            "",
+        ),
+    ] {
+        let mut cli = command("os object put -ns store -bn demo --file");
+        cli.arg(&file);
+        stdin_bytes(&mut cli, prompt.as_bytes());
+        let mut put = json!({"path":target,"method":"PUT","body":"body","headers":{"content-type":"application/octet-stream"},"unsignedBody":true,"reply":null});
+        if !expected.is_empty() {
+            put["headers"][expected] = (if expected == "if-match" {
+                "existing"
+            } else {
+                "*"
+            })
+            .into();
+        }
+        let output = run_steps(&mut cli, &[head, put]);
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    let head = json!({"path":target,"method":"HEAD","reply":null});
+    let mut cli = command("os object put -ns store -bn demo --no-overwrite --file");
+    cli.arg(&file);
+    let output = run_steps(&mut cli, std::slice::from_ref(&head));
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("already exists"));
+
+    let mut cli = command("os object put -ns store -bn demo --file");
+    cli.arg(&file);
+    stdin_bytes(&mut cli, b"no\n");
+    assert_transfer_error(run_steps(&mut cli, &[head]), "Abort");
+
+    let mut cli = command("os object put -ns store -bn demo --file");
+    cli.arg(&file);
+    assert_transfer_error(
+        run_steps(
+            &mut cli,
+            &[json!({
+                "path":target,"method":"HEAD","status":403,"reply":null
+            })],
+        ),
+        "403",
+    );
+}
+
+#[test]
+fn put_uploads_an_empty_file_with_encryption_and_supplied_checksum() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data.txt");
+    let key_file = directory.path().join("key");
+    let raw_key = [4; 32];
+    let key = STANDARD.encode(raw_key);
+    let key_hash = STANDARD.encode(ring::digest::digest(&ring::digest::SHA256, &raw_key));
+    std::fs::write(&file, []).unwrap();
+    std::fs::write(&key_file, &key).unwrap();
+    let mut cli = command("os object put -ns store -bn demo --force --verify-checksum --parallel-upload-count 2 --content-type auto --opc-checksum-algorithm SHA256 --opc-content-sha256 supplied --encryption-key-file");
+    cli.arg(&key_file)
+        .arg("--file")
+        .arg(&file)
+        .args(["--metadata", r#"{"owner":"operator","enabled":true}"#]);
+    let md5 = "1B2M2Y8AsgTpgAmY7PhCfg==";
+    let output = run_steps(
+        &mut cli,
+        &[json!({
+            "path":"/n/store/b/demo/o/data.txt","method":"PUT","unsignedBody":true,"reply":null,
+            "headers":{"content-type":"text/plain","opc-content-sha256":"supplied","opc-checksum-algorithm":"SHA256",
+            "opc-sse-customer-algorithm":"AES256","opc-sse-customer-key":key,"opc-sse-customer-key-sha256":key_hash,
+            "opc-meta-owner":"operator","opc-meta-enabled":"true"},
+            "responseHeaders":{"opc-content-md5":md5}
+        })],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("--parallel-upload-count will be ignored"));
+    assert!(stderr.contains(&format!("md5 checksum matches [Local: {md5}]")));
+}
+
+#[test]
+fn put_validates_input_before_uploading() {
+    let directory = tempfile::tempdir().unwrap();
+    for (args, message) in [
+        ("--file -", "must be provided"),
+        (
+            "--file - --name data --no-multipart",
+            "not valid when taking input",
+        ),
+        (
+            "--file - --name data --parallel-upload-count 2 --disable-parallel-uploads",
+            "not applicable",
+        ),
+        (
+            "--file - --name data --parallel-upload-count 2 --no-multipart",
+            "not applicable",
+        ),
+    ] {
+        let mut cli = command(&format!("os object put -ns store -bn demo --force {args}"));
+        assert_transfer_error(run_steps(&mut cli, &[]), message);
+    }
+    for file in [
+        directory.path().to_owned(),
+        directory.path().join("missing"),
+    ] {
+        let mut cli = command("os object put -ns store -bn demo --force --file");
+        cli.arg(&file);
+        let output = run_steps(&mut cli, &[]);
+        assert!(!output.status.success(), "{output:?}");
+    }
+}
+
+#[test]
+fn put_stdin_commits_parts_and_reports_unavailable_verification() {
+    let create = json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"id"}});
+    let part = json!({"path":"/n/store/b/demo/u/data?uploadId=id&uploadPartNum=1","method":"PUT","unsignedBody":true,
+        "body":"hello","headers":{"content-type":"application/octet-stream","content-md5":"XUFAKrxLKna5cZ2REBfFkg=="},
+        "responseHeaders":{"etag":"part"},"reply":null});
+    let commit = json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"POST","reply":null,
+        "body":r#"{"partsToCommit":[{"partNum":1,"etag":"part"}],"partsToExclude":[]}"#,
+        "responseHeaders":{"etag":"committed"}});
+    for verify in [false, true] {
+        let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+        if verify {
+            cli.arg("--verify-checksum");
+        }
+        stdin_bytes(&mut cli, b"hello");
+        let output = run_steps(&mut cli, &[create.clone(), part.clone(), commit.clone()]);
+        assert!(String::from_utf8_lossy(&output.stdout).contains("committed"));
+        if verify {
+            assert_transfer_error(output, "Cannot open file to generate hash");
+        } else {
+            assert!(output.status.success(), "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn put_stdin_aborts_empty_uploads_before_sending_an_empty_object() {
+    for content_type in [None, Some("text/plain")] {
+        let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+        let body = if let Some(content_type) = content_type {
+            cli.args(["--content-type", content_type]);
+            r#"{"object":"data","contentType":"text/plain"}"#
+        } else {
+            r#"{"object":"data"}"#
+        };
+        let output = run_steps(
+            &mut cli,
+            &[
+                json!({"path":"/n/store/b/demo/u","method":"POST","body":body,"reply":{"uploadId":"id"}}),
+                json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"DELETE","status":204,"reply":null}),
+                json!({"path":"/n/store/b/demo/o/data","method":"PUT","unsignedBody":true,
+                "headers":{"content-type":content_type.unwrap_or("application/json")},"reply":null}),
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+    }
+}
+
+#[test]
+fn put_stdin_keeps_the_original_error_when_aborting_a_failed_upload() {
+    for status in [204, 403] {
+        let mut cli = command("os object put -ns store -bn demo --force --file - --name data");
+        stdin_bytes(&mut cli, b"body");
+        let output = run_steps(
+            &mut cli,
+            &[
+                json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"id"}}),
+                json!({"path":"/n/store/b/demo/u/data?uploadId=id&uploadPartNum=1","method":"PUT","unsignedBody":true,
+                "body":"body","headers":{"content-type":"application/octet-stream"},"reply":null}),
+                json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"DELETE","status":status,"reply":null}),
+            ],
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr).contains("Could not abort upload"),
+            status == 403
+        );
+        assert_transfer_error(output, "Upload part response did not include an ETag");
+    }
+}
+
+#[test]
+fn multipart_put_sends_metadata_and_part_checksums() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data.txt");
+    std::fs::write(&file, b"123456789").unwrap();
+    let mut cli = command("os object put -ns store -bn demo --force --part-size 1 --parallel-upload-count 2 --content-type auto --content-language en --content-md5 ignored --opc-checksum-algorithm CRC32C --file");
+    cli.arg(&file).args([
+        "--metadata",
+        r#"{"opc-meta-owner":"operator","enabled":true}"#,
+    ]);
+    let output = run_steps(
+        &mut cli,
+        &[
+            json!({"path":"/n/store/b/demo/u","method":"POST","reply":{"uploadId":"id"},
+            "headers":{"opc-checksum-algorithm":"CRC32C"},
+            "body":r#"{"object":"data.txt","contentType":"text/plain","contentLanguage":"en","metadata":{"opc-meta-owner":"operator","opc-meta-enabled":"true"}}"#}),
+            json!({"path":"/n/store/b/demo/u/data.txt?uploadId=id&uploadPartNum=1","method":"PUT","unsignedBody":true,
+            "body":"123456789","headers":{"content-type":"application/octet-stream","opc-checksum-algorithm":"CRC32C","opc-content-crc32c":"4waSgw=="},
+            "responseHeaders":{"etag":"part"},"reply":null}),
+            json!({"path":"/n/store/b/demo/u/data.txt?uploadId=id","method":"POST","reply":null,
+            "body":r#"{"partsToCommit":[{"partNum":1,"etag":"part"}],"partsToExclude":[]}"#}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--content-md5 option cannot be used"));
+}
+
+#[test]
+fn multipart_put_stops_when_the_service_rejects_create_part_or_commit() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    let create = json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"id"}});
+    let part = json!({"path":"/n/store/b/demo/u/data?uploadId=id&uploadPartNum=1","method":"PUT","body":"body","unsignedBody":true,
+        "headers":{"content-type":"application/octet-stream"},"responseHeaders":{"etag":"part"},"reply":null});
+    let commit = json!({"path":"/n/store/b/demo/u/data?uploadId=id","method":"POST","reply":null,
+        "body":r#"{"partsToCommit":[{"partNum":1,"etag":"part"}],"partsToExclude":[]}"#});
+    for failed_step in 0..3 {
+        let mut steps = [create.clone(), part.clone(), commit.clone()];
+        steps[failed_step]["status"] = 503.into();
+        let mut cli = command("os object put -ns store -bn demo --force --part-size 1 --file");
+        cli.arg(&file);
+        assert_transfer_error(run_steps(&mut cli, &steps[..=failed_step]), "503");
+    }
+
+    for reply in [json!({"uploadId":""}), json!({})] {
+        let mut cli = command("os object put -ns store -bn demo --force --part-size 1 --file");
+        cli.arg(&file);
+        let mut step = create.clone();
+        step["reply"] = reply;
+        let output = run_steps(&mut cli, &[step]);
+        assert!(!output.status.success(), "{output:?}");
+    }
+}
+
+#[test]
+fn resume_put_rejects_inconsistent_server_parts_and_pagination() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    let target = "/n/store/b/demo/u/data?uploadId=id";
+    for (steps, message) in [
+        (
+            vec![json!({"path":target,"reply":[{"partNumber":2,"etag":"out-of-range"}]})],
+            "more parts on the server",
+        ),
+        (
+            vec![
+                json!({"path":target,"reply":[{"partNumber":1,"etag":"same"},{"partNumber":1,"etag":"duplicate"}]}),
+            ],
+            "more parts on the server",
+        ),
+        (
+            vec![json!({"path":target,"reply":[{"partNumber":1,"etag":"wrong-size","size":2}]})],
+            "different part size",
+        ),
+        (
+            vec![
+                json!({"path":target,"reply":[],"responseHeaders":{"opc-next-page":"same"}}),
+                json!({"path":format!("{target}&page=same"),"reply":[],"responseHeaders":{"opc-next-page":"same"}}),
+            ],
+            "repeated multipart page token",
+        ),
+        (
+            vec![json!({"path":target,"status":403,"reply":null})],
+            "403",
+        ),
+        (
+            vec![json!({"path":target,"reply":[{"partNumber":1}]})],
+            "missing field",
+        ),
+    ] {
+        let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file");
+        cli.arg(&file);
+        assert_transfer_error(run_steps(&mut cli, &steps), message);
+    }
+}
+
+#[test]
+fn resume_put_validates_options_and_skips_an_empty_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let empty = directory.path().join("empty");
+    std::fs::write(&empty, []).unwrap();
+    let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file");
+    cli.arg(&empty);
+    let output = run_steps(&mut cli, &[]);
+    assert!(output.status.success(), "{output:?}");
+
+    let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file -");
+    assert_transfer_error(run_steps(&mut cli, &[]), "Stdin is not supported");
+
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+    for (args, message) in [
+        ("--part-size 0", "--part-size must be a positive"),
+        (
+            "--parallel-upload-count 2 --disable-parallel-uploads",
+            "not applicable",
+        ),
+    ] {
+        let mut cli = command(&format!(
+            "os object resume-put -ns store -bn demo --upload-id id {args} --file"
+        ));
+        cli.arg(&file);
+        assert_transfer_error(run_steps(&mut cli, &[]), message);
+    }
+}
+
+#[test]
+fn transfer_put_reports_namespace_lookup_failures_and_unexpected_redirects() {
+    for response in [
+        json!({"path":"/n","status":403,"reply":null}),
+        json!({"path":"/n","reply":""}),
+    ] {
+        let mut cli = command("os object put -bn demo --force --file - --name data");
+        assert_transfer_error(run_steps(&mut cli, &[response]), "namespace");
+    }
+    let mut cli = command("os object put -ns store -bn demo --file - --name data");
+    let response =
+        json!({"path":"/n/store/b/demo/o/data","method":"HEAD","status":302,"reply":null});
+    assert_transfer_error(
+        run_steps(&mut cli, &[response]),
+        "unexpected HTTP status 302",
+    );
+}
