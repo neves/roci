@@ -1285,6 +1285,42 @@ fn bulk_upload_requires_home_to_expand_a_tilde_source() {
     fails(&output, "environment variable not found");
 }
 
+#[cfg(target_os = "linux")]
+fn command_without_privileged_file_access() -> Command {
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-ec",
+        r#"if (( EUID == 0 )); then
+               exec setpriv --bounding-set=-dac_override,-dac_read_search "$@"
+           fi
+           exec "$@""#,
+        "_",
+        env!("CARGO_BIN_EXE_roci"),
+    ]);
+    command
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_download_reports_when_an_extra_file_cannot_be_removed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let extra = root.path().join("extra");
+    fs::write(&extra, b"keep").unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let output = run_with_command(
+        command_without_privileged_file_access(),
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    fails(&output, "Permission denied");
+    assert_eq!(fs::read(extra).unwrap(), b"keep");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
