@@ -381,6 +381,22 @@ fn setup_autocomplete_reports_an_error_resolving_the_profile_parent() {
     assert!(!parent.join("missing").exists());
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_autocomplete_reports_an_unresolvable_filesystem_root() {
+    let home = tempfile::tempdir().unwrap();
+    let profile = home.path().join(".bashrc");
+    fs::write(&profile, b"# keep\n").unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_MISSING_REALPATH", "/");
+    let output = run_setup(command, &["autocomplete"], "/\n");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No such file or directory"));
+    assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
