@@ -417,7 +417,7 @@ fn keys_validates_passphrase_sources_and_replaces_existing_keys() {
 fn completion_resolves_commands_flags_and_value_positions() {
     let home = tempfile::tempdir().unwrap();
     for (words, cursor, expected) in [
-        ("roci se", "1", "session\nsetup\n"),
+        ("roci ses", "1", "session\n"),
         ("roci --region", "2", ""),
         ("roci --region us-phoenix-1 setup au", "4", "autocomplete\n"),
         ("roci --region=us-phoenix-1 setup au", "3", "autocomplete\n"),

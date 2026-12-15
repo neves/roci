@@ -11,8 +11,23 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     process::{Command, Stdio},
+    sync::Mutex,
     time::Duration,
 };
+
+static LOGIN_PORT: Mutex<()> = Mutex::new(());
+
+fn command(home: &std::path::Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .current_dir(home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("BROWSER", home.join("missing-browser"));
+    command
+}
 
 const USER: &str = "ocid1.user.oc1..fixture";
 const TENANCY: &str = "ocid1.tenancy.oc1..fixture";
@@ -20,6 +35,7 @@ const FINGERPRINT: &str = "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff";
 
 #[test]
 fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
+    let _port = LOGIN_PORT.lock().unwrap();
     for (mode, answers) in [
         ("success", "N/A\nN/A\n".to_owned()),
         (
@@ -28,6 +44,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         ),
         ("passphrase-aborted", String::new()),
         ("deny", "N/A\nN/A\n".to_owned()),
+        ("retry", "N/A\nN/A\n".to_owned()),
+        ("conflict", "N/A\nN/A\n".to_owned()),
+        ("skip-deletion", "N/A\nN/A\nwrong\nother\n\n".to_owned()),
         (
             "config-changed-before-delete",
             format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
@@ -52,25 +71,29 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         }
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let endpoint = format!("http://{}", server.server_addr());
-        let mut child = Command::new(env!("CARGO_BIN_EXE_roci"))
-            .env_clear()
-            .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
-            .current_dir(home.path())
-            .env("HOME", home.path())
-            .env("BROWSER", home.path().join("missing-browser"))
-            .args([
-                "setup",
-                "bootstrap",
-                "--region",
-                "us-phoenix-1",
-                "--profile-name",
-                "BOOT",
-                "--config-location",
-                "~/.oci/bootstrap",
-                "--endpoint",
-                &endpoint,
-                "--no-retry",
-            ])
+        let mut command = command(home.path());
+        command.args([
+            "setup",
+            "bootstrap",
+            "--region",
+            "us-phoenix-1",
+            "--profile-name",
+            "BOOT",
+            "--config-location",
+            "~/.oci/bootstrap",
+            "--endpoint",
+            &endpoint,
+        ]);
+        match mode {
+            "retry" => {
+                command.args(["--max-retries", "2"]);
+            }
+            "conflict" => {}
+            _ => {
+                command.arg("--no-retry");
+            }
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -133,12 +156,17 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 "POST",
                 api_keys.as_str(),
                 match mode {
-                    "replace" | "config-changed-before-delete" => 409,
+                    "replace" | "config-changed-before-delete" | "skip-deletion" | "conflict" => {
+                        409
+                    }
+                    "retry" => 503,
                     "deny" => 403,
                     _ => 200,
                 },
                 match mode {
-                    "replace" | "config-changed-before-delete" => retry,
+                    "replace" | "config-changed-before-delete" | "skip-deletion" => retry,
+                    "conflict" => json!({"code":"OtherConflict","message":"Fixture conflict"}),
+                    "retry" => json!({"code":"ServiceUnavailable","message":"Retry fixture"}),
                     "deny" => json!({"code":"NotAuthorized","message":"Fixture denied"}),
                     _ => json!({}),
                 },
@@ -147,7 +175,13 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         if mode == "passphrase-aborted" {
             exchanges.truncate(1);
         }
-        if matches!(mode, "replace" | "config-changed-before-delete") {
+        if mode == "retry" {
+            exchanges.push(("POST", api_keys.as_str(), 200, json!({})));
+        }
+        if matches!(
+            mode,
+            "replace" | "config-changed-before-delete" | "skip-deletion"
+        ) {
             exchanges.push((
                 "GET",
                 api_keys.as_str(),
@@ -162,6 +196,8 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             ]);
         }
 
+        let mut retry_token = None;
+        let mut retry_request_id = None;
         for (method, target, status, reply) in exchanges {
             let mut request = server
                 .recv_timeout(Duration::from_secs(10))
@@ -194,8 +230,21 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 "date: {date}\n(request-target): {} {target}\nhost: {host}",
                 method.to_ascii_lowercase()
             );
+            if mode == "retry" || mode == "conflict" {
+                assert_eq!(header("opc-client-retries"), "true");
+            }
             if method == "POST" {
-                uuid::Uuid::parse_str(header("opc-retry-token")).unwrap();
+                let token = header("opc-retry-token").to_owned();
+                let id = header("opc-request-id").to_owned();
+                uuid::Uuid::parse_str(&token).unwrap();
+                if mode == "retry" {
+                    if let Some(previous) = retry_token.replace(token.clone()) {
+                        assert_eq!(token, previous);
+                    }
+                    if let Some(previous) = retry_request_id.replace(id.clone()) {
+                        assert_eq!(id, previous);
+                    }
+                }
                 let hash = header("x-content-sha256").to_owned();
                 let mut body = String::new();
                 request.as_reader().read_to_string(&mut body).unwrap();
@@ -236,7 +285,15 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             assert!(!keys.exists());
             continue;
         }
-        if mode == "deny" {
+        if mode == "skip-deletion" {
+            assert!(out.status.success(), "{text} {out:?}");
+            assert!(text.contains("two entered values do not match"));
+            assert!(text.contains("Bootstrap process canceled."));
+            assert!(!config.exists());
+            assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
+            continue;
+        }
+        if matches!(mode, "deny" | "conflict") {
             assert_eq!(out.status.code(), Some(1));
             assert!(String::from_utf8_lossy(&out.stderr).contains("ServiceError:"));
             assert!(!config.exists());
@@ -290,4 +347,58 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             assert!(text.contains(&format!("Deleted Api key with fingerprint: {FINGERPRINT}")));
         }
     }
+}
+
+#[test]
+fn bootstrap_validates_inputs_before_accepting_browser_credentials() {
+    let _port = LOGIN_PORT.lock().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    let config = oci.join("config");
+    fs::write(
+        &config,
+        "[DEFAULT]\nregion=us-phoenix-1\n[WORK]\nregion=us-ashburn-1\n",
+    )
+    .unwrap();
+
+    let run = |args: &[&str], answers: &str| {
+        let mut child = command(home.path())
+            .args(["setup", "bootstrap"])
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answers.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    let out = run(&[], "work\nxx-unknown-1\ny\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Profile WORK already exists in config"));
+    assert!(stdout.contains("xx-unknown-1 is not a valid region"));
+    assert!(stdout.contains("'us-phoenix-1'"));
+
+    fs::remove_file(&config).unwrap();
+    let port = tiny_http::Server::http("127.0.0.1:8181").unwrap();
+    let out = run(&["--region", "us-phoenix-1"], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("port 8181 is already in use"));
+    drop(port);
+
+    let out = run(
+        &["--region", "us-phoenix-1", "--proxy", "file:///invalid"],
+        "",
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Invalid proxy URL"));
+    assert!(!config.exists());
 }
