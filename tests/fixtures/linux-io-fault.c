@@ -208,3 +208,12 @@ char *getcwd(char *buffer, size_t size) {
     char *(*real_getcwd)(char *, size_t) = dlsym(RTLD_NEXT, "getcwd");
     return real_getcwd(buffer, size);
 }
+
+ssize_t pread64(int fd, void *buffer, size_t length, off64_t offset) {
+    if (matches_fd(fd, "ROCI_TEST_PREAD_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    ssize_t (*real_pread64)(int, void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pread64");
+    return real_pread64(fd, buffer, length, offset);
+}
