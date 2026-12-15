@@ -27,6 +27,8 @@ fn cli(home: &Path) -> Command {
         .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
         .env("HOME", home)
         .env("USERPROFILE", home);
+    #[cfg(windows)]
+    support::preserve_system_root(&mut command);
     command
 }
 

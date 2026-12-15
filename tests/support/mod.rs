@@ -13,6 +13,14 @@ use std::{
 };
 use tiny_http::{Request, Response, Server};
 
+#[cfg(windows)]
+pub fn preserve_system_root(command: &mut Command) {
+    // Winsock uses SystemRoot to locate its provider DLL even for loopback.
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", root);
+    }
+}
+
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
@@ -247,6 +255,8 @@ pub fn run_with_server(
     exchange: &Exchange,
 ) -> Result<Output, String> {
     let home = home(exchange);
+    #[cfg(windows)]
+    preserve_system_root(command);
     let no_retry = command.get_args().any(|arg| arg == "--no-retry");
     let host = server.server_addr().to_string();
     command
