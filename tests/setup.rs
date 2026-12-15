@@ -521,6 +521,16 @@ fn setup_config_keeps_a_config_path_created_during_key_staging() {
     assert!(config.is_dir());
 }
 
+#[test]
+fn setup_keys_accepts_an_empty_output_path_as_the_current_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let output = setup(home.path(), &["keys", "--output-dir", ""], "N/A\nN/A\n");
+    assert!(output.status.success(), "{output:?}");
+    assert!(home.path().join("oci_api_key.pem").is_file());
+    assert!(home.path().join("oci_api_key_public.pem").is_file());
+    assert!(!home.path().join(".oci").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
