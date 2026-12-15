@@ -1135,6 +1135,23 @@ fn sync_upload_does_not_list_remote_extras_when_workers_cannot_start() {
     fails(&output, "Resource temporarily unavailable");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_upload_cannot_delete_remote_extras_without_workers() {
+    let root = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::get(OBJECTS, objects(&["first", "second"])),
+        ],
+    );
+    fails(&output, "Resource temporarily unavailable");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
