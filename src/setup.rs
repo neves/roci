@@ -778,6 +778,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn encrypted_private_key_encoding_rejects_a_multiprime_key() {
+        let error = private_pem(&multiprime_key(), Some("fixture")).unwrap_err();
+        assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
+    }
+
+    #[test]
     fn private_key_encoding_rejects_a_multiprime_key() {
         let key = multiprime_key();
         let error = private_pem(&key, None).unwrap_err();
