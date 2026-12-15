@@ -217,13 +217,10 @@ pub(super) fn put_file(
         eprintln!("Uploading object");
     }
     let parts = parts?;
-    let response = upload.commit(&parts)?;
-    let md5 = if flag(options.values, "verify_checksum") {
-        Some(multipart_md5(&parts)?)
-    } else {
-        None
-    };
-    Ok((response, md5))
+    flag(options.values, "verify_checksum")
+        .then(|| multipart_md5(&parts))
+        .transpose()
+        .and_then(|md5| upload.commit(&parts).map(|response| (response, md5)))
 }
 
 fn multipart_md5(parts: &[UploadedPart]) -> Result<String> {
@@ -497,6 +494,23 @@ mod tests {
         assert!(error.to_string().contains("10000 parts"));
     }
     use crate::object_storage::transfer_tests::client;
+
+    #[test]
+    fn multipart_checksum_combines_local_part_digests_in_upload_order() {
+        let parts = [
+            UploadedPart {
+                number: 1,
+                etag: "first".into(),
+                md5: Some(Md5::digest(b"a").into()),
+            },
+            UploadedPart {
+                number: 2,
+                etag: "second".into(),
+                md5: Some(Md5::digest(b"b").into()),
+            },
+        ];
+        assert_eq!(multipart_md5(&parts).unwrap(), "luAkuiB0/nfo6WW6Q6cEvg==-2");
+    }
 
     #[test]
     fn part_size_validates_mib_values_and_respects_the_service_limit() {
