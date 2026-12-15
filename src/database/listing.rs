@@ -155,20 +155,20 @@ mod tests {
         assert!(matches!(advance, Advance::Databases));
         assert_eq!(params["db_home_id"], ["home-2"]);
 
-        match listing.advance(&mut params, &json!([{"id": "db-2"}]), None) {
-            Advance::Done(rows) => assert_eq!(rows, json!([{"id": "db-1"}, {"id": "db-2"}])),
-            _ => panic!("listing should be done"),
-        }
+        assert!(matches!(
+            listing.advance(&mut params, &json!([{"id": "db-2"}]), None),
+            Advance::Done(rows) if rows == json!([{"id": "db-1"}, {"id": "db-2"}])
+        ));
     }
 
     #[test]
     fn empty_compartments_and_limits_finish_without_home_queries() {
         let mut params = values(&[("compartment_id", "example")]);
         let mut listing = Listing::start(true, &mut params, None).unwrap();
-        match listing.advance(&mut params, &json!([]), None) {
-            Advance::Done(rows) => assert_eq!(rows, json!([])),
-            _ => panic!("empty compartment should finish"),
-        }
+        assert!(matches!(
+            listing.advance(&mut params, &json!([]), None),
+            Advance::Done(rows) if rows == json!([])
+        ));
 
         let mut params = values(&[("compartment_id", "example")]);
         let mut listing = Listing::start(true, &mut params, Some(1)).unwrap();
@@ -177,9 +177,9 @@ mod tests {
             &json!([{"id": "home-1"}, {"id": "home-2"}]),
             None,
         );
-        match listing.advance(&mut params, &json!([{"id": "db-1"}, {"id": "db-2"}]), None) {
-            Advance::Done(rows) => assert_eq!(rows, json!([{"id": "db-1"}])),
-            _ => panic!("overall limit should finish across homes"),
-        }
+        assert!(matches!(
+            listing.advance(&mut params, &json!([{"id": "db-1"}, {"id": "db-2"}]), None),
+            Advance::Done(rows) if rows == json!([{"id": "db-1"}])
+        ));
     }
 }

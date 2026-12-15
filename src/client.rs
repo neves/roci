@@ -41,7 +41,7 @@ pub fn execute(
     let object_listing = object_versions || object_names;
     let object_restore = op.service == "object_storage" && op.name == "restore_objects";
     let object_reencrypt = op.service == "object_storage" && op.name == "reencrypt_object";
-    let object_copy = op.service == "object_storage" && op.name == "copy_object";
+    let object_copy = crate::object_storage::copy::Copy::is_copy(op);
     let database_list = op.database_list;
     let log_group_by_id = matches!(
         op.name,
@@ -109,16 +109,11 @@ pub fn execute(
             .entry((*name).into())
             .or_insert_with(|| vec![(*value).into()]);
     }
-    let mut copy = None;
-    let mut copy_body = None;
-    if object_copy {
-        if let Some((prepared, body)) =
-            crate::object_storage::copy::Copy::start(op, args, &mut params)?
-        {
-            copy = Some(prepared);
-            copy_body = body;
-        }
-    }
+    let (mut copy, copy_body) =
+        match crate::object_storage::copy::Copy::start(op, args, &mut params)? {
+            Some((copy, body)) => (Some(copy), body),
+            None => (None, None),
+        };
     // Retain the exact bytes for signing and retries, including non-UTF-8 input.
     let mut body = if op.lookup_rover_node {
         None
@@ -423,9 +418,9 @@ pub fn execute(
     loop {
         let namespace_parameter = namespace_parameters.front().copied();
         let lookup_namespace = namespace_parameter.is_some();
-        let copying = object_copy && op.name == "copy_object";
-        if copying && body.is_none() {
-            if let Some(copy) = &mut copy {
+        let mut active_copy = copy.as_mut().filter(|_| op.name == "copy_object");
+        if let Some(copy) = &mut active_copy {
+            if body.is_none() {
                 body = copy.finish(op, &mut params)?;
             }
         }
@@ -467,10 +462,8 @@ pub fn execute(
             if let Some(key) = customer_key.as_ref().filter(|_| !lookup_namespace) {
                 request = key.apply(request);
             }
-            if copying {
-                if let Some(copy) = &copy {
-                    request = copy.apply_encryption(request);
-                }
+            if let Some(copy) = &active_copy {
+                request = copy.apply_encryption(request);
             }
             request
         };
@@ -496,7 +489,7 @@ pub fn execute(
                     .or(propagated.as_deref()),
                 client_request_id: object_request_id
                     .as_deref()
-                    .filter(|_| !lookup_namespace && (!object_copy || copying)),
+                    .filter(|_| !lookup_namespace && (!object_copy || active_copy.is_some())),
                 headers,
                 decorate: &decorate,
                 service: op.service,

@@ -214,6 +214,7 @@ pub(crate) fn backoff(attempt: i64, jitter: f64) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::sync::{Arc, Mutex};
 
     struct StubKey;
@@ -227,6 +228,13 @@ mod tests {
         Signer {
             key_id: key_id.into(),
             key: Box::new(StubKey),
+        }
+    }
+
+    fn refresh_counter(count: &Cell<usize>) -> impl Fn() -> Result<Signer> + '_ {
+        || {
+            count.set(count.get() + 1);
+            Ok(signer("new-key"))
         }
     }
 
@@ -332,13 +340,15 @@ mod tests {
     fn a_retry_resends_the_same_request_with_fresh_signing() {
         let (url, seen) = serve(vec![500, 200]);
         let body = br#"{"displayName":"example"}"#;
+        let refreshes = Cell::new(0);
         let outcome = sender(false, 0)
             .send(
                 &request(&url, body),
                 &mut signer("tenancy/user/fingerprint"),
-                &|| panic!("no refresh without principal auth"),
+                &refresh_counter(&refreshes),
             )
             .unwrap();
+        assert_eq!(refreshes.get(), 0);
         assert!(matches!(outcome, Outcome::Response(response) if response.status() == 200));
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 2);
@@ -352,18 +362,18 @@ mod tests {
     #[test]
     fn credential_refresh_happens_once_and_does_not_consume_an_attempt() {
         let (url, seen) = serve(vec![401, 500, 200]);
-        let refreshes = Arc::new(Mutex::new(0));
-        let counted = refreshes.clone();
+        let refreshes = Cell::new(0);
         // One retry is allowed: the 401 refresh must not consume it, so the
         // transient 500 is still retried.
         let outcome = sender(true, 2)
-            .send(&request(&url, b"{}"), &mut signer("old-key"), &move || {
-                *counted.lock().unwrap() += 1;
-                Ok(signer("new-key"))
-            })
+            .send(
+                &request(&url, b"{}"),
+                &mut signer("old-key"),
+                &refresh_counter(&refreshes),
+            )
             .unwrap();
+        assert_eq!(refreshes.get(), 1);
         assert!(matches!(outcome, Outcome::Response(response) if response.status() == 200));
-        assert_eq!(*refreshes.lock().unwrap(), 1);
         let seen = seen.lock().unwrap();
         assert!(seen[0].authorization.contains("old-key"));
         assert!(seen[1].authorization.contains("new-key"));
@@ -375,18 +385,22 @@ mod tests {
         let (url, seen) = serve(vec![500]);
         let mut spec = request(&url, b"{}");
         spec.retryable = false;
+        let refreshes = Cell::new(0);
         let outcome = sender(false, 0)
-            .send(&spec, &mut signer("key"), &|| panic!("no refresh"))
+            .send(&spec, &mut signer("key"), &refresh_counter(&refreshes))
             .unwrap();
+        assert_eq!(refreshes.get(), 0);
         assert!(matches!(outcome, Outcome::Failed(_)));
         assert_eq!(seen.lock().unwrap().len(), 1);
 
         let (url, seen) = serve(vec![404]);
         let mut spec = request(&url, b"{}");
         spec.accept_not_found = true;
+        let refreshes = Cell::new(0);
         let outcome = sender(false, 0)
-            .send(&spec, &mut signer("key"), &|| panic!("no refresh"))
+            .send(&spec, &mut signer("key"), &refresh_counter(&refreshes))
             .unwrap();
+        assert_eq!(refreshes.get(), 0);
         assert!(matches!(outcome, Outcome::AcceptedNotFound));
         assert_eq!(seen.lock().unwrap().len(), 1);
     }
