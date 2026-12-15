@@ -195,10 +195,16 @@ fn local_files(
         if directory_marker {
             relative.push('/');
         }
-        if filter.allows(&relative, None) {
+        let name = format!("{prefix}{relative}");
+        let selected = if empty_directories {
+            filter.allows(&name, Some(prefix))
+        } else {
+            filter.allows(&relative, None)
+        };
+        if selected {
             files.push(LocalFile {
                 path,
-                name: format!("{prefix}{relative}"),
+                name,
                 directory_marker,
             });
         }
@@ -467,11 +473,9 @@ pub(super) fn sync_upload(
         loop {
             let (objects, next) = listing.page(cursor.as_deref())?;
             for object in objects {
-                let Some(relative) = object.name.strip_prefix(prefix.unwrap_or_default()) else {
-                    continue;
-                };
-                if !matches!(object.name.as_str(), "" | "." | "..")
-                    && filter.allows(relative.strip_prefix('/').unwrap_or(relative), None)
+                if object.name.starts_with(prefix.unwrap_or_default())
+                    && !matches!(object.name.as_str(), "" | "." | "..")
+                    && filter.allows(&object.name, prefix)
                     && present.insert(object.name.clone())
                 {
                     jobs.push((object.name, None));

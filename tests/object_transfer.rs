@@ -183,6 +183,40 @@ fn multipart_put_creates_upload_sends_parts_and_commits_etags_in_order() {
 }
 
 #[test]
+fn multipart_put_compares_the_committed_checksum_to_local_bytes() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use md5::{Digest, Md5};
+
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    let first = vec![3; 1024 * 1024];
+    let second = vec![4, 5];
+    std::fs::write(&file, [&first[..], &second[..]].concat()).unwrap();
+    let wrong = Md5::digest(b"wrong data");
+    let aggregate = format!(
+        "{}-2",
+        STANDARD.encode(Md5::digest([&wrong[..], &wrong[..]].concat()))
+    );
+    let mut command = command("os object put -ns store -bn demo --force --part-size 1 --disable-parallel-uploads --verify-checksum --file");
+    command.arg(&file);
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"upload"}}),
+            json!({"path":"/n/store/b/demo/u/data?uploadId=upload&uploadPartNum=1","method":"PUT","body_bytes":first,
+            "unsignedBody":true,"responseHeaders":{"etag":"one","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
+            json!({"path":"/n/store/b/demo/u/data?uploadId=upload&uploadPartNum=2","method":"PUT","body_bytes":second,
+            "unsignedBody":true,"responseHeaders":{"etag":"two","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
+            json!({"path":"/n/store/b/demo/u/data?uploadId=upload","method":"POST",
+            "body":r#"{"partsToCommit":[{"partNum":1,"etag":"one"},{"partNum":2,"etag":"two"}],"partsToExclude":[]}"#,
+            "responseHeaders":{"opc-multipart-md5":aggregate},"reply":null}),
+        ],
+    );
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("md5 checksum does not match"));
+}
+
+#[test]
 fn resume_put_reads_all_part_pages_and_uploads_only_missing_parts() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("data");
@@ -403,6 +437,26 @@ fn sync_upload_skips_unchanged_files_and_deletes_only_matching_remote_objects() 
 }
 
 #[test]
+fn sync_upload_delete_preserves_prefix_qualified_exclusions() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("secret.txt"), b"local").unwrap();
+    let mut command = command("os object sync -ns store -bn demo --prefix pre/ --exclude pre/secret.txt --delete --src-dir");
+    command.arg(source.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo","reply":{}}),
+            json!({"path":"/n/store/b/demo/o?prefix=pre%2F&limit=1000&fields=name","reply":{"objects":[{"name":"pre/secret.txt"}]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["deleted-objects"],
+        json!([])
+    );
+}
+
+#[test]
 fn sync_upload_dry_run_lists_uploads_and_deletes_without_sending_mutations() {
     let source = tempfile::tempdir().unwrap();
     std::fs::write(source.path().join("new.txt"), b"new").unwrap();
@@ -520,7 +574,8 @@ fn sync_download_delete_preserves_filtered_out_empty_directories() {
     let remove = dest.path().join("remove");
     std::fs::create_dir(&keep).unwrap();
     std::fs::create_dir(&remove).unwrap();
-    let mut command = command("os object sync -ns store -bn demo --delete --exclude keep/ --dest-dir");
+    let mut command =
+        command("os object sync -ns store -bn demo --delete --exclude keep/ --dest-dir");
     command.arg(dest.path());
     let output = run_steps(
         &mut command,

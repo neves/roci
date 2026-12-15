@@ -106,7 +106,7 @@ struct UploadedPart {
     number: u64,
     etag: String,
     #[serde(skip)]
-    md5: Option<String>,
+    md5: Option<[u8; 16]>,
 }
 
 impl Upload<'_> {
@@ -145,7 +145,7 @@ impl Upload<'_> {
         Ok(UploadedPart {
             number,
             etag: etag.to_owned(),
-            md5: response.header("opc-content-md5").map(str::to_owned),
+            md5: None,
         })
     }
 
@@ -223,9 +223,8 @@ pub(super) fn put_file(
         for part in &parts {
             let sum = part
                 .md5
-                .as_deref()
-                .ok_or("Upload part response did not include an MD5 checksum")?;
-            digest.update(STANDARD.decode(sum)?);
+                .ok_or("Local MD5 checksum was not calculated for an upload part")?;
+            digest.update(sum);
         }
         Some(format!(
             "{}-{}",
@@ -274,9 +273,26 @@ fn file_parts(
             )
             .map_err(|error| error.to_string())?;
         }
-        upload
+        let md5 = if flag(values, "verify_checksum") {
+            let mut digest = Md5::new();
+            io::copy(
+                &mut RangeReader {
+                    file,
+                    offset,
+                    remaining: length,
+                },
+                &mut digest,
+            )
+            .map_err(|error| error.to_string())?;
+            Some(digest.finalize().into())
+        } else {
+            None
+        };
+        let mut part = upload
             .part(number, body, headers)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        part.md5 = md5;
+        Ok::<_, String>(part)
     })?;
     for result in uploaded {
         let part = result?;

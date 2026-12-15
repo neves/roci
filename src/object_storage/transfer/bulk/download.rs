@@ -127,8 +127,7 @@ fn run(
                 &object.name
             };
             let relative = relative.strip_prefix('/').unwrap_or(relative);
-            let filter_prefix = if sync { None } else { listing.prefix };
-            if !filter.allows(relative, filter_prefix) {
+            if !filter.allows(&object.name, listing.prefix) {
                 continue;
             }
             if sync && relative.is_empty() && object.name.ends_with('/') {
@@ -149,7 +148,10 @@ fn run(
             {
                 summary.failures.insert(
                     object.name,
-                    format!("File/directory conflict at {}", root.path.join(path).display()),
+                    format!(
+                        "File/directory conflict at {}",
+                        root.path.join(path).display()
+                    ),
                 );
                 continue;
             }
@@ -220,7 +222,7 @@ fn run(
     let deleted = if matches!(mode, Mode::Sync { delete: true }) {
         // Preserve local state when the remote listing or a transfer fails.
         Some(if summary.failures.is_empty() {
-            root.delete_extra(&filter, &destinations, dry)?
+            root.delete_extra(&filter, listing.prefix, &destinations, dry)?
         } else {
             Vec::new()
         })
@@ -406,6 +408,7 @@ impl Destination {
     fn delete_extra(
         &self,
         filter: &Filter,
+        prefix: Option<&str>,
         destinations: &HashSet<PathBuf>,
         dry: bool,
     ) -> Result<Vec<String>> {
@@ -420,6 +423,7 @@ impl Destination {
                 dir,
                 root: &self.path,
                 filter,
+                prefix,
                 protected: &protected,
                 dry,
                 deleted: &mut deleted,
@@ -434,6 +438,7 @@ struct LocalDeletion<'a> {
     dir: &'a Dir,
     root: &'a Path,
     filter: &'a Filter,
+    prefix: Option<&'a str>,
     protected: &'a HashSet<PathBuf>,
     dry: bool,
     deleted: &'a mut Vec<String>,
@@ -483,11 +488,19 @@ impl LocalDeletion<'_> {
             return Ok(true);
         }
         let relative = upload::object_path(Path::new(""), path)?;
-        Ok(if directory {
-            self.filter.allows_names(&[&relative, &format!("{relative}/")])
-        } else {
-            self.filter.allows_names(&[&relative])
-        })
+        let marker = format!("{relative}/");
+        let mut names = vec![relative.as_str()];
+        if directory {
+            names.push(&marker);
+        }
+        let prefix = self.prefix.filter(|prefix| prefix.contains('/'));
+        let qualified = prefix.map(|prefix| format!("{prefix}{relative}"));
+        let qualified_marker = directory
+            .then(|| prefix.map(|prefix| format!("{prefix}{marker}")))
+            .flatten();
+        names.extend(qualified.as_deref());
+        names.extend(qualified_marker.as_deref());
+        Ok(self.filter.allows_names(&names))
     }
 
     fn remove(&mut self, path: &Path, directory: bool) -> Result<()> {

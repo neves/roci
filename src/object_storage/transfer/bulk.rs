@@ -135,7 +135,8 @@ impl Filter {
             require_literal_separator: false,
             require_literal_leading_dot: false,
         };
-        let matches = |pattern: &Pattern| names.iter().any(|name| pattern.matches_with(name, options));
+        let matches =
+            |pattern: &Pattern| names.iter().any(|name| pattern.matches_with(name, options));
         (self.include.is_empty() || self.include.iter().any(matches))
             && !self.exclude.iter().any(matches)
     }
