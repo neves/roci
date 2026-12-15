@@ -1202,6 +1202,26 @@ fn sync_download_preserves_an_empty_directory_with_an_unrepresentable_name() {
 }
 
 #[test]
+fn bulk_upload_rejects_a_part_size_that_overflows_bytes() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("file"), b"data").unwrap();
+    let output = run(
+        &[
+            "bulk-upload",
+            "--src-dir",
+            ".",
+            "--overwrite",
+            "--part-size",
+            "17592186044416",
+        ],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    fails(&output, "--part-size must be a positive number of MiB");
+}
+
+#[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
     let error = |method, path| Step::json(method, path, 403, json!({"message": "read refused"}));
