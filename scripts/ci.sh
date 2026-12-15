@@ -7,5 +7,5 @@ scripts/offline.sh bash -ec '
   cargo clippy --locked --workspace --all-targets -- -D warnings
   cargo build --locked --release
   cargo test --locked --release --test parity --test iam_smoke -- --nocapture
-  scripts/coverage.sh
+  bash scripts/coverage.sh
 '
