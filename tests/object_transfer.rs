@@ -13,13 +13,13 @@ fn command(args: &str) -> Command {
 }
 
 #[test]
-fn put_uploads_binary_with_the_basename_and_renders_oci_headers() {
+fn put_resolves_an_empty_namespace_and_uploads_binary_with_the_basename() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("test.bin");
     let bytes = &[0, 255, 65, 10];
     std::fs::write(&file, bytes).unwrap();
     let mut command = command("os object put -bn demo --force --file");
-    command.arg(&file);
+    command.arg(&file).args(["--namespace", ""]);
     let exchange = serde_json::from_value(json!({
         "namespaces": ["store"],
         "path": "/n/store/b/demo/o/test.bin",
@@ -37,6 +37,23 @@ fn put_uploads_binary_with_the_basename_and_renders_oci_headers() {
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
         json!({"etag": "test-etag", "opc-content-md5": "test-md5"})
+    );
+}
+
+#[test]
+fn bulk_delete_dry_run_retries_a_transient_listing_error() {
+    let mut command = command("os object bulk-delete -ns store -bn demo --dry-run --max-retries 2");
+    let exchange = serde_json::from_value(json!({
+        "path": "/n/store/b/demo/o?limit=1000&fields=name",
+        "prior": [503],
+        "reply": {"objects": [{"name": "only-listed"}]}
+    }))
+    .unwrap();
+    let output = support::run(&mut command, &exchange).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"delete-failures": {}, "deleted-objects": ["only-listed"]})
     );
 }
 

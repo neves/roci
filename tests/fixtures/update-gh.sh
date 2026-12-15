@@ -6,6 +6,9 @@ case "$1 $2" in
       current) tag=v$UPDATE_CURRENT ;;
       older) tag=v0.0.0 ;;
       bad-tag) tag=nightly ;;
+      bad-version) tag=v1.2 ;;
+      noncanonical-version) tag=v01.2.3 ;;
+      view-fail) echo 'release metadata unavailable' >&2; exit 1 ;;
       *) tag=v$UPDATE_NEW ;;
     esac
     draft=false
@@ -17,6 +20,8 @@ case "$1 $2" in
     dest=$PWD
     case "$UPDATE_MODE" in
       bad-sums) printf 'invalid manifest\n' > "$dest/SHA256SUMS" ;;
+      malformed-sums) printf 'invalid\n' > "$dest/SHA256SUMS" ;;
+      duplicate-sums) cat "$UPDATE_FIXTURE/SHA256SUMS" "$UPDATE_FIXTURE/SHA256SUMS" > "$dest/SHA256SUMS" ;;
       *) cp "$UPDATE_FIXTURE/SHA256SUMS" "$dest/" ;;
     esac
     if [ "$UPDATE_MODE" != missing-archive ]; then

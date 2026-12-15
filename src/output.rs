@@ -287,3 +287,9 @@ impl std::fmt::Display for SilentError {
 }
 
 impl std::error::Error for SilentError {}
+
+#[test]
+fn silent_error_has_a_fallback_message() {
+    let error: Box<dyn std::error::Error> = SilentError.into();
+    assert_eq!(error.to_string(), "command failed");
+}

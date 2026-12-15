@@ -49,6 +49,15 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     executable(&installed, &original);
     executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
 
+    {
+        let lock = fs::File::create(bin.join(".roci.update.lock")).unwrap();
+        lock.try_lock().unwrap();
+        let result = invoke(&installed, fixture, "ok", &[]);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("lock the update"));
+        assert_eq!(fs::read(&installed).unwrap(), original);
+    }
+
     let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => "linux-x64",
         ("linux", "aarch64") => "linux-arm64",
@@ -86,8 +95,23 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         ("current", &[][..], 0, "up to date"),
         ("older", &[][..], 0, "up to date"),
         ("bad-tag", &[][..], 1, "invalid release"),
+        ("bad-version", &[][..], 1, "invalid release version"),
+        (
+            "noncanonical-version",
+            &[][..],
+            1,
+            "invalid release version",
+        ),
+        (
+            "view-fail",
+            &[][..],
+            1,
+            "query latest release: release metadata unavailable",
+        ),
         ("draft", &[][..], 1, "stable release"),
         ("bad-sums", &[][..], 1, "missing from SHA256SUMS"),
+        ("malformed-sums", &[][..], 1, "invalid SHA256SUMS entry"),
+        ("duplicate-sums", &[][..], 1, "invalid SHA256SUMS checksum"),
         ("bad-digest", &[][..], 1, "checksum mismatch"),
         ("attest-fail", &[][..], 1, "attestation"),
         ("wrong-version", &[][..], 1, "does not report"),
@@ -113,4 +137,37 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
             .stdout,
         format!("{}\n", version_after_current()).as_bytes()
     );
+}
+
+#[test]
+fn package_managed_installs_can_check_but_cannot_replace_their_binaries() {
+    let fixture = TempDir::new().unwrap();
+    let fixture = fixture.path();
+    let bin = fixture.join("bin");
+    fs::create_dir(&bin).unwrap();
+    executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
+
+    let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
+    for (relative, manager) in [
+        ("node_modules/roci/bin", "npm"),
+        ("Cellar/roci/bin", "Homebrew"),
+        ("scoop/apps/roci/current", "Scoop"),
+        ("mise/installs/roci/current", "mise"),
+    ] {
+        let install_dir = fixture.join(relative);
+        fs::create_dir_all(&install_dir).unwrap();
+        let installed = install_dir.join("roci");
+        executable(&installed, &original);
+
+        let result = invoke(&installed, fixture, "view-fail", &[]);
+        assert_eq!(result.status.code(), Some(1), "{manager}: {result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(&format!("Use {manager} to update"))
+        );
+
+        let result = invoke(&installed, fixture, "ok", &["--check"]);
+        assert!(result.status.success(), "{manager}: {result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("is available"));
+        assert_eq!(fs::read(&installed).unwrap(), original);
+    }
 }
