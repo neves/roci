@@ -186,6 +186,24 @@ fn setup_keys_preserves_the_old_pair_when_the_backup_mode_cannot_be_set() {
     assert_eq!(fs::read_dir(key_dir).unwrap().count(), 3);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_autocomplete_preserves_the_profile_when_the_script_mode_cannot_be_set() {
+    let home = tempfile::tempdir().unwrap();
+    let profile = home.path().join(".bashrc");
+    let directory = home.path().join(".oci/bin");
+    fs::write(&profile, b"# keep\n").unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_FCHMOD_PATH_PREFIX", directory.join(".tmp"));
+    let output = run_setup(command, &["autocomplete"], "\n\n");
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
