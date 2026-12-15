@@ -94,6 +94,25 @@ fn setup_config_cannot_generate_keys_in_a_removed_working_directory() {
     assert!(!home.path().join(".oci/config").exists());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn setup_autocomplete_rejects_a_relative_profile_from_a_removed_working_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let output = run_setup(
+        command_in_removed_directory(home.path(), cwd.path()),
+        &["autocomplete"],
+        "n\nrelative-profile\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!cwd.path().exists());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("No such file or directory"),
+        "{output:?}"
+    );
+    assert!(!home.path().join(".oci/config").exists());
+}
+
 #[test]
 fn config_writes_an_api_signing_profile_and_key_pair() {
     let home = tempfile::tempdir().unwrap();
