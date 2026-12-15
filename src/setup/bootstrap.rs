@@ -426,4 +426,75 @@ mod tests {
         assert_eq!(error.to_string(), "invalid signing key identifier");
         assert!(server.try_recv().unwrap().is_none());
     }
+
+    #[test]
+    fn identity_distinguishes_key_limits_and_does_not_retry_deletion() {
+        use std::time::Duration;
+        use tiny_http::{Response, Server};
+
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", server.server_addr());
+        let client = Identity {
+            base: identity_base(Some(&origin), "us-phoenix-1").unwrap(),
+            agent: ureq::AgentBuilder::new()
+                .timeout_read(Duration::from_secs(4))
+                .build(),
+            key: session_signer(&session::session_key(2048).unwrap()).unwrap(),
+            key_id: Zeroizing::new("ST$fixture".into()),
+            attempts: 2,
+        };
+        std::thread::scope(|scope| {
+            let requests = scope.spawn(|| {
+                for (method, response) in [
+                    (
+                        "POST",
+                        Response::from_data(br#"{"code":"ApiKeyLimitExceeded"}"#.to_vec())
+                            .with_status_code(409),
+                    ),
+                    (
+                        "POST",
+                        Response::from_data(br#"{"code":"ApiKeyLimitExceeded"}"#.to_vec())
+                            .with_status_code(200),
+                    ),
+                    (
+                        "POST",
+                        Response::from_data(vec![0xff]).with_status_code(409),
+                    ),
+                    (
+                        "GET",
+                        Response::from_data(b"not JSON".to_vec()).with_status_code(200),
+                    ),
+                    (
+                        "DELETE",
+                        Response::from_data(br#"{"code":"Unavailable"}"#.to_vec())
+                            .with_status_code(503),
+                    ),
+                ] {
+                    let request = server
+                        .recv_timeout(Duration::from_secs(4))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(request.method().as_str(), method);
+                    request.respond(response).unwrap();
+                }
+            });
+            let upload = || client.request("POST", &["keys"], "upload_api_key", Some(b"{}"));
+            let error = upload().unwrap_err();
+            assert!(error.is::<KeyLimit>());
+            assert_eq!(error.to_string(), "API key limit exceeded");
+            assert!(upload().is_ok());
+            let error = upload().unwrap_err();
+            assert!(error.downcast_ref::<std::io::Error>().is_some());
+            let response = client
+                .request("GET", &["keys"], "list_api_keys", None)
+                .unwrap();
+            assert!(decode(response).unwrap_err().is::<serde_json::Error>());
+            let error = client
+                .request("DELETE", &["keys", "fixture"], "delete_api_key", None)
+                .unwrap_err();
+            assert!(error.to_string().contains("TransientServiceError"));
+            requests.join().unwrap();
+            assert!(server.try_recv().unwrap().is_none());
+        });
+    }
 }

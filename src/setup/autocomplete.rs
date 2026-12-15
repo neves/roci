@@ -127,19 +127,10 @@ complete -F _oci_completion -o default oci roci
     println!("To set up autocomplete, we would update few lines in rc/bash_profile file.");
     let oci = super::absolute(&super::oci_home()?)?;
     let home = oci.parent().unwrap();
-    let rc = home.join(".bashrc");
-    let profile = home.join(".bash_profile");
-    let default = match (rc.is_file(), profile.is_file()) {
-        (true, true) if cfg!(target_os = "macos") => Some(&profile),
-        (false, true) => Some(&profile),
-        (true, _) => Some(&rc),
-        _ => None,
-    };
-    let candidate = if cfg!(target_os = "macos") {
-        &profile
-    } else {
-        &rc
-    };
+    let mut profiles = [home.join(".bashrc"), home.join(".bash_profile")];
+    profiles.rotate_left(usize::from(cfg!(target_os = "macos")));
+    let default = profiles.iter().find(|path| path.is_file());
+    let candidate = &profiles[0];
     let mut selected = None;
     if default.is_none() {
         loop {

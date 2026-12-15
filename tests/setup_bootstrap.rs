@@ -387,6 +387,19 @@ fn bootstrap_validates_inputs_before_accepting_browser_credentials() {
     assert!(stdout.contains("xx-unknown-1 is not a valid region"));
     assert!(stdout.contains("'us-phoenix-1'"));
 
+    fs::write(&config, "[WORK]\nregion=us-ashburn-1\n").unwrap();
+    let out = run(&[], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Abort:"));
+    let out = run(&[], "NEW\nxx-unknown-1\ny\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("already exists"));
+
+    fs::write(&config, "no section header\n").unwrap();
+    let out = run(&["--region", "us-phoenix-1"], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("MissingSectionHeaderError"));
+
     fs::remove_file(&config).unwrap();
     let port = tiny_http::Server::http("127.0.0.1:8181").unwrap();
     let out = run(&["--region", "us-phoenix-1"], "");

@@ -20,7 +20,7 @@ fn setup(home: &Path, args: &[&str], answers: &str) -> Output {
     run_setup(fixture_command(home), args, answers)
 }
 
-fn run_setup(mut command: Command, args: &[&str], answers: &str) -> Output {
+fn run_setup(mut command: Command, args: &[&str], answers: impl AsRef<[u8]>) -> Output {
     let mut child = command
         .arg("setup")
         .args(args)
@@ -33,7 +33,7 @@ fn run_setup(mut command: Command, args: &[&str], answers: &str) -> Output {
         .stdin
         .take()
         .unwrap()
-        .write_all(answers.as_bytes())
+        .write_all(answers.as_ref())
         .unwrap();
     child.wait_with_output().unwrap()
 }
@@ -289,7 +289,7 @@ fn config_validates_locations_profiles_and_existing_keys() {
     let out = run_setup(
         command,
         &["config"],
-        "\nn\ny\n\nwrong\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nxx-fixture-1\nn\nmissing.pem\ninvalid.pem\n./.oci/../key.pem\n",
+        "\nn\ny\n\nwrong\nocid1.user.oc1..illegal!\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nxx-fixture-1\nn\nmissing.pem\ninvalid.pem\n./.oci/../key.pem\n",
     );
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -357,6 +357,55 @@ fn setup_reports_unreadable_configs_and_missing_home() {
     let out = run_setup(command, &["config"], "");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("Home directory is unavailable"));
+
+    let out = run_setup(fixture_command(home.path()), &["config"], [0xff, b'\n']);
+    assert_eq!(out.stderr, b"Aborted!\n");
+
+    fs::create_dir(home.path().join(".oci")).unwrap();
+    let config = home.path().join(".oci/config");
+    fs::write(&config, "no section header\n").unwrap();
+    let out = setup(home.path(), &["config"], "\n\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Config creation canceled."));
+    assert_eq!(fs::read_to_string(config).unwrap(), "no section header\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_reports_non_directory_parents_and_invalid_passphrase_bytes() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path();
+    fs::write(path.join("blocker"), "regular file").unwrap();
+    fs::write(path.join("bad-pass"), [0xff]).unwrap();
+
+    for args in [
+        &["keys", "--passphrase-file", "bad-pass"][..],
+        &[
+            "keys",
+            "--passphrase",
+            "fixture",
+            "--output-dir",
+            "blocker/keys",
+        ],
+        &[
+            "keys",
+            "--passphrase",
+            "fixture",
+            "--key-name",
+            "blocker/key",
+            "--output-dir",
+            ".",
+        ],
+    ] {
+        let out = setup(path, args, "");
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            error.contains("Not a directory") || error.contains("valid UTF-8"),
+            "{out:?}"
+        );
+    }
+    assert!(!path.join(".oci").exists());
 }
 
 #[test]
@@ -421,6 +470,7 @@ fn completion_resolves_commands_flags_and_value_positions() {
         ("roci --region", "2", ""),
         ("roci --region us-phoenix-1 setup au", "4", "autocomplete\n"),
         ("roci --region=us-phoenix-1 setup au", "3", "autocomplete\n"),
+        ("roci --unknown setup au", "3", "autocomplete\n"),
         ("roci setup keys --passphrase-file", "4", ""),
         (
             "roci setup keys --passphrase-file test --passphrase-f",
@@ -466,7 +516,12 @@ fn autocomplete_handles_profile_selection_and_filesystem_errors() {
     assert!(created.is_file());
     assert!(String::from_utf8_lossy(&out.stdout).contains("Tab completion not set up"));
     assert!(!path.join(".oci/bin/oci_autocomplete.sh").exists());
-    fs::remove_file(created).unwrap();
+    fs::remove_file(&created).unwrap();
+    fs::create_dir(&created).unwrap();
+    let out = setup(path, &["autocomplete"], "y\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(created.is_dir());
+    fs::remove_dir(&created).unwrap();
 
     let profile = path.join(".bash_profile");
     fs::write(&profile, "# fixture\n").unwrap();
@@ -488,4 +543,20 @@ fn autocomplete_handles_profile_selection_and_filesystem_errors() {
     let out = setup(path, &["autocomplete"], "bad-encoding\n\n");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("valid UTF-8"));
+
+    let out = setup(path, &["autocomplete"], "bad-encoding/child\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Not a directory"));
+
+    let out = setup(path, &["autocomplete"], "missing/child\n\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(!path.join("missing").exists());
+
+    let link = path.join("lib/oci_autocomplete.sh");
+    fs::remove_file(&link).unwrap();
+    fs::create_dir(&link).unwrap();
+    let out = setup(path, &["autocomplete"], "\n\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read_to_string(profile).unwrap(), "# fixture\n");
 }

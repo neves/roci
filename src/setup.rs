@@ -865,6 +865,24 @@ mod tests {
         text.clear();
         stdin_passphrase(input, false, &mut text).unwrap();
         assert_eq!(text, "second line\n");
+        for terminal in [true, false] {
+            let error = stdin_passphrase(&b"\xff\n"[..], terminal, &mut text).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
+    fn key_generation_with_empty_output_dir_uses_the_current_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = dir.path().join("key");
+        let values = Values::from([
+            ("output_dir".into(), vec![String::new()]),
+            ("key_name".into(), vec![name.to_string_lossy().into_owned()]),
+            ("passphrase".into(), vec!["fixture".into()]),
+        ]);
+        keys(&values).unwrap();
+        assert!(name.with_extension("pem").is_file());
+        assert!(dir.path().join("key_public.pem").is_file());
     }
 
     #[test]
