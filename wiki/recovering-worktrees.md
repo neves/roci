@@ -7,3 +7,5 @@ On 2026-12-15, `neves/roci@f9c5c18` combined the saved changes. The recovery imp
 On 2026-12-15, the Linux Rust workspace suite passed at `neves/roci@3e11a0e`. The whole-suite build caught an old function name in a session unit test even though the dedicated setup and bootstrap tests passed. This is a reason to run the workspace suite after integrating changes to shared modules.
 
 See the [wiki index](index.md).
+
+On 2026-12-15, a second credit interruption left Object Storage review fixes uncommitted. `neves/roci@9921cbe` incorporated those changes and added loopback regressions for prefix-qualified exclusions and multipart checksums computed from local bytes. The same branch incorporated the staged setup credential changes and a regression for declining key replacement.
