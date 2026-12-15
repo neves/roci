@@ -166,7 +166,7 @@ complete -F _oci_completion -o default oci roci
                 read(&format!("{question}: "))?
             };
             if !answer.is_empty() {
-                super::expand(&answer)?
+                super::expand_at_home(&answer, &oci)
             } else {
                 default
                     .cloned()

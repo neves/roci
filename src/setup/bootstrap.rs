@@ -175,7 +175,7 @@ fn replace_key(client: &Identity, key_path: &[&str], config: &Config) -> Result<
 fn bootstrap_profile(home: &Path, values: &Values) -> Result<Config> {
     let default = home.join("config");
     let path = match super::option(values, "config_location").filter(|value| !value.is_empty()) {
-        Some(location) => super::absolute(&super::expand(location)?)?,
+        Some(location) => super::absolute(&super::expand_at_home(location, home))?,
         None => default.clone(),
     };
     let existing = super::read_config(&path)?;

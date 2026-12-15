@@ -163,31 +163,34 @@ fn oci_home() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join(".oci"))
 }
 
-fn expand(path: &str) -> Result<PathBuf> {
+fn home_relative(path: &str) -> Option<&str> {
     #[cfg(windows)]
     let separators = ['/', '\\'];
     #[cfg(not(windows))]
     let separators = ['/'];
-    let relative = path.strip_prefix('~').and_then(|tail| {
+    path.strip_prefix('~').and_then(|tail| {
         if tail.is_empty() {
             Some(tail)
         } else {
             tail.strip_prefix(separators)
         }
-    });
-    relative.map_or_else(
-        || Ok(path.into()),
-        |relative| {
-            oci_home().map(|oci| {
-                let home = oci.parent().unwrap();
-                if relative.is_empty() {
-                    home.to_owned()
-                } else {
-                    home.join(relative)
-                }
-            })
-        },
-    )
+    })
+}
+
+fn expand_at_home(path: &str, oci: &Path) -> PathBuf {
+    let home = oci.parent().unwrap();
+    match home_relative(path) {
+        Some("") => home.to_owned(),
+        Some(relative) => home.join(relative),
+        None => path.into(),
+    }
+}
+
+fn expand(path: &str) -> Result<PathBuf> {
+    if home_relative(path).is_none() {
+        return Ok(path.into());
+    }
+    oci_home().map(|oci| expand_at_home(path, &oci))
 }
 
 fn absolute(path: &Path) -> io::Result<PathBuf> {
@@ -394,10 +397,8 @@ enum ConfigUpdate {
 fn config_location(home: &Path) -> Result<Option<Config>> {
     let default = home.join("config");
     let path = loop {
-        let path = expand(&prompt(
-            "Enter a location for your config",
-            default.to_str(),
-        )?)?;
+        let name = prompt("Enter a location for your config", default.to_str())?;
+        let path = expand_at_home(&name, home);
         if !path.is_dir() {
             break absolute(&path)?;
         }
@@ -494,7 +495,7 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
         "Enter a directory for your keys to be created",
         home.to_str(),
     )?;
-    let dir = absolute(&expand(&dir)?)?;
+    let dir = absolute(&expand_at_home(&dir, home))?;
     let name = prompt("Enter a name for your key", Some(DEFAULT_KEY))?;
     let public_path = dir.join(format!("{name}_public.pem"));
     let path = dir.join(format!("{name}.pem"));
@@ -523,13 +524,13 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
     }))
 }
 
-fn existing_key() -> Result<SigningKey> {
+fn existing_key(home: &Path) -> Result<SigningKey> {
     loop {
         let name = prompt(
             "Enter the location of your API Signing private key file",
             None,
         )?;
-        let path = expand(&name)?;
+        let path = expand_at_home(&name, home);
         if !path.is_file() {
             println!("Error: No file found at: {}", path.display());
             continue;
@@ -656,7 +657,7 @@ pub fn configure() -> Result<()> {
         };
         key
     } else {
-        existing_key()?
+        existing_key(&home)?
     };
     println!("Fingerprint: {}", key.fingerprint);
     let remember = key.pass.is_some() && confirm("Do you want to write your passphrase to the config file? (If not, you will need to enter it when prompted each time you run an oci command)", false)?;

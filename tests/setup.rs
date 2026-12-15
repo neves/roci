@@ -556,6 +556,23 @@ fn setup_bootstrap_rejects_a_relative_config_from_a_removed_working_directory() 
 }
 
 #[test]
+fn config_resolves_both_explicit_tilde_paths_against_the_same_home() {
+    let home = tempfile::tempdir().unwrap();
+    let mut command = fixture_command(home.path());
+    command.env_remove("HOME");
+    let output = run_setup(
+        command,
+        &["config"],
+        "~/configs/../profile\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n~/signing\n\nN/A\nN/A\n",
+    );
+    assert!(output.status.success(), "{output:?}");
+    let private = home.path().join("signing/oci_api_key.pem");
+    let config = fs::read_to_string(home.path().join("profile")).unwrap();
+    assert!(private.is_file());
+    assert!(config.contains(&format!("key_file={}", private.display())));
+}
+
+#[test]
 fn config_writes_an_api_signing_profile_and_key_pair() {
     let home = tempfile::tempdir().unwrap();
     let out = setup(
