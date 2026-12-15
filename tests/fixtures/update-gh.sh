@@ -15,6 +15,12 @@ case "$1 $2" in
         cp "$UPDATE_FIXTURE/roci" "$UPDATE_INSTALLED.next"
         mv "$UPDATE_INSTALLED.next" "$UPDATE_INSTALLED"
         ;;
+      installed-version-invalid)
+        tag=v$UPDATE_NEW
+        printf '#!/bin/sh\necho invalid\n' > "$UPDATE_INSTALLED.next"
+        chmod +x "$UPDATE_INSTALLED.next"
+        mv "$UPDATE_INSTALLED.next" "$UPDATE_INSTALLED"
+        ;;
       *) tag=v$UPDATE_NEW ;;
     esac
     draft=false
@@ -52,13 +58,23 @@ case "$1 $2" in
     if [ "$UPDATE_MODE" = extract-fail ]; then
       printf 'invalid archive\n' > "$3"
     fi
+    if [ "$UPDATE_MODE" = staged-file-exists ]; then
+      touch ./roci
+    fi
     case "$UPDATE_MODE" in
-      wrong-version|version-exit|version-unavailable)
+      wrong-version|version-exit|version-unavailable|version-non-utf8|candidate-disappears|sync-fail)
       tmp=$(mktemp -d)
       case "$UPDATE_MODE" in
         wrong-version) printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci" ;;
         version-exit) printf '#!/bin/sh\nexit 4\n' > "$tmp/roci" ;;
         version-unavailable) printf '#!/missing-interpreter\n' > "$tmp/roci" ;;
+        version-non-utf8) printf '#!/bin/sh\nprintf "\\377"\n' > "$tmp/roci" ;;
+        candidate-disappears|sync-fail)
+          printf '#!/bin/sh\necho "%s"\nrm "$0"\n' "$UPDATE_NEW" > "$tmp/roci"
+          if [ "$UPDATE_MODE" = sync-fail ]; then
+            printf 'ln -s /dev/null "$0"\n' >> "$tmp/roci"
+          fi
+          ;;
       esac
       tar -czf "$3" -C "$tmp" roci
       rm -rf "$tmp"

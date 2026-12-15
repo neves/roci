@@ -109,6 +109,14 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         .collect();
     fs::write(fixture.join("SHA256SUMS"), format!("{sum}  {archive}\n")).unwrap();
 
+    #[cfg(target_os = "linux")]
+    {
+        let output = invoke(&installed, fixture, "sync-fail", &[]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Invalid argument"));
+        assert_eq!(fs::read(&installed).unwrap(), original);
+    }
+
     for (mode, flags, expected, message) in [
         ("ok", &["--help"][..], 0, "Usage: roci update"),
         ("ok", &["--bogus"][..], 2, "Usage: roci update"),
@@ -138,10 +146,13 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         ("duplicate-sums", &[][..], 1, "invalid SHA256SUMS checksum"),
         ("bad-digest", &[][..], 1, "checksum mismatch"),
         ("attest-fail", &[][..], 1, "attestation"),
+        ("staged-file-exists", &[][..], 1, "os error 17"),
         ("extract-fail", &[][..], 1, "extract release binary failed"),
         ("wrong-version", &[][..], 1, "does not report"),
         ("version-exit", &[][..], 1, "does not report its version"),
         ("version-unavailable", &[][..], 1, "roci update:"),
+        ("version-non-utf8", &[][..], 1, "invalid utf-8"),
+        ("candidate-disappears", &[][..], 1, "os error 2"),
         ("missing-archive", &[][..], 1, "roci-"),
         ("ok", &[][..], 0, "Updated roci"),
     ] {
@@ -170,6 +181,12 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("up to date"));
     assert_eq!(fs::read(&installed).unwrap(), new.as_bytes());
+
+    executable(&installed, &original);
+    let output = invoke(&installed, fixture, "installed-version-invalid", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid release version: invalid"));
+    assert_eq!(fs::read(&installed).unwrap(), b"#!/bin/sh\necho invalid\n");
 }
 
 #[cfg(target_os = "linux")]
