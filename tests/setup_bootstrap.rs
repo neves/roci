@@ -43,6 +43,22 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
         ),
         ("passphrase-aborted", String::new()),
+        ("subscriptions-denied", "N/A\nN/A\n".to_owned()),
+        ("missing-home-region", "N/A\nN/A\n".to_owned()),
+        ("key-directory-blocked", "N/A\nN/A\n".to_owned()),
+        ("config-location-blocked", "N/A\nN/A\n".to_owned()),
+        ("key-list-denied", "N/A\nN/A\n".to_owned()),
+        ("key-list-invalid", "N/A\nN/A\n".to_owned()),
+        ("deletion-aborted", "N/A\nN/A\n".to_owned()),
+        ("confirmation-aborted", format!("N/A\nN/A\n{FINGERPRINT}\n")),
+        (
+            "deletion-denied",
+            format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
+        ),
+        (
+            "replacement-denied",
+            format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
+        ),
         ("deny", "N/A\nN/A\n".to_owned()),
         ("retry", "N/A\nN/A\n".to_owned()),
         ("conflict", "N/A\nN/A\n".to_owned()),
@@ -142,6 +158,19 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         let api_keys = format!("/20160918/users/{USER}/apiKeys");
         let deleted = format!("{api_keys}/{FINGERPRINT}");
         let retry = json!({"code":"ApiKeyLimitExceeded","message":"Fixture limit"});
+        let limit_reached = matches!(
+            mode,
+            "replace"
+                | "config-changed-before-delete"
+                | "skip-deletion"
+                | "key-list-denied"
+                | "key-list-invalid"
+                | "deletion-aborted"
+                | "confirmation-aborted"
+                | "deletion-denied"
+                | "replacement-denied"
+        );
+        let denied = json!({"code":"NotAuthorized","message":"Fixture denied"});
         let mut exchanges = vec![
             (
                 "GET",
@@ -156,15 +185,13 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 "POST",
                 api_keys.as_str(),
                 match mode {
-                    "replace" | "config-changed-before-delete" | "skip-deletion" | "conflict" => {
-                        409
-                    }
+                    _ if limit_reached || mode == "conflict" => 409,
                     "retry" => 503,
                     "deny" => 403,
                     _ => 200,
                 },
                 match mode {
-                    "replace" | "config-changed-before-delete" | "skip-deletion" => retry,
+                    _ if limit_reached => retry,
                     "conflict" => json!({"code":"OtherConflict","message":"Fixture conflict"}),
                     "retry" => json!({"code":"ServiceUnavailable","message":"Retry fixture"}),
                     "deny" => json!({"code":"NotAuthorized","message":"Fixture denied"}),
@@ -172,28 +199,50 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 },
             ),
         ];
-        if mode == "passphrase-aborted" {
+        if matches!(
+            mode,
+            "passphrase-aborted"
+                | "subscriptions-denied"
+                | "missing-home-region"
+                | "key-directory-blocked"
+                | "config-location-blocked"
+        ) {
             exchanges.truncate(1);
+        }
+        if mode == "subscriptions-denied" {
+            exchanges[0].2 = 403;
+            exchanges[0].3 = denied.clone();
+        } else if mode == "missing-home-region" {
+            exchanges[0].3 = json!([{"isHomeRegion":false,"regionName":"us-phoenix-1"}]);
         }
         if mode == "retry" {
             exchanges.push(("POST", api_keys.as_str(), 200, json!({})));
         }
-        if matches!(
-            mode,
-            "replace" | "config-changed-before-delete" | "skip-deletion"
-        ) {
+        if limit_reached {
             exchanges.push((
                 "GET",
                 api_keys.as_str(),
-                200,
-                json!([{"fingerprint":FINGERPRINT,"timeCreated":"2026-01-02T03:04:05Z"}]),
+                if mode == "key-list-denied" { 403 } else { 200 },
+                match mode {
+                    "key-list-denied" => denied.clone(),
+                    "key-list-invalid" => json!({}),
+                    _ => json!([{"fingerprint":FINGERPRINT,"timeCreated":"2026-01-02T03:04:05Z"}]),
+                },
             ));
         }
-        if mode == "replace" {
-            exchanges.extend([
-                ("DELETE", deleted.as_str(), 204, Value::Null),
-                ("POST", api_keys.as_str(), 200, json!({})),
-            ]);
+        if matches!(mode, "replace" | "deletion-denied" | "replacement-denied") {
+            exchanges.push(if mode == "deletion-denied" {
+                ("DELETE", deleted.as_str(), 403, denied.clone())
+            } else {
+                ("DELETE", deleted.as_str(), 204, Value::Null)
+            });
+        }
+        if matches!(mode, "replace" | "replacement-denied") {
+            exchanges.push(if mode == "replacement-denied" {
+                ("POST", api_keys.as_str(), 403, denied)
+            } else {
+                ("POST", api_keys.as_str(), 200, json!({}))
+            });
         }
 
         let mut retry_token = None;
@@ -267,6 +316,12 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             {
                 fs::write(&config, format!("{old_config}# concurrent edit\n")).unwrap();
             }
+            if mode == "key-directory-blocked" {
+                fs::create_dir_all(home.path().join(".oci")).unwrap();
+                fs::write(home.path().join(".oci/sessions"), b"keep").unwrap();
+            } else if mode == "config-location-blocked" {
+                fs::create_dir_all(&config).unwrap();
+            }
             request
                 .respond(
                     tiny_http::Response::from_string(reply.to_string()).with_status_code(status),
@@ -278,6 +333,32 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         stdout.read_to_string(&mut text).unwrap();
         let out = child.wait_with_output().unwrap();
         assert!(!text.contains(&token));
+        let expected_error = match mode {
+            "subscriptions-denied"
+            | "key-list-denied"
+            | "deletion-denied"
+            | "replacement-denied" => Some("Fixture denied"),
+            "missing-home-region" => Some("No home region"),
+            "key-directory-blocked" => Some("Not a directory"),
+            "config-location-blocked" => Some("Is a directory"),
+            "key-list-invalid" => Some("Invalid API key listing"),
+            "deletion-aborted" | "confirmation-aborted" => Some("Abort"),
+            _ => None,
+        };
+        if let Some(message) = expected_error {
+            assert_eq!(out.status.code(), Some(1), "{mode}: {out:?}");
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains(message),
+                "{mode}: {out:?}"
+            );
+            if mode == "config-location-blocked" {
+                assert!(config.is_dir());
+                assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
+            } else {
+                assert!(!config.exists());
+            }
+            continue;
+        }
         if mode == "passphrase-aborted" {
             assert_eq!(out.status.code(), Some(1));
             assert!(String::from_utf8_lossy(&out.stderr).contains("Abort"));
@@ -414,4 +495,28 @@ fn bootstrap_validates_inputs_before_accepting_browser_credentials() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("Invalid proxy URL"));
     assert!(!config.exists());
+
+    for (flags, message) in [
+        (
+            &["--profile-name", "."][..],
+            "Profile name cannot be '.' or '..'",
+        ),
+        (&["--config-location", "."][..], "Is a directory"),
+        (&["--connection-timeout", "-1"][..], "timeout"),
+        (&["--cert-bundle", "missing.pem"][..], "missing.pem"),
+    ] {
+        let mut args = vec!["--region", "us-phoenix-1"];
+        args.extend_from_slice(flags);
+        let out = run(&args, "");
+        assert_eq!(
+            out.status.code(),
+            Some(if flags[0] == "--profile-name" { 2 } else { 1 }),
+            "{flags:?}: {out:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(message),
+            "{flags:?}: {out:?}"
+        );
+        assert!(!config.exists());
+    }
 }

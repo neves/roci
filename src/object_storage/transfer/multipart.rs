@@ -383,8 +383,7 @@ pub(in crate::object_storage) fn resume_put(
         return Err("UsageError: Stdin is not supported by resume-put".into());
     }
     let name = object_name(values, path)?;
-    let file = open_file(path)?;
-    let length = file.metadata()?.len();
+    let (file, length) = open_file(path)?;
     if length == 0 {
         return Ok(());
     }

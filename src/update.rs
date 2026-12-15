@@ -83,7 +83,19 @@ fn update(executable: &Path, check: bool) -> Result<()> {
         .ok_or("invalid release tag")?;
     let latest = version_parts(version)?;
     let current = env!("CARGO_PKG_VERSION");
-    if latest <= version_parts(current)? {
+    if latest
+        <= [
+            env!("CARGO_PKG_VERSION_MAJOR")
+                .parse()
+                .expect("Cargo major version"),
+            env!("CARGO_PKG_VERSION_MINOR")
+                .parse()
+                .expect("Cargo minor version"),
+            env!("CARGO_PKG_VERSION_PATCH")
+                .parse()
+                .expect("Cargo patch version"),
+        ]
+    {
         println!("roci {current} is up to date");
         return Ok(());
     }

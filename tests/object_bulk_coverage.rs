@@ -775,7 +775,11 @@ fn sync_upload_checks_directory_markers_changes_and_remote_deletion_failures() {
         }),
         Step::get(
             OBJECTS,
-            objects(&["", ".", "..", "extra", "update", "empty/"]),
+            json!({"objects": [{"name": "update"}], "nextStartWith": "next"}),
+        ),
+        Step::get(
+            "/n/store/b/demo/o?start=next&limit=1000&fields=name",
+            objects(&["", ".", "..", "extra", "empty/"]),
         ),
         Step::json(
             "DELETE",
@@ -807,6 +811,51 @@ fn sync_upload_checks_directory_markers_changes_and_remote_deletion_failures() {
     );
     fails(&output, "update:");
     assert!(String::from_utf8_lossy(&output.stdout).contains("Skipping file: ./empty/"));
+}
+
+#[test]
+fn sync_upload_never_deletes_from_an_incomplete_listing() {
+    let source = tempfile::tempdir().unwrap();
+    let next = json!({"objects": [{"name": "extra"}], "nextStartWith": "again"});
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::get(OBJECTS, next.clone()),
+            Step::get("/n/store/b/demo/o?start=again&limit=1000&fields=name", next),
+        ],
+    );
+    fails(&output, "repeated listing cursor");
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_download_propagates_local_listing_errors_without_deleting() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    let nested = destination.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let invalid = nested.join(std::ffi::OsStr::from_bytes(b"invalid\xff"));
+    fs::write(&invalid, b"keep").unwrap();
+    let output = run(
+        &[
+            "sync",
+            "--dest-dir",
+            "destination",
+            "--delete",
+            "--include",
+            "*",
+        ],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    fails(&output, "non-UTF-8");
+    assert_eq!(fs::read(invalid).unwrap(), b"keep");
 }
 
 #[cfg(unix)]

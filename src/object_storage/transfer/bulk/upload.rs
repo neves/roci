@@ -286,8 +286,7 @@ impl UploadResult {
                     )?;
                     return Ok((true, display_headers(&response, BULK_PUT_HEADERS)));
                 }
-                let source = open_file(&file.path)?;
-                let length = source.metadata()?.len();
+                let (source, length) = open_file(&file.path)?;
                 let size = multipart::part_size(options.values, length, 128)?;
                 let (response, checksum) = if !flag(options.values, "no_multipart") && length > size
                 {
@@ -364,9 +363,10 @@ impl UploadResult {
             let mut rows = Vec::new();
             for (name, info) in self.uploaded {
                 let mut row = json!({"action":"Uploaded","name":name,"type":"file"});
-                if let Some(info) = info.as_object() {
-                    row.as_object_mut().unwrap().extend(info.clone());
-                }
+                // Every successful upload records a JSON object of response headers.
+                row.as_object_mut()
+                    .unwrap()
+                    .extend(info.as_object().expect("upload response headers").clone());
                 rows.push(row);
             }
             rows.extend(self.failures.into_iter().map(|(name, error)| json!({"action":"Failed","name":name,"type":"file","error-message":error})));
@@ -481,8 +481,10 @@ pub(super) fn sync_upload(
                     jobs.push((object.name, None));
                 }
             }
-            if !next_cursor(&mut cursor, &mut seen, next)? {
-                break;
+            match next_cursor(&mut cursor, &mut seen, next) {
+                Ok(true) => continue,
+                Ok(false) => break,
+                Err(error) => return Err(error),
             }
         }
         if dry {

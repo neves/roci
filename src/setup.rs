@@ -164,13 +164,30 @@ fn oci_home() -> Result<PathBuf> {
 }
 
 fn expand(path: &str) -> Result<PathBuf> {
-    match path.strip_prefix('~') {
-        Some("") => Ok(oci_home()?.parent().unwrap().to_owned()),
-        Some(tail) if tail.starts_with('/') || (cfg!(windows) && tail.starts_with('\\')) => {
-            Ok(oci_home()?.parent().unwrap().join(&tail[1..]))
+    #[cfg(windows)]
+    let separators = ['/', '\\'];
+    #[cfg(not(windows))]
+    let separators = ['/'];
+    let relative = path.strip_prefix('~').and_then(|tail| {
+        if tail.is_empty() {
+            Some(tail)
+        } else {
+            tail.strip_prefix(separators)
         }
-        _ => Ok(path.into()),
-    }
+    });
+    relative.map_or_else(
+        || Ok(path.into()),
+        |relative| {
+            oci_home().map(|oci| {
+                let home = oci.parent().unwrap();
+                if relative.is_empty() {
+                    home.to_owned()
+                } else {
+                    home.join(relative)
+                }
+            })
+        },
+    )
 }
 
 fn absolute(path: &Path) -> io::Result<PathBuf> {

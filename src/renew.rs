@@ -81,9 +81,9 @@ pub(crate) fn complete_login(login: Login) -> Result<Session> {
     }
     println!("{}", login.url);
     let _ = io::stdout().flush();
-    let session = login.finish()?;
-    println!("    Completed browser authentication process!");
-    Ok(session)
+    login.finish().map_err(Into::into).inspect(|_| {
+        println!("    Completed browser authentication process!");
+    })
 }
 
 pub fn run(config: &Path, profile: &str, region: Option<&str>, protected: bool) -> Result<()> {

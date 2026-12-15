@@ -122,6 +122,29 @@ fn config_keeps_the_old_config_when_input_ends_after_overwrite_confirmation() {
 }
 
 #[test]
+fn config_incomplete_answers_never_write_credentials() {
+    let home = tempfile::tempdir().unwrap();
+    let prefix = "\nocid1.user.oc1..fixture\n";
+    let tenancy = "ocid1.tenancy.oc1..fixture\n";
+    let region = "us-ashburn-1\n";
+    for tail in [
+        String::new(),
+        tenancy.to_owned(),
+        format!("{tenancy}{region}"),
+        format!("{tenancy}{region}y\n"),
+        format!("{tenancy}{region}y\n\n"),
+        format!("{tenancy}{region}y\n\n\n"),
+        format!("{tenancy}{region}n\n"),
+    ] {
+        let output = setup(home.path(), &["config"], &format!("{prefix}{tail}"));
+        assert_eq!(output.status.code(), Some(1), "{tail:?}: {output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Aborted!"));
+        assert!(!home.path().join(".oci/config").exists());
+        assert!(!home.path().join(".oci/oci_api_key.pem").exists());
+    }
+}
+
+#[test]
 fn keys_reads_the_first_passphrase_line_and_writes_a_matching_pair() {
     use rsa::{
         pkcs8::{DecodePrivateKey, DecodePublicKey},
@@ -176,6 +199,80 @@ fn keys_reads_the_first_passphrase_line_and_writes_a_matching_pair() {
             );
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn setup_keys_uses_hidden_prompts_in_a_terminal() {
+    let home = tempfile::tempdir().unwrap();
+    let mut child = Command::new("timeout")
+        .args(["10", "script", "-q", "-e", "-E", "never", "-c"])
+        .arg(r#"exec "$ROCI_SETUP_TEST_BIN" setup keys"#)
+        .arg("/dev/null")
+        .env("ROCI_SETUP_TEST_BIN", env!("CARGO_BIN_EXE_roci"))
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"N/A\nN/A\n")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Public key fingerprint:"));
+    assert!(!stdout.contains("Password input may be echoed"));
+    assert!(home.path().join(".oci/oci_api_key.pem").is_file());
+}
+
+#[test]
+fn setup_keys_requires_the_passphrase_confirmation_before_writing() {
+    let home = tempfile::tempdir().unwrap();
+    let output = setup(home.path(), &["keys"], "fixture\n");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Aborted!"));
+    assert!(!home.path().join(".oci/oci_api_key.pem").exists());
+}
+
+#[test]
+fn setup_keys_reports_an_unset_home_for_tilde_paths() {
+    let home = tempfile::tempdir().unwrap();
+    for (path, relative) in [("~", ""), ("~/keys", "keys")] {
+        let mut command = fixture_command(home.path());
+        command.env_remove("HOME").env_remove("USERPROFILE");
+        let output = run_setup(
+            command,
+            &["keys", "--passphrase", "fixture", "--output-dir", path],
+            "",
+        );
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Home directory is unavailable"));
+
+        let output = setup(
+            home.path(),
+            &["keys", "--passphrase", "fixture", "--output-dir", path],
+            "",
+        );
+        assert!(output.status.success(), "{output:?}");
+        assert!(home.path().join(relative).join("oci_api_key.pem").is_file());
+    }
+}
+
+#[test]
+fn setup_keys_requires_a_writable_key_lock() {
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir_all(oci.join(".roci-setup-keys.lock")).unwrap();
+    let output = setup(home.path(), &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!oci.join("oci_api_key.pem").exists());
+    assert!(!oci.join("oci_api_key_public.pem").exists());
 }
 
 #[test]
@@ -575,4 +672,35 @@ fn autocomplete_handles_profile_selection_and_filesystem_errors() {
     assert!(out.status.success(), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("Unable to symlink"));
     assert_eq!(fs::read_to_string(profile).unwrap(), "# fixture\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn autocomplete_aborts_without_changing_a_profile() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path();
+    let mut no_home = fixture_command(path);
+    no_home.env_remove("HOME").env_remove("USERPROFILE");
+    let output = run_setup(no_home, &["autocomplete"], "");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Home directory is unavailable"));
+
+    let output = setup(path, &["autocomplete"], "n\n");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("EOF when reading a line"));
+
+    let profile = path.join(".bash_profile");
+    fs::write(&profile, b"# keep\n").unwrap();
+    for answers in ["", "\n"] {
+        let output = setup(path, &["autocomplete"], answers);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(fs::read(&profile).unwrap(), b"# keep\n");
+    }
+
+    let script_dir = path.join(".oci/bin");
+    fs::create_dir_all(&script_dir).unwrap();
+    let script = script_dir.join("oci_autocomplete.sh");
+    fs::create_dir(&script).unwrap();
+    let output = setup(path, &["autocomplete"], "\n\n");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
+    assert!(script.is_dir());
+    assert_eq!(fs::read(&profile).unwrap(), b"# keep\n");
 }

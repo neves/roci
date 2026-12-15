@@ -707,13 +707,12 @@ impl DownloadResult {
                         .into_iter()
                         .map(|name| json!({"action":"Skipped","name":name,"type":"object"})),
                 );
-                if let Some(deleted) = deleted {
-                    rows.extend(
-                        deleted
-                            .into_iter()
-                            .map(|name| json!({"action":"Deleted","name":name,"type":"file"})),
-                    );
-                }
+                rows.extend(
+                    deleted
+                        .into_iter()
+                        .flatten()
+                        .map(|name| json!({"action":"Deleted","name":name,"type":"file"})),
+                );
                 Value::Array(rows)
             } else {
                 let mut doc = json!({"downloaded-objects":self.downloaded,"download-failures":self.failures,"skipped-objects":self.skipped});
@@ -808,11 +807,11 @@ mod tests {
             };
             let conflict = root.path().join(path.split('/').next().unwrap());
             let outcome = dest.save(&job, |file| {
-                file.write_all(b"temporary")?;
+                file.write_all(b"temporary").unwrap();
                 if directory {
-                    fs::create_dir(&conflict)?;
+                    fs::create_dir(&conflict).unwrap();
                 } else {
-                    fs::write(&conflict, "keep")?;
+                    fs::write(&conflict, "keep").unwrap();
                 }
                 Ok(())
             });
@@ -885,12 +884,23 @@ mod tests {
     #[test]
     fn save_reports_failure_when_the_output_file_cannot_be_created() {
         let destination = Destination::new("/proc", false).unwrap();
+        let called = std::cell::Cell::new(false);
         let job = DownloadJob {
             object: serde_json::from_value(json!({"name": "object"})).unwrap(),
             path: "object".into(),
             modified: None,
             replace: false,
         };
-        assert!(destination.save(&job, |_| unreachable!()).is_err());
+        let transfer = |_: &mut fs::File| {
+            called.set(true);
+            Ok(())
+        };
+        assert!(destination.save(&job, transfer).is_err());
+        assert!(!called.get());
+
+        let root = tempfile::tempdir().unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        destination.save(&job, transfer).unwrap();
+        assert!(called.get());
     }
 }

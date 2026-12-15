@@ -275,8 +275,7 @@ pub(super) fn put(
             Ok(())
         };
     }
-    let file = open_file(path)?;
-    let length = file.metadata()?.len();
+    let (file, length) = open_file(path)?;
     let part_size = multipart::part_size(values, length, 128)?;
     let (response, md5) = if multipart::use_multipart(values, length, part_size) {
         multipart::put_file(
@@ -354,16 +353,17 @@ fn verify_md5(response: &ureq::Response, local: &str) -> Result<()> {
     Ok(())
 }
 
-fn open_file(path: &Path) -> Result<File> {
+fn open_file(path: &Path) -> Result<(File, u64)> {
     let file = File::open(path)?;
-    if !file.metadata()?.is_file() {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
         return Err(format!(
             "Error: Invalid value for '--file': File '{}' is a directory.",
             path.display()
         )
         .into());
     }
-    Ok(file)
+    Ok((file, metadata.len()))
 }
 
 fn file_md5(file: &File, length: u64) -> Result<String> {
@@ -538,6 +538,14 @@ mod tests {
                 .kind(),
             io::ErrorKind::UnexpectedEof
         );
+
+        let write_only = File::create(source.path()).unwrap();
+        let mut reader = RangeReader {
+            file: &write_only,
+            offset: 0,
+            remaining: 1,
+        };
+        assert!(reader.read(&mut [0]).is_err());
     }
 
     #[test]

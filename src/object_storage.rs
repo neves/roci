@@ -428,7 +428,10 @@ mod transfer_tests {
         let refreshes = AtomicUsize::new(0);
         let refresh = || {
             refreshes.fetch_add(1, Ordering::Relaxed);
-            let der = crate::instance::session_key(2048)?.to_pkcs8_der()?;
+            let der = crate::instance::session_key(2048)
+                .unwrap()
+                .to_pkcs8_der()
+                .unwrap();
             Ok(crate::instance::Identity {
                 region: "us-phoenix-1".into(),
                 key_id: "new-key".into(),
@@ -500,7 +503,7 @@ mod transfer_tests {
     fn authentication_failure_propagates_an_error_from_refresh() {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
-        client.refresh = Some(&|| Err("test refresh failure".into()));
+        client.refresh = Some(&failed_refresh);
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 server
@@ -529,7 +532,8 @@ mod transfer_tests {
     fn a_signer_already_refreshed_by_a_peer_is_reused() {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
-        client.refresh = Some(&|| panic!("the signer was already refreshed"));
+        // Sending a second request successfully also proves this was not called.
+        client.refresh = Some(&failed_refresh);
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 for (signing_id, status) in [("old-key", 401), ("new-key", 204)] {
@@ -565,16 +569,26 @@ mod transfer_tests {
         });
     }
 
+    fn failed_refresh() -> Result<crate::instance::Identity> {
+        Err("test refresh failure".into())
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn parallel_map_propagates_thread_creation_errors() {
+        let first = std::cell::Cell::new(true);
         let error = parallel_map_with_builder(
             &[1, 2],
             2,
             |n| *n,
             || {
-                // This stack cannot fit in the process address space.
-                std::thread::Builder::new().stack_size(usize::MAX / 2)
+                let builder = std::thread::Builder::new();
+                if first.replace(false) {
+                    builder
+                } else {
+                    // This stack cannot fit in the process address space.
+                    builder.stack_size(usize::MAX / 2)
+                }
             },
         )
         .unwrap_err();

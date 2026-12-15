@@ -1061,6 +1061,10 @@ fn resume_put_validates_options_and_skips_an_empty_file() {
     let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file -");
     assert_transfer_error(run_steps(&mut cli, &[]), "Stdin is not supported");
 
+    let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file");
+    cli.arg(directory.path());
+    assert_transfer_error(run_steps(&mut cli, &[]), "is a directory");
+
     let file = directory.path().join("data");
     std::fs::write(&file, b"body").unwrap();
     for (args, message) in [
@@ -1076,6 +1080,23 @@ fn resume_put_validates_options_and_skips_an_empty_file() {
         cli.arg(&file);
         assert_transfer_error(run_steps(&mut cli, &[]), message);
     }
+}
+
+#[test]
+fn put_rejects_bad_customer_keys_and_part_sizes_before_uploading() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    std::fs::write(&file, b"body").unwrap();
+
+    let mut cli = command("os object put -ns store -bn demo --force --part-size 0 --file");
+    cli.arg(&file);
+    assert_transfer_error(run_steps(&mut cli, &[]), "--part-size must be a positive");
+
+    let mut cli = command("os object put -ns store -bn demo --force --file");
+    cli.arg(file)
+        .arg("--encryption-key-file")
+        .arg(directory.path().join("missing"));
+    assert_transfer_error(run_steps(&mut cli, &[]), "No such file");
 }
 
 #[test]
