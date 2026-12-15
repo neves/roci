@@ -238,6 +238,9 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
                     **({"headers": headers} if headers else {})),stdout=result.stdout,stderr=result.stderr,exitCode=0)
     if method != "GET" or (result.stdout and not result.stdout.startswith("{")):
         return None
+    if accepts[0] and accepts[0] != "application/json":
+        op["accept"] = accepts[0]
+        headers["accept"] = accepts[0]
     return dict(argv=argv, request=dict(path=path, reply=body, **({"headers": headers} if headers else {})), stdout=result.stdout, stderr=result.stderr, exitCode=0)
 
 
@@ -1002,6 +1005,8 @@ def generate(row):
                 op["model"] = [(wire, "items" if wire == item_key else field, kind)
                                for wire, field, kind in op["model"]]
         op.update(variants(model, types))
+        if model.__name__ == "DatabaseToolsDatabaseApiGatewayConfigGlobal":
+            op["enums"] = {"type": [model.TYPE_DEFAULT]}
         choice = next(iter(op.get("variants", {})), None)
         selected = op["variants"][choice] if choice else op.get("items", op["model"])
         body = {wire: "example" for wire, _, kind in selected if kind == "str" and wire in ("id", "name", "displayName")}

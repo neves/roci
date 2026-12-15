@@ -41,5 +41,88 @@
     "stdout": "{\n  \"data\": [\n    {\n      \"agent-config\": null,\n      \"availability-config\": null,\n      \"availability-domain\": null,\n      \"capacity-reservation-id\": null,\n      \"cluster-placement-group-id\": null,\n      \"compartment-id\": null,\n      \"dedicated-vm-host-id\": null,\n      \"defined-tags\": null,\n      \"display-name\": \"quote \\\" and tab\\t\",\n      \"extended-metadata\": null,\n      \"fault-domain\": null,\n      \"freeform-tags\": null,\n      \"id\": \"two words\",\n      \"image-id\": null,\n      \"instance-configuration-id\": null,\n      \"instance-options\": null,\n      \"ipxe-script\": null,\n      \"is-ai-enterprise-enabled\": false,\n      \"is-cross-numa-node\": null,\n      \"launch-mode\": null,\n      \"launch-options\": null,\n      \"licensing-configs\": null,\n      \"lifecycle-state\": null,\n      \"metadata\": null,\n      \"placement-constraint-details\": null,\n      \"platform-config\": null,\n      \"preemptible-instance-config\": null,\n      \"region\": null,\n      \"security-attributes\": null,\n      \"security-attributes-state\": null,\n      \"shape\": null,\n      \"shape-config\": null,\n      \"source-details\": null,\n      \"system-tags\": null,\n      \"time-created\": \"2024-06-01T23:59:59+05:30\",\n      \"time-maintenance-reboot-due\": null\n    },\n    {\n      \"agent-config\": null,\n      \"availability-config\": null,\n      \"availability-domain\": null,\n      \"capacity-reservation-id\": null,\n      \"cluster-placement-group-id\": null,\n      \"compartment-id\": null,\n      \"dedicated-vm-host-id\": null,\n      \"defined-tags\": null,\n      \"display-name\": \"\",\n      \"extended-metadata\": null,\n      \"fault-domain\": null,\n      \"freeform-tags\": null,\n      \"id\": \"test-01\",\n      \"image-id\": null,\n      \"instance-configuration-id\": null,\n      \"instance-options\": null,\n      \"ipxe-script\": null,\n      \"is-ai-enterprise-enabled\": null,\n      \"is-cross-numa-node\": null,\n      \"launch-mode\": null,\n      \"launch-options\": null,\n      \"licensing-configs\": null,\n      \"lifecycle-state\": null,\n      \"metadata\": null,\n      \"placement-constraint-details\": null,\n      \"platform-config\": null,\n      \"preemptible-instance-config\": null,\n      \"region\": null,\n      \"security-attributes\": null,\n      \"security-attributes-state\": null,\n      \"shape\": null,\n      \"shape-config\": null,\n      \"source-details\": null,\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"time-maintenance-reboot-due\": null\n    }\n  ]\n}\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "fuzz-20261215-dbtools-runtime-database-api-gateway-config-global-get-0",
+    "argv": [
+      "dbtools-runtime",
+      "database-api-gateway-config-global",
+      "get",
+      "--database-api-gateway-config-id",
+      "sample-73ae6b5a",
+      "--global-key",
+      "SETTINGS",
+      "--query",
+      "data"
+    ],
+    "request": {
+      "reply": {
+        "type": "café-東京",
+        "httpsPort": 1,
+        "timeCreated": "2024-06-01T23:59:59+05:30"
+      },
+      "path": "/20230222/databaseToolsDatabaseApiGatewayConfigs/sample-73ae6b5a/globals/SETTINGS"
+    },
+    "stdout": "{\n  \"advanced-properties\": null,\n  \"certificate-bundle\": null,\n  \"database-api-status\": null,\n  \"document-root\": null,\n  \"http-port\": null,\n  \"https-port\": 1,\n  \"key\": null,\n  \"metadata-source\": null,\n  \"pool-route\": null,\n  \"pool-routing-header\": null,\n  \"time-created\": \"2024-06-01T23:59:59+05:30\",\n  \"time-updated\": null,\n  \"type\": \"UNKNOWN_ENUM_VALUE\"\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "fuzz-20261215-compute-capacity-reservation-list-0",
+    "argv": [
+      "compute",
+      "capacity-reservation",
+      "list",
+      "--compartment-id",
+      "sample-b875a36c",
+      "--query",
+      "data"
+    ],
+    "request": {
+      "reply": [
+        {
+          "id": "café-東京",
+          "displayName": "",
+          "reservedInstanceCount": 2147483647,
+          "usedInstanceCount": 0,
+          "isDefaultReservation": false
+        }
+      ],
+      "path": "/20160918/computeCapacityReservations?compartmentId=sample-b875a36c",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      }
+    },
+    "stdout": "[\n  {\n    \"availability-domain\": null,\n    \"compartment-id\": null,\n    \"defined-tags\": null,\n    \"display-name\": \"\",\n    \"freeform-tags\": null,\n    \"id\": \"café-東京\",\n    \"is-default-reservation\": false,\n    \"lifecycle-state\": null,\n    \"reserved-instance-count\": 2147483647,\n    \"time-created\": null,\n    \"used-instance-count\": 0\n  }\n]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "fuzz-20261215-identity-domains-rule-get-0",
+    "argv": [
+      "identity-domains",
+      "rule",
+      "get",
+      "--rule-id",
+      "sample-57d02adf",
+      "--attribute-sets",
+      "all",
+      "--attribute-sets",
+      "always"
+    ],
+    "request": {
+      "reply": {
+        "id": "café-東京",
+        "name": "test-01",
+        "locked": true
+      },
+      "path": "/admin/v1/Rules/sample-57d02adf?attributeSets=all&attributeSets=always",
+      "headers": {
+        "accept": "application/json, application/scim+json"
+      }
+    },
+    "stdout": "{\n  \"data\": {\n    \"-return\": null,\n    \"active\": null,\n    \"compartment-ocid\": null,\n    \"condition\": null,\n    \"condition-group\": null,\n    \"delete-in-progress\": null,\n    \"description\": null,\n    \"domain-ocid\": null,\n    \"external-id\": null,\n    \"id\": \"café-東京\",\n    \"idcs-created-by\": null,\n    \"idcs-last-modified-by\": null,\n    \"idcs-last-upgraded-in-release\": null,\n    \"idcs-prevented-operations\": null,\n    \"locked\": true,\n    \"meta\": null,\n    \"name\": \"test-01\",\n    \"ocid\": null,\n    \"policy-type\": null,\n    \"rule-groovy\": null,\n    \"schemas\": null,\n    \"tags\": null,\n    \"tenancy-ocid\": null,\n    \"urn-ietf-params-scim-schemas-oracle-idcs-extension-ociconsolesignonpolicyconsent-policy\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]
