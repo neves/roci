@@ -243,7 +243,7 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
                 "POST",
                 api_keys.as_str(),
                 match mode {
-                    _ if limit_reached || mode == "conflict" => 409,
+                    _ if limit_reached || matches!(mode, "conflict" | "oversized-conflict") => 409,
                     "retry" => 503,
                     "deny" => 403,
                     _ => 200,
@@ -387,7 +387,9 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             } else if mode == "config-location-blocked" {
                 fs::create_dir_all(&config).unwrap();
             }
-            let body = if mode == "subscriptions-malformed"
+            let body = if mode == "oversized-conflict" && method == "POST" {
+                "x".repeat(10 * 1024 * 1024 + 1)
+            } else if mode == "subscriptions-malformed"
                 || (mode == "key-list-malformed" && target == api_keys && method == "GET")
             {
                 "{".to_owned()
@@ -414,6 +416,7 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
             "key-list-invalid" => Some("Invalid API key listing"),
+            "oversized-conflict" => Some("response too big for into_string"),
             "staging-directory-fault" | "public-key-write-fault" | "private-key-write-fault" => {
                 Some("Input/output error")
             }
@@ -437,6 +440,7 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
                         | "staging-directory-fault"
                         | "public-key-write-fault"
                         | "private-key-write-fault"
+                        | "oversized-conflict"
                 ) {
                     assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
                 }
@@ -512,6 +516,11 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             assert!(text.contains(&format!("Deleted Api key with fingerprint: {FINGERPRINT}")));
         }
     }
+}
+
+#[test]
+fn bootstrap_leaves_no_staged_credentials_after_an_oversized_conflict_response() {
+    check_bootstrap_exchanges([("oversized-conflict", "N/A\nN/A\n".to_owned())]);
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
