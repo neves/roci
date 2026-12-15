@@ -51,3 +51,16 @@ Push a tag matching the Cargo version, such as `v0.0.1`, to [publish a release](
 Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew check if the tap points to a newer release.
 
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.
+
+### Differential fuzzing
+
+The opt-in runner samples modeled GET commands from the generated parity corpus. It varies arguments and fixture responses, then compares exit status, stdout, stderr, request targets and selected headers, and files written in separate temporary working directories. Use Python 3.12 with the pinned OCI CLI and SDK. On Linux, run both CLIs in a loopback-only network namespace.
+
+```sh
+python3.12 -m venv target/reference
+target/reference/bin/pip install 'oci-cli==3.98.0' 'oci==2.194.0'
+cargo build --locked --release
+unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "compute instance list" --iterations 1 --promote'
+```
+
+Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header. The recorded exchange now runs in the Rust parity suite. Omit `--command` to sample the corpus, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI.

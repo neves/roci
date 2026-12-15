@@ -1,0 +1,45 @@
+[
+  {
+    "id": "fuzz-42-compute-instance-list-0",
+    "argv": [
+      "compute",
+      "instance",
+      "list",
+      "--compartment-id",
+      "sample-a0753e31",
+      "--all"
+    ],
+    "request": {
+      "reply": [
+        {
+          "displayName": "quote \" and tab\t",
+          "id": "two words",
+          "isAIEnterpriseEnabled": false,
+          "timeCreated": "2024-06-01T23:59:59+05:30"
+        }
+      ],
+      "next": "next",
+      "path": "/20160918/instances?compartmentId=sample-a0753e31",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "pages": [
+        {
+          "reply": [
+            {
+              "displayName": "",
+              "id": "test-01"
+            }
+          ],
+          "path": "/20160918/instances?compartmentId=sample-a0753e31&page=next",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"agent-config\": null,\n      \"availability-config\": null,\n      \"availability-domain\": null,\n      \"capacity-reservation-id\": null,\n      \"cluster-placement-group-id\": null,\n      \"compartment-id\": null,\n      \"dedicated-vm-host-id\": null,\n      \"defined-tags\": null,\n      \"display-name\": \"quote \\\" and tab\\t\",\n      \"extended-metadata\": null,\n      \"fault-domain\": null,\n      \"freeform-tags\": null,\n      \"id\": \"two words\",\n      \"image-id\": null,\n      \"instance-configuration-id\": null,\n      \"instance-options\": null,\n      \"ipxe-script\": null,\n      \"is-ai-enterprise-enabled\": false,\n      \"is-cross-numa-node\": null,\n      \"launch-mode\": null,\n      \"launch-options\": null,\n      \"licensing-configs\": null,\n      \"lifecycle-state\": null,\n      \"metadata\": null,\n      \"placement-constraint-details\": null,\n      \"platform-config\": null,\n      \"preemptible-instance-config\": null,\n      \"region\": null,\n      \"security-attributes\": null,\n      \"security-attributes-state\": null,\n      \"shape\": null,\n      \"shape-config\": null,\n      \"source-details\": null,\n      \"system-tags\": null,\n      \"time-created\": \"2024-06-01T23:59:59+05:30\",\n      \"time-maintenance-reboot-due\": null\n    },\n    {\n      \"agent-config\": null,\n      \"availability-config\": null,\n      \"availability-domain\": null,\n      \"capacity-reservation-id\": null,\n      \"cluster-placement-group-id\": null,\n      \"compartment-id\": null,\n      \"dedicated-vm-host-id\": null,\n      \"defined-tags\": null,\n      \"display-name\": \"\",\n      \"extended-metadata\": null,\n      \"fault-domain\": null,\n      \"freeform-tags\": null,\n      \"id\": \"test-01\",\n      \"image-id\": null,\n      \"instance-configuration-id\": null,\n      \"instance-options\": null,\n      \"ipxe-script\": null,\n      \"is-ai-enterprise-enabled\": null,\n      \"is-cross-numa-node\": null,\n      \"launch-mode\": null,\n      \"launch-options\": null,\n      \"licensing-configs\": null,\n      \"lifecycle-state\": null,\n      \"metadata\": null,\n      \"placement-constraint-details\": null,\n      \"platform-config\": null,\n      \"preemptible-instance-config\": null,\n      \"region\": null,\n      \"security-attributes\": null,\n      \"security-attributes-state\": null,\n      \"shape\": null,\n      \"shape-config\": null,\n      \"source-details\": null,\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"time-maintenance-reboot-due\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -53,6 +53,7 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
     seen = []
     payloads = []
     headers = {}
+    accepts = []
     write_wait = "--wait-for-state" in argv and op["method"] in ("POST", "PUT", "PATCH")
     waiting = "--wait-for-state" in argv and ("--force" in argv or write_wait)
     work = waiting and "work_poll" in op
@@ -75,6 +76,7 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
             if header in request.headers:
                 headers[header] = request.headers[header]
         seen.append((request.method, url.path + ("?" + url.query if url.query else "")))
+        accepts.append(request.headers.get("accept"))
         response = requests.Response()
         response.status_code = 200
         response.headers['content-type'] = 'application/json'
@@ -205,6 +207,10 @@ def capture(argv, body, op, *, accepted=False, lookup_db_home=False, database_li
     if pages:
         assert all(verb == "GET" for verb, _ in seen)
         request = dict(path=path, reply=body, next="next", pages=[dict(path=seen[1][1], reply=second)])
+        assert accepts[0] == accepts[1]
+        if accepts[0] and accepts[0] != "application/json":
+            op["accept"] = accepts[0]
+            request["headers"] = {"accept": accepts[0]}
         return dict(argv=argv, request=request, stdout=result.stdout, stderr=result.stderr, exitCode=0)
     if isinstance(body, bytes) and method == "POST" and result.stdout_bytes == body:
         if not payloads[0]:

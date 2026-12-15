@@ -153,9 +153,9 @@ fn config_path_fallbacks() {
     fs::write(path, "[DEFAULT]\nregion=bad/region\n").unwrap();
     assert!(run(Some("~/env")).1.ends_with("invalid region\n"));
 }
-#[cfg(unix)]
 #[test]
-fn warnings_for_loose_config_and_key_modes() {
+fn platform_permission_warnings() {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oci");
@@ -164,9 +164,36 @@ fn warnings_for_loose_config_and_key_modes() {
     let key = dir.join("key.pem");
     fs::write(&config,"[DEFAULT]\nregion=us-ashburn-1\nuser=user\ntenancy=tenancy\nfingerprint=test\nkey_file=~/.oci/key.pem\n").unwrap();
     fs::write(&key, "invalid").unwrap();
+    #[cfg(windows)]
+    for file in [&config, &key] {
+        // Use the well-known Everyone SID so this also works on localized runners.
+        let grant = Command::new("icacls")
+            .arg(file)
+            .args(["/grant", "*S-1-1-0:(R)"])
+            .output()
+            .unwrap();
+        assert!(grant.status.success(), "{grant:?}");
+    }
+    #[cfg(unix)]
     let warning = |path: &std::path::Path| {
         format!("WARNING: Permissions on {0} are too open. \nTo fix this please try executing the following command: \noci setup repair-file-permissions --file {0} \nAlternatively to hide this warning, you may set the environment variable, OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: \nexport OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True\n\n",path.display())
     };
+    let run = |suppress: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
+            .args(["iam", "region", "list", "--endpoint", "http://127.0.0.1:9"])
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", suppress)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.ends_with("no items found\n"), "{stderr}");
+        stderr
+    };
+    #[cfg(unix)]
     for (mode, suppress, warn) in [
         (0o400, "False", false),
         (0o644, "false", true),
@@ -176,17 +203,7 @@ fn warnings_for_loose_config_and_key_modes() {
         for file in [&config, &key] {
             fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
         }
-        let output = Command::new(env!("CARGO_BIN_EXE_roci"))
-            .env_remove("OCI_CLI_RC_FILE")
-            .args(["iam", "region", "list", "--endpoint", "http://127.0.0.1:9"])
-            .env_remove("OCI_CLI_CONFIG_FILE")
-            .env_remove("OCI_CLI_PROFILE")
-            .env("HOME", home.path())
-            .env("OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING", suppress)
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        let stderr = String::from_utf8(output.stderr).unwrap();
+        let stderr = run(suppress);
         if warn {
             assert!(
                 stderr.starts_with(&(warning(&config) + &warning(&key))),
@@ -196,4 +213,6 @@ fn warnings_for_loose_config_and_key_modes() {
             assert!(!stderr.contains("WARNING:"));
         }
     }
+    #[cfg(not(unix))]
+    assert!(!run("False").contains("WARNING:"));
 }

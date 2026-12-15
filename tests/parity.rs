@@ -166,6 +166,15 @@ fn changed_golden_cannot_reuse_a_prior_pass() {
     assert_eq!(check(&case).unwrap_err(), "version: exit code mismatch");
 }
 
+#[test]
+fn fuzz_regressions() {
+    let cases: Vec<Case> = serde_json::from_str(include_str!("fuzz-regressions.json")).unwrap();
+    assert!(!cases.is_empty());
+    for case in &cases {
+        check(case).unwrap_or_else(|err| panic!("{err}"));
+    }
+}
+
 #[derive(serde::Deserialize, Copy, Clone)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
