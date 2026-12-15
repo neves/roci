@@ -1583,6 +1583,38 @@ fn put_does_not_send_an_object_when_its_checksum_cannot_be_read() {
     fails(&output, "Input/output error");
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn multipart_put_does_not_send_a_part_when_its_service_checksum_cannot_be_read() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("source");
+    fs::write(&file, vec![0; 1024 * 1024 + 1]).unwrap();
+    let faults = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_with_io_fault(faults.path(), "ROCI_TEST_PREAD_PATH_PREFIX", &file),
+        &[
+            "put",
+            "--file",
+            "source",
+            "--force",
+            "--part-size",
+            "1",
+            "--disable-parallel-uploads",
+            "--opc-checksum-algorithm",
+            "SHA256",
+        ],
+        Some(root.path()),
+        "",
+        vec![Step::json(
+            "POST",
+            "/n/store/b/demo/u",
+            200,
+            json!({"uploadId": "upload"}),
+        )],
+    );
+    fails(&output, "Input/output error");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
