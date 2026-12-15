@@ -423,15 +423,20 @@ fn run_workers(
 ) -> Result<()> {
     std::thread::scope(|scope| {
         let mut threads = Vec::with_capacity(jobs.len());
-        for job in jobs {
+        let started = jobs.into_iter().try_for_each(|job| {
             threads.push(builder().spawn_scoped(scope, job)?);
-        }
+            Ok::<_, std::io::Error>(())
+        });
+        let mut result = started.map_err(Into::into);
+        // Join every started worker so a later panic cannot escape the scope.
         for thread in threads {
-            thread
-                .join()
-                .map_err(|_| "Object Storage worker panicked")?;
+            result = result.and(
+                thread
+                    .join()
+                    .map_err(|_| "Object Storage worker panicked".into()),
+            );
         }
-        Ok(())
+        result
     })
 }
 
@@ -749,6 +754,12 @@ mod transfer_tests {
         let squares = parallel_map(&[3, 1, 2], 2, |n| n * n).unwrap();
         assert_eq!(squares, [9, 1, 4]);
         let error = parallel_map(&[1, 2], 2, |n| assert_eq!(*n, 2)).unwrap_err();
+        assert_eq!(error.to_string(), "Object Storage worker panicked");
+    }
+
+    #[test]
+    fn parallel_workers_report_multiple_panics_as_an_error() {
+        let error = parallel_map(&[1, 2], 2, |_| panic!("worker failed")).unwrap_err();
         assert_eq!(error.to_string(), "Object Storage worker panicked");
     }
 

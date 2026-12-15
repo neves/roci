@@ -34,6 +34,30 @@ const TENANCY: &str = "ocid1.tenancy.oc1..fixture";
 const FINGERPRINT: &str = "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff";
 
 #[test]
+fn bootstrap_requires_a_home_even_with_an_explicit_config() {
+    let home = tempfile::tempdir().unwrap();
+    let output = command(home.path())
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .args([
+            "setup",
+            "bootstrap",
+            "--config-location",
+            "custom-config",
+            "--profile-name",
+            "BOOT",
+            "--region",
+            "us-phoenix-1",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Home directory is unavailable"));
+    assert!(!home.path().join("custom-config").exists());
+    assert!(!home.path().join(".oci").exists());
+}
+
+#[test]
 fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
     let _port = LOGIN_PORT.lock().unwrap();
     for (mode, answers) in [
@@ -51,6 +75,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         ("config-location-blocked", "N/A\nN/A\n".to_owned()),
         ("key-list-denied", "N/A\nN/A\n".to_owned()),
         ("key-list-invalid", "N/A\nN/A\n".to_owned()),
+        ("key-list-malformed", "N/A\nN/A\n".to_owned()),
         ("deletion-aborted", "N/A\nN/A\n".to_owned()),
         ("confirmation-aborted", format!("N/A\nN/A\n{FINGERPRINT}\n")),
         (
@@ -171,6 +196,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 | "skip-deletion"
                 | "key-list-denied"
                 | "key-list-invalid"
+                | "key-list-malformed"
                 | "deletion-aborted"
                 | "confirmation-aborted"
                 | "deletion-denied"
@@ -332,7 +358,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             } else if mode == "config-location-blocked" {
                 fs::create_dir_all(&config).unwrap();
             }
-            let body = if mode == "subscriptions-malformed" {
+            let body = if mode == "subscriptions-malformed"
+                || (mode == "key-list-malformed" && target == api_keys && method == "GET")
+            {
                 "{".to_owned()
             } else {
                 reply.to_string()
@@ -352,7 +380,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             | "deletion-denied"
             | "replacement-denied" => Some("Fixture denied"),
             "missing-home-region" => Some("No home region"),
-            "subscriptions-malformed" => Some("EOF while parsing"),
+            "subscriptions-malformed" | "key-list-malformed" => Some("EOF while parsing"),
             "invalid-identity-endpoint" => Some("expected an HTTPS origin"),
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
@@ -371,6 +399,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
             } else {
                 assert!(!config.exists());
+                if mode == "key-list-malformed" {
+                    assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
+                }
             }
             continue;
         }

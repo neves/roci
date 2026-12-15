@@ -243,6 +243,12 @@ fn setup_keys_requires_the_passphrase_confirmation_before_writing() {
 #[test]
 fn setup_keys_reports_an_unset_home_for_tilde_paths() {
     let home = tempfile::tempdir().unwrap();
+    let mut command = fixture_command(home.path());
+    command.env_remove("HOME").env_remove("USERPROFILE");
+    let output = run_setup(command, &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Home directory is unavailable"));
+
     for (path, relative) in [("~", ""), ("~/keys", "keys")] {
         let mut command = fixture_command(home.path());
         command.env_remove("HOME").env_remove("USERPROFILE");
@@ -261,6 +267,24 @@ fn setup_keys_reports_an_unset_home_for_tilde_paths() {
         );
         assert!(output.status.success(), "{output:?}");
         assert!(home.path().join(relative).join("oci_api_key.pem").is_file());
+    }
+}
+
+#[test]
+fn setup_keys_preserves_both_files_when_an_overwrite_prompt_ends_at_eof() {
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    let public = oci.join("oci_api_key_public.pem");
+    let private = oci.join("oci_api_key.pem");
+    fs::write(&public, "old public").unwrap();
+    fs::write(&private, "old private").unwrap();
+    for answers in ["", "y\n"] {
+        let output = setup(home.path(), &["keys", "--passphrase", "fixture"], answers);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Aborted!"));
+        assert_eq!(fs::read_to_string(&public).unwrap(), "old public");
+        assert_eq!(fs::read_to_string(&private).unwrap(), "old private");
     }
 }
 

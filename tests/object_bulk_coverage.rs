@@ -796,6 +796,37 @@ fn bulk_upload_streams_multipart_files_in_part_order() {
 }
 
 #[test]
+fn bulk_upload_reports_a_multipart_creation_failure() {
+    let source = tempfile::tempdir().unwrap();
+    fs::write(source.path().join("large"), vec![0; 1024 * 1024 + 1]).unwrap();
+    let output = run(
+        &[
+            "bulk-upload",
+            "--src-dir",
+            ".",
+            "--overwrite",
+            "--part-size",
+            "1",
+        ],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::json(
+                "POST",
+                "/n/store/b/demo/u",
+                403,
+                json!({"message": "multipart refused"}),
+            ),
+        ],
+    );
+    fails(&output, "multipart refused");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["uploaded-objects"], json!({}));
+    assert!(report["upload-failures"]["large"].is_string());
+}
+
+#[test]
 fn sync_upload_checks_directory_markers_changes_and_remote_deletion_failures() {
     let source = tempfile::tempdir().unwrap();
     fs::create_dir(source.path().join("empty")).unwrap();
@@ -1107,6 +1138,52 @@ fn bulk_upload_reports_a_source_that_stops_being_a_directory() {
     );
     fails(&output, "Not a directory");
     assert_eq!(fs::read(source).unwrap(), b"replacement");
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_upload_keeps_remote_extras_when_the_source_directory_is_replaced() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    fs::create_dir(&source).unwrap();
+    let output = run(
+        &["sync", "--src-dir", "source", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({})).check(|_| {
+            fs::remove_dir(&source).unwrap();
+            fs::write(&source, b"replacement").unwrap();
+        })],
+    );
+    fails(&output, "Not a directory");
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
+}
+
+#[test]
+fn sync_download_preserves_existing_files_after_a_truncated_transfer() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("nested/download");
+    let extra = root.path().join("local-only");
+    fs::create_dir(root.path().join("nested")).unwrap();
+    fs::write(&destination, b"previous contents").unwrap();
+    fs::write(&extra, b"keep").unwrap();
+    let output = run(
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [{"name": "nested/download", "size": 4}]}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/nested%2Fdownload", 200, "abc").chunked(),
+        ],
+    );
+    fails(&output, "unexpected download length");
+    assert_eq!(fs::read(destination).unwrap(), b"previous contents");
+    assert_eq!(fs::read(extra).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(root.path().join("nested")).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
 }
 
 #[test]
