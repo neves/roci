@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added Object Storage uploads, including multipart upload and resume, bulk upload, and bulk deletion of objects and versions.
+- Added Object Storage uploads, including multipart upload and resume, bulk upload and download, bulk deletion of objects and versions, and bidirectional sync.
 - Added API signing key and profile setup, shell completion, and browser-based OCI bootstrap.
 - Added seeded differential testing and expanded macOS and Windows checks for downloads, session storage, and file permissions.
 - Added `roci update` for direct installs, with a check-only mode, checksums and GitHub build provenance verification.
