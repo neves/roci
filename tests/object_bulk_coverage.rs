@@ -1321,6 +1321,27 @@ fn sync_download_reports_when_an_extra_file_cannot_be_removed() {
     assert_eq!(fs::read(extra).unwrap(), b"keep");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_download_reports_when_an_extra_directory_cannot_be_removed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let extra = root.path().join("extra");
+    fs::create_dir(&extra).unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o555)).unwrap();
+    let output = run_with_command(
+        command_without_privileged_file_access(),
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    fails(&output, "Permission denied");
+    assert!(extra.is_dir());
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
