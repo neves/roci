@@ -274,6 +274,15 @@ fn identity_base(explicit: Option<&str>, region: &str) -> Result<Url> {
     endpoint::endpoint(&origin, "/")
 }
 
+fn home_identity_base(explicit: Option<&str>, subscriptions: &Value) -> Result<Url> {
+    subscriptions
+        .as_array()
+        .and_then(|regions| regions.iter().find(|region| region["isHomeRegion"] == true))
+        .and_then(|home| home["regionName"].as_str())
+        .ok_or_else(|| "No home region in the tenancy's region subscriptions".into())
+        .and_then(|region| identity_base(explicit, region))
+}
+
 fn session_signer(key: &rsa::RsaPrivateKey) -> Result<ring::signature::RsaKeyPair> {
     ring::signature::RsaKeyPair::from_pkcs8(key.to_pkcs8_der()?.as_bytes())
         .map_err(|_| "Could not load browser session key".into())
@@ -332,12 +341,7 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         "list_region_subscriptions",
         None,
     )?)?;
-    let home_region = subscriptions
-        .as_array()
-        .and_then(|regions| regions.iter().find(|region| region["isHomeRegion"] == true))
-        .and_then(|home| home["regionName"].as_str())
-        .ok_or("No home region in the tenancy's region subscriptions")?;
-    client.base = identity_base(explicit, home_region)?;
+    client.base = home_identity_base(explicit, &subscriptions)?;
     let (material, pass, pem) =
         super::public_key_material(&session.key.to_public_key()).and_then(|material| {
             let pass = super::passphrase().map_err(|_| "Abort: ")?;
@@ -392,6 +396,26 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_region_endpoint_resolution_validates_service_regions_and_honors_overrides() {
+        let subscriptions = json!([
+            {"isHomeRegion": false, "regionName": "us-ashburn-1"},
+            {"isHomeRegion": true, "regionName": "invalid.region"}
+        ]);
+        assert_eq!(
+            home_identity_base(None, &subscriptions)
+                .unwrap_err()
+                .to_string(),
+            "invalid region"
+        );
+        assert_eq!(
+            home_identity_base(Some("http://127.0.0.1:1234"), &subscriptions)
+                .unwrap()
+                .as_str(),
+            "http://127.0.0.1:1234/"
+        );
+    }
 
     #[test]
     fn identity_rejects_an_unsupported_browser_session_key() {
