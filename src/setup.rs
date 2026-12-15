@@ -794,6 +794,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn validation_rejects_an_empty_profile_name() {
+        assert!(validate_profile("WORK").is_ok());
+        assert!(validate_profile(".").is_err());
+        assert!(validate_profile("a b").is_err());
+        assert_eq!(
+            validate_profile("").unwrap_err().to_string(),
+            "Profile name must be a non-empty string."
+        );
+    }
+
+    #[test]
     fn missing_passphrase_file_has_a_stable_cli_diagnostic() {
         let error = passphrase_file_error("fixture", io::ErrorKind::NotFound.into());
         assert_eq!(
