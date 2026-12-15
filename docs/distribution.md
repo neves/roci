@@ -10,9 +10,8 @@ The [Release workflow](../.github/workflows/release.yml) builds locked release a
 | Scoop | Add the `neves` bucket as shown in the README and run `scoop install neves/roci`. | `SCOOP_BUCKET_TOKEN` with Contents write access to `neves/scoop-bucket`. |
 | Nix | `nix profile install github:neves/roci` | The flake builds from pinned Nix inputs and the Cargo lockfile. Intel macOS uses the Nixpkgs 26.05 Darwin input. Append `/vVERSION` to pin the source release. |
 | AUR | `yay -S roci-bin` | An AUR account with ownership of `roci-bin`, its SSH key in `AUR_SSH_PRIVATE_KEY`, and the verified AUR SSH host key in the `AUR_KNOWN_HOSTS` repository variable. |
-| npm | `npm install -g roci-cli` | Access to `roci-cli` and the seven `@neves/roci-*` packages. Set a granular write token in `NPM_TOKEN` or authorize `release.yml` as a trusted publisher for each package. |
 
-Scoop, AUR, npm and musl download assets become available when the first release with this workflow is published. The npm launcher requires Node.js 18 or newer. npm installs a native package for the matching OS, architecture and Linux libc with no install script. Keep optional dependencies enabled. npm verifies the staged package bytes when reusing an already-published version.
+Scoop and AUR packages and musl download assets become available with the first release published by this workflow.
 
 Download `SHA256SUMS` alongside a direct-install archive for a checksum check. To verify its build provenance, use the tag you downloaded, for example:
 
