@@ -343,6 +343,7 @@ fn bulk_delete_dry_run_matches_character_classes_and_unclosed_brackets() {
                 {"name": "logs/day/b.txt", "versionId": "2"},
                 {"name": "logs/day/[literal", "versionId": "3"},
                 {"name": "logs/day-break/a.txt", "versionId": "4"},
+            {"name": "elsewhere/a.txt", "versionId": "5"},
             ]}),
         )],
     );
@@ -864,4 +865,265 @@ fn bulk_upload_handles_symlink_cycles_dangling_targets_and_special_files() {
         ),
         "non-UTF-8",
     );
+}
+
+#[test]
+fn bulk_operations_propagate_query_and_listing_failures() {
+    let root = tempfile::tempdir().unwrap();
+    for (flags, path) in [
+        (vec!["bulk-delete", "--dry-run"], OBJECTS),
+        (vec!["bulk-download", "--dest-dir", "."], DOWNLOADS),
+    ] {
+        let mut args = flags.clone();
+        args.extend(["--query", "data["]);
+        fails(
+            &run(
+                &args,
+                Some(root.path()),
+                "",
+                vec![Step::get(path, objects(&[]))],
+            ),
+            "Invalid jmespath expression",
+        );
+        fails(
+            &run(
+                &flags,
+                Some(root.path()),
+                "",
+                vec![Step::json(
+                    "GET",
+                    path,
+                    403,
+                    json!({"message": "listing refused"}),
+                )],
+            ),
+            "listing refused",
+        );
+    }
+    fails(
+        &run(&["bulk-download", "--dest-dir", ".", "--dry-run"], Some(root.path()), "", vec![
+            Step::get(DOWNLOADS, json!({"nextStartWith": "again"})),
+            Step::get("/n/store/b/demo/o?start=again&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState", json!({"nextStartWith": "again"})),
+        ]),
+        "repeated listing cursor",
+    );
+}
+
+#[test]
+fn bulk_download_reports_head_full_get_and_range_errors() {
+    let root = tempfile::tempdir().unwrap();
+    let error = |method, path| Step::json(method, path, 403, json!({"message": "read refused"}));
+    let output = run(
+        &[
+            "bulk-download",
+            "--dest-dir",
+            ".",
+            "--overwrite",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [
+                    {"name": "head"},
+                    {"name": "full", "size": 1},
+                    {"name": "range", "size": 134_217_729},
+                ]}),
+            ),
+            error("HEAD", "/n/store/b/demo/o/head"),
+            error("GET", "/n/store/b/demo/o/full"),
+            error("GET", "/n/store/b/demo/o/range"),
+        ],
+    );
+    fails(&output, "read refused");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    for name in ["head", "full", "range"] {
+        assert!(report["download-failures"][name].is_string(), "{report}");
+    }
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn bulk_upload_preserves_failures_when_source_changes_during_preflight() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("file");
+    fs::write(&path, "original").unwrap();
+    let output = run(
+        &["bulk-upload", "--src-dir", "."],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/file", 404, "")
+                .check(|_| fs::remove_file(&path).unwrap()),
+        ],
+    );
+    fails(&output, "No such file");
+
+    fs::write(&path, "original").unwrap();
+    let output = run(
+        &["sync", "--src-dir", ".", "--dry-run"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/file", 200, "original")
+                .check(|_| fs::remove_file(&path).unwrap()),
+        ],
+    );
+    fails(&output, "No such file");
+
+    fs::write(&path, "original").unwrap();
+    let output = run(
+        &[
+            "bulk-upload",
+            "--src-dir",
+            ".",
+            "--verify-checksum",
+            "--overwrite",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("PUT", "/n/store/b/demo/o/file", 200, "").check(|req| {
+                check_body(req, b"original");
+                fs::write(&path, "").unwrap();
+            }),
+        ],
+    );
+    fails(&output, "source shrank during transfer");
+}
+
+#[test]
+fn bulk_upload_propagates_validation_and_bucket_access_failures() {
+    let root = tempfile::tempdir().unwrap();
+    for (flags, message, after_bucket) in [
+        (
+            vec![
+                "bulk-upload",
+                "--src-dir",
+                ".",
+                "--include",
+                "*",
+                "--exclude",
+                "*",
+            ],
+            "cannot both be provided",
+            false,
+        ),
+        (
+            vec![
+                "bulk-upload",
+                "--src-dir",
+                ".",
+                "--overwrite",
+                "--no-overwrite",
+            ],
+            "cannot be used together",
+            false,
+        ),
+        (
+            vec![
+                "bulk-upload",
+                "--src-dir",
+                ".",
+                "--encryption-key-file",
+                "missing.key",
+            ],
+            "No such file",
+            true,
+        ),
+        (
+            vec!["sync", "--src-dir", ".", "--include", "*", "--exclude", "*"],
+            "cannot both be provided",
+            false,
+        ),
+        (
+            vec!["sync", "--src-dir", "missing"],
+            "does not exist",
+            false,
+        ),
+        (
+            vec![
+                "sync",
+                "--src-dir",
+                ".",
+                "--encryption-key-file",
+                "missing.key",
+            ],
+            "No such file",
+            false,
+        ),
+        (
+            vec!["sync", "--src-dir", ".", "--parallel-operations-count", "0"],
+            "Invalid value",
+            false,
+        ),
+    ] {
+        let steps = if after_bucket {
+            vec![Step::get(BUCKET, json!({}))]
+        } else {
+            vec![]
+        };
+        fails(&run(&flags, Some(root.path()), "", steps), message);
+    }
+    for operation in ["bulk-upload", "sync"] {
+        let args = [operation, "--src-dir", "."];
+        fails(
+            &run(
+                &args,
+                Some(root.path()),
+                "",
+                vec![Step::json(
+                    "GET",
+                    BUCKET,
+                    403,
+                    json!({"message": "bucket refused"}),
+                )],
+            ),
+            "bucket refused",
+        );
+    }
+}
+
+#[test]
+fn sync_upload_leaves_remote_extras_when_transfer_fails() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("empty")).unwrap();
+    let args = ["sync", "--src-dir", ".", "--delete"];
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/empty%2F", 404, ""),
+            Step::json(
+                "PUT",
+                "/n/store/b/demo/o/empty%2F",
+                403,
+                json!({"message": "marker refused"}),
+            ),
+        ],
+    );
+    fails(&output, "marker refused");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["deleted-objects"], json!([]));
+    assert_eq!(report["delete-failures"], json!({}));
+
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/empty%2F", 200, ""),
+            Step::json("GET", OBJECTS, 403, json!({"message": "listing refused"})),
+        ],
+    );
+    fails(&output, "listing refused");
 }

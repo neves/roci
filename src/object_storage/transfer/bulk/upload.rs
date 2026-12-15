@@ -546,3 +546,17 @@ fn sync_conditions(
     )
     .then(|| replace_object(&response)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_paths_must_exist_and_remain_relative_to_the_root() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = root.path().join("removed");
+        let filter = Filter::new(&Values::new()).unwrap();
+        assert!(local_files(&missing, &filter, "", true, false).is_err());
+        assert!(object_path(&missing, root.path()).is_err());
+    }
+}

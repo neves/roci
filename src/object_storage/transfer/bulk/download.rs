@@ -789,6 +789,98 @@ mod tests {
         );
     }
 
+    #[test]
+    fn install_rechecks_the_path_and_preserves_conflicting_entries() {
+        let root = tempfile::tempdir().unwrap();
+        let dest = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+
+        for (name, path, replace, directory) in [
+            ("marker/", "marker", true, false),
+            ("rename", "rename", true, true),
+            ("link", "link", false, false),
+            ("parent/object", "parent/object", true, false),
+        ] {
+            let job = DownloadJob {
+                object: serde_json::from_value(json!({"name": name})).unwrap(),
+                path: path.into(),
+                modified: None,
+                replace,
+            };
+            let conflict = root.path().join(path.split('/').next().unwrap());
+            let outcome = dest.save(&job, |file| {
+                file.write_all(b"temporary")?;
+                if directory {
+                    fs::create_dir(&conflict)?;
+                } else {
+                    fs::write(&conflict, "keep")?;
+                }
+                Ok(())
+            });
+            assert!(outcome.is_err(), "{name}");
+            if directory {
+                assert!(conflict.is_dir());
+            } else {
+                assert_eq!(fs::read(conflict).unwrap(), b"keep");
+            }
+        }
+        let job = DownloadJob {
+            object: serde_json::from_value(json!({"name": "long parent"})).unwrap(),
+            path: Path::new("missing").join("a".repeat(256)).join("object"),
+            modified: None,
+            replace: true,
+        };
+        assert!(dest.save(&job, |_| Ok(())).is_err());
+        for entry in fs::read_dir(root.path()).unwrap() {
+            assert!(!entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".roci-download-"));
+        }
+    }
+
+    #[test]
+    fn copy_propagates_writer_errors_with_and_without_a_known_length() {
+        let root = tempfile::NamedTempFile::new().unwrap();
+        let mut read_only = fs::File::open(root.path()).unwrap();
+        for length in [Some(3), None] {
+            let response = ureq::Response::new(200, "OK", "abc").unwrap();
+            assert!(copy(response, &mut read_only, length).is_err());
+        }
+        assert_eq!(fs::metadata(root.path()).unwrap().len(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_deletion_handles_directory_filters_and_reports_unrepresentable_names() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("nested")).unwrap();
+        let dest = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        let filter = Filter::new(&Values::from([(
+            "include".into(),
+            vec!["prefix/nested/".into()],
+        )]))
+        .unwrap();
+        let deleted = dest
+            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), true)
+            .unwrap();
+        assert_eq!(deleted.len(), 1);
+        assert!(deleted[0].ends_with("nested/"));
+        assert!(root.path().join("nested").is_dir());
+
+        let invalid = root
+            .path()
+            .join(std::ffi::OsStr::from_bytes(b"invalid\xff"));
+        fs::write(&invalid, "keep").unwrap();
+        let error = dest
+            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), false)
+            .unwrap_err();
+        assert!(error.to_string().contains("non-UTF-8"));
+        assert_eq!(fs::read(invalid).unwrap(), b"keep");
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn save_reports_failure_when_the_output_file_cannot_be_created() {

@@ -827,6 +827,28 @@ mod tests {
     }
 
     #[test]
+    fn staging_requires_an_existing_parent_and_publication_honors_no_clobber() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing_parent = dir.path().join("missing/key.pem");
+        assert_eq!(
+            private_file(&missing_parent, b"new key", false)
+                .unwrap_err()
+                .downcast_ref::<io::Error>()
+                .unwrap()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+        let key = dir.path().join("key.pem");
+        fs::write(&key, b"existing key").unwrap();
+        let error = private_file(&key, b"new key", false).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<tempfile::PersistError>().unwrap().error.kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(key).unwrap(), b"existing key");
+    }
+
+    #[test]
     fn config_rejects_line_breaks_in_serialized_credentials() {
         let dir = tempfile::tempdir().unwrap();
         let config = Config {
@@ -872,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn key_generation_with_empty_output_dir_uses_the_current_directory() {
+    fn key_generation_accepts_an_absolute_name_with_empty_output_directory() {
         let dir = tempfile::tempdir().unwrap();
         let name = dir.path().join("key");
         let values = Values::from([

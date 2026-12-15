@@ -94,7 +94,7 @@ fn config_reuses_an_encrypted_key_and_preserves_existing_profiles() {
     let out = setup(
         home.path(),
         &["config"],
-        "\n\nSTAGING\nWork\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-ashburn-1\nn\nkey.pem\nwrong\nfixture\ny\n",
+        "\n\nSTAGING\nWork\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-ashburn-1\nn\nkey.pem\nwrong\nnon-ascii-é\nfixture\ny\n",
     );
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
@@ -113,10 +113,12 @@ fn config_keeps_the_old_config_when_input_ends_after_overwrite_confirmation() {
     let config = home.path().join(".oci/config");
     let original = "[DEFAULT]\nregion=us-phoenix-1\n";
     fs::write(&config, original).unwrap();
-    let out = setup(home.path(), &["config"], "\nn\ny\n");
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(out.stderr, b"Aborted!\n");
-    assert_eq!(fs::read_to_string(config).unwrap(), original);
+    for answers in ["\n", "\n\n", "\nn\n", "\nn\ny\n"] {
+        let out = setup(home.path(), &["config"], answers);
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(out.stderr, b"Aborted!\n");
+        assert_eq!(fs::read_to_string(&config).unwrap(), original);
+    }
 }
 
 #[test]
@@ -368,6 +370,11 @@ fn setup_reports_unreadable_configs_and_missing_home() {
     assert!(out.status.success(), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("Config creation canceled."));
     assert_eq!(fs::read_to_string(config).unwrap(), "no section header\n");
+
+    fs::write(home.path().join(".oci/config"), "[WORK]\nregion=us-phoenix-1\n").unwrap();
+    let out = setup(home.path(), &["config"], "\n\nWORK\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("with any existing profile(s): WORK\n"));
 }
 
 #[cfg(unix)]
@@ -426,6 +433,11 @@ fn keys_validates_passphrase_sources_and_replaces_existing_keys() {
         (
             vec!["--passphrase-file", "-"],
             "\nignored\n",
+            "must specify a password in the first line",
+        ),
+        (
+            vec!["--passphrase-file", "-"],
+            "  ",
             "must specify a password in the first line",
         ),
     ] {
