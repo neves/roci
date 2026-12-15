@@ -397,6 +397,31 @@ fn setup_autocomplete_reports_an_unresolvable_filesystem_root() {
     assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_config_preserves_an_existing_key_when_its_absolute_path_is_unavailable() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("key.pem");
+    let key = roci::session::session_key(2048).unwrap();
+    let pem = key.to_pkcs8_pem(LineEnding::LF).unwrap();
+    fs::write(&path, pem.as_bytes()).unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_FAIL_GETCWD", "1");
+    let output = run_setup(
+        command,
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\nn\nkey.pem\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No such file or directory"));
+    assert_eq!(fs::read(path).unwrap(), pem.as_bytes());
+    assert!(!home.path().join(".oci/config").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command

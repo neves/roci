@@ -173,3 +173,12 @@ char *realpath(const char *path, char *result) {
     char *(*real_realpath)(const char *, char *) = dlsym(RTLD_NEXT, "realpath");
     return real_realpath(path, result);
 }
+
+char *getcwd(char *buffer, size_t size) {
+    if (getenv("ROCI_TEST_FAIL_GETCWD") != NULL) {
+        errno = ENOENT;
+        return NULL;
+    }
+    char *(*real_getcwd)(char *, size_t) = dlsym(RTLD_NEXT, "getcwd");
+    return real_getcwd(buffer, size);
+}
