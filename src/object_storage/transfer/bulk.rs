@@ -403,3 +403,30 @@ fn requires_sync(
         None => true,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn sync_checks_size_first_then_uses_the_transfer_direction() {
+        let older = Some(UNIX_EPOCH);
+        let newer = Some(UNIX_EPOCH + Duration::from_secs(1));
+        assert!(requires_sync(3, older, Some(4), older, true));
+        assert!(requires_sync(3, None, Some(3), older, true));
+        assert!(requires_sync(3, newer, Some(3), older, true));
+        assert!(!requires_sync(3, newer, Some(3), older, false));
+        assert!(requires_sync(3, older, Some(3), newer, false));
+        assert!(!requires_sync(3, older, Some(3), older, true));
+    }
+
+    #[test]
+    fn worker_counts_reject_bad_numbers_and_clamp_large_values() {
+        let values =
+            |count: &str| Values::from([("parallel_operations_count".into(), vec![count.into()])]);
+        assert!(operation_workers(&values("no number")).is_err());
+        assert!(operation_workers(&values("0")).is_err());
+        assert_eq!(operation_workers(&values("2000")).unwrap(), 1000);
+    }
+}

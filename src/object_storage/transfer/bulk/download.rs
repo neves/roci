@@ -240,11 +240,11 @@ fn remote_time(object: &ListedObject) -> Option<SystemTime> {
 }
 
 fn path_key(path: &Path) -> PathBuf {
-    if cfg!(any(windows, target_os = "macos")) {
-        path.to_string_lossy().to_lowercase().into()
-    } else {
-        path.to_owned()
-    }
+    #[cfg(any(windows, target_os = "macos"))]
+    let key = path.to_string_lossy().to_lowercase().into();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let key = path.to_owned();
+    key
 }
 
 enum Choice {
@@ -317,11 +317,11 @@ impl Destination {
         let mut path = PathBuf::new();
         let parts = name.split('/');
         for part in parts {
-            if part.is_empty()
-                || matches!(part, "." | "..")
-                || part.contains(['\\', ':', '\0'])
-                || (cfg!(windows) && part.ends_with([' ', '.']))
-            {
+            if part.is_empty() || matches!(part, "." | "..") || part.contains(['\\', ':', '\0']) {
+                return Err("Object name is not a safe relative path".into());
+            }
+            #[cfg(windows)]
+            if part.ends_with([' ', '.']) {
                 return Err("Object name is not a safe relative path".into());
             }
             path.push(part);
@@ -729,5 +729,76 @@ impl DownloadResult {
         } else {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_download_option_values_fail_before_listing() {
+        for (name, value, error) in [
+            ("part_size", "invalid", "invalid digit"),
+            ("part_size", "0", "--part-size is too large"),
+            (
+                "multipart_download_threshold",
+                "0",
+                "--multipart-download-threshold is too large",
+            ),
+            ("encryption_key_file", "", "No such file"),
+            ("parallel_operations_count", "0", "max_workers"),
+        ] {
+            let values = Values::from([(name.into(), vec![value.into()])]);
+            let error_message = DownloadOptions::new(&values).err().unwrap().to_string();
+            assert!(error_message.contains(error), "{error_message}");
+        }
+    }
+
+    #[test]
+    fn destination_inspection_reports_invalid_and_empty_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        assert!(destination.inspect_path(Path::new("")).unwrap().is_none());
+        assert!(destination.inspect(&"a".repeat(256)).is_err());
+    }
+
+    #[test]
+    fn local_deletion_tolerates_already_removed_entries_and_reports_other_errors() {
+        let root = tempfile::tempdir().unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        fs::create_dir(root.path().join("nonempty")).unwrap();
+        fs::write(root.path().join("nonempty/file"), "keep").unwrap();
+        let mut deleted = Vec::new();
+        let mut deletion = LocalDeletion {
+            dir: destination.dir.as_ref().unwrap(),
+            root: &destination.path,
+            filter: &Filter::new(&Values::new()).unwrap(),
+            prefix: None,
+            protected: &HashSet::new(),
+            dry: false,
+            deleted: &mut deleted,
+        };
+        deletion.remove(Path::new("missing"), false).unwrap();
+        assert!(deletion.remove(Path::new("nonempty"), true).is_err());
+        assert!(deletion.visit(Path::new("missing")).is_err());
+        assert!(deleted.is_empty());
+        assert_eq!(
+            fs::read(root.path().join("nonempty/file")).unwrap(),
+            b"keep"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn save_reports_failure_when_the_output_file_cannot_be_created() {
+        let destination = Destination::new("/proc", false).unwrap();
+        let job = DownloadJob {
+            object: serde_json::from_value(json!({"name": "object"})).unwrap(),
+            path: "object".into(),
+            modified: None,
+            replace: false,
+        };
+        assert!(destination.save(&job, |_| unreachable!()).is_err());
     }
 }
