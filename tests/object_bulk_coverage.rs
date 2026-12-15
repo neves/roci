@@ -1,0 +1,867 @@
+#[allow(dead_code)]
+mod support;
+
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{Cursor, Seek, Write},
+    path::Path,
+    process::{Command, Output},
+};
+use tiny_http::{Header, Request, Response, Server, StatusCode};
+
+const BUCKET: &str = "/n/store/b/demo";
+const OBJECTS: &str = "/n/store/b/demo/o?limit=1000&fields=name";
+const VERSIONS: &str = "/n/store/b/demo/objectversions?limit=1000&fields=name";
+const DOWNLOADS: &str =
+    "/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState";
+
+struct Step<'a> {
+    method: &'a str,
+    path: &'a str,
+    status: u16,
+    body: Vec<u8>,
+    headers: Vec<Header>,
+    check: Option<Box<dyn FnOnce(&mut Request) + Send + 'a>>,
+    chunked: bool,
+}
+
+impl<'a> Step<'a> {
+    fn new(method: &'a str, path: &'a str, status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            method,
+            path,
+            status,
+            body: body.into(),
+            headers: Vec::new(),
+            check: None,
+            chunked: false,
+        }
+    }
+
+    fn json(method: &'a str, path: &'a str, status: u16, body: Value) -> Self {
+        Self::new(method, path, status, body.to_string()).header("content-type", "application/json")
+    }
+
+    fn get(path: &'a str, body: Value) -> Self {
+        Self::json("GET", path, 200, body)
+    }
+
+    fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push(Header::from_bytes(name, value).unwrap());
+        self
+    }
+
+    fn chunked(mut self) -> Self {
+        self.chunked = true;
+        self
+    }
+
+    fn check(mut self, check: impl FnOnce(&mut Request) + Send + 'a) -> Self {
+        self.check = Some(Box::new(check));
+        self
+    }
+}
+
+fn run(args: &[&str], root: Option<&Path>, input: &str, steps: Vec<Step<'_>>) -> Output {
+    let home = support::home(&serde_json::from_value(json!({"path": "/", "reply": null})).unwrap());
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", server.server_addr());
+    let mut stdin = tempfile::tempfile().unwrap();
+    stdin.write_all(input.as_bytes()).unwrap();
+    stdin.rewind().unwrap();
+    let (operation, flags) = args.split_first().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
+        .env_clear()
+        .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .args([
+            "os",
+            "object",
+            operation,
+            "-ns",
+            "store",
+            "-bn",
+            "demo",
+            "--no-retry",
+            "--read-timeout",
+            "3",
+            "--endpoint",
+        ])
+        .arg(endpoint)
+        .args(flags)
+        .stdin(stdin);
+    if let Some(root) = root {
+        command.current_dir(root);
+    }
+    std::thread::scope(|scope| {
+        let handler = scope.spawn(|| {
+            for step in steps {
+                let mut request = server
+                    .recv()
+                    .map_err(|_| format!("missing {} {}", step.method, step.path))?;
+                let observed = format!("{} {}", request.method(), request.url());
+                let expected = format!("{} {}", step.method, step.path);
+                if observed != expected {
+                    request.respond(Response::empty(400)).unwrap();
+                    return Err(format!("expected {expected}, got {observed}"));
+                }
+                if let Some(check) = step.check {
+                    check(&mut request);
+                }
+                let length = step.body.len();
+                request
+                    .respond(
+                        Response::new(
+                            StatusCode(step.status),
+                            step.headers,
+                            Cursor::new(step.body),
+                            (!step.chunked).then_some(length),
+                            None,
+                        )
+                        .with_chunked_threshold(usize::MAX),
+                    )
+                    .unwrap();
+            }
+            if let Ok(request) = server.recv() {
+                let observed = format!("{} {}", request.method(), request.url());
+                request.respond(Response::empty(400)).unwrap();
+                return Err(format!("unexpected {observed}"));
+            }
+            Ok(())
+        });
+        let output = command.output().unwrap();
+        server.unblock();
+        handler
+            .join()
+            .unwrap()
+            .unwrap_or_else(|error| panic!("{error}; {output:?}"));
+        output
+    })
+}
+
+fn succeeds(output: &Output) -> String {
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn fails(output: &Output, message: &str) {
+    assert!(!output.status.success(), "{output:?}");
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(combined.contains(message), "{combined:?}");
+}
+
+fn objects(names: &[&str]) -> Value {
+    json!({"objects": names.iter().map(|name| json!({"name": name})).collect::<Vec<_>>()})
+}
+
+#[test]
+fn bulk_delete_reloads_shifted_pages_and_renders_failures() {
+    let output = run(
+        &[
+            "bulk-delete",
+            "--output",
+            "table",
+            "--parallel-operations-count",
+            "1",
+        ],
+        None,
+        "y\n",
+        vec![
+            Step::get(
+                OBJECTS,
+                json!({"objects": [{"name": "removed"}], "nextStartWith": "stale"}),
+            ),
+            Step::new("DELETE", "/n/store/b/demo/o/removed", 204, ""),
+            Step::get(
+                OBJECTS,
+                json!({"objects": [{"name": "denied"}, {"name": "removed"}], "nextStartWith": "fresh"}),
+            ),
+            Step::json(
+                "DELETE",
+                "/n/store/b/demo/o/denied",
+                403,
+                json!({"code": "Denied", "message": "denied by fixture"}),
+            ),
+            Step::get(
+                "/n/store/b/demo/o?start=fresh&limit=1000&fields=name",
+                json!({"nextStartWith": ""}),
+            ),
+        ],
+    );
+    let stdout = succeeds(&output);
+    assert!(stdout.contains("delete at least 1 objects"), "{stdout}");
+    assert!(
+        stdout.contains("Deleted") && stdout.contains("removed"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Failed") && stdout.contains("denied by fixture"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn bulk_delete_versions_pages_and_reports_version_failures() {
+    let output = run(&["bulk-delete-versions", "--include", "*.txt", "--delimiter", "/", "--parallel-operations-count", "1"], None, "y\n", vec![
+        Step::get("/n/store/b/demo/objectversions?limit=1000&delimiter=%2F&fields=name", json!({"items": [
+            {"name": "skip.bin", "versionId": "a"},
+            {"name": "denied.txt", "versionId": "b"},
+        ]})).header("opc-next-page", "version cursor"),
+        Step::json("DELETE", "/n/store/b/demo/o/denied.txt?versionId=b", 403, json!({"code": "Denied", "message": "version denied"})),
+        Step::get("/n/store/b/demo/objectversions?limit=1000&delimiter=%2F&fields=name&page=version+cursor", json!({"items": [{"name": "done.txt", "versionId": "c"}]})),
+        Step::new("DELETE", "/n/store/b/demo/o/done.txt?versionId=c", 204, ""),
+    ]);
+    fails(&output, "version denied");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.contains("all matching object versions") && stdout.contains("done.txt,c"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn bulk_delete_validates_listings_and_honors_confirmation() {
+    for (args, input, steps, error) in [
+        (
+            vec!["bulk-delete", "--include", "*", "--exclude", "*"],
+            "",
+            vec![],
+            "cannot both be provided",
+        ),
+        (
+            vec![
+                "bulk-delete-versions",
+                "--object-name",
+                "a",
+                "--prefix",
+                "a",
+            ],
+            "",
+            vec![],
+            "cannot be combined",
+        ),
+        (
+            vec!["bulk-delete", "--parallel-operations-count", "0"],
+            "",
+            vec![],
+            "max_workers",
+        ),
+        (
+            vec!["bulk-delete", "--parallel-operations-count", "x"],
+            "",
+            vec![],
+            "Invalid value",
+        ),
+        (
+            vec!["bulk-delete-versions", "--dry-run"],
+            "",
+            vec![Step::get(VERSIONS, json!({"items": [{"name": "a"}]}))],
+            "without a version ID",
+        ),
+        (
+            vec!["bulk-delete", "--dry-run"],
+            "",
+            vec![Step::get(OBJECTS, objects(&[""]))],
+            "empty object name",
+        ),
+        (
+            vec!["bulk-delete", "--dry-run"],
+            "",
+            vec![
+                Step::get(OBJECTS, json!({"nextStartWith": "again"})),
+                Step::get(
+                    "/n/store/b/demo/o?start=again&limit=1000&fields=name",
+                    json!({"nextStartWith": "again"}),
+                ),
+            ],
+            "repeated listing cursor",
+        ),
+        (
+            vec!["bulk-delete"],
+            "n\n",
+            vec![Step::get(OBJECTS, objects(&["a"]))],
+            "Abort",
+        ),
+        (
+            vec!["bulk-delete", "--dry-run"],
+            "",
+            vec![Step::new("GET", OBJECTS, 200, "{")],
+            "EOF",
+        ),
+        (
+            vec!["bulk-delete", "--dry-run"],
+            "",
+            vec![Step::json(
+                "GET",
+                OBJECTS,
+                403,
+                json!({"message": "listing denied"}),
+            )],
+            "listing denied",
+        ),
+    ] {
+        fails(&run(&args, None, input, steps), error);
+    }
+    let output = run(
+        &["bulk-delete"],
+        None,
+        "",
+        vec![Step::get(OBJECTS, objects(&[]))],
+    );
+    succeeds(&output);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("There are no objects to delete"));
+}
+
+#[test]
+fn bulk_delete_dry_run_matches_character_classes_and_unclosed_brackets() {
+    let output = run(
+        &[
+            "bulk-delete-versions",
+            "--prefix",
+            "logs/day",
+            "--include",
+            "[!b].txt",
+            "--include",
+            "[literal",
+            "--dry-run",
+            "--output",
+            "table",
+        ],
+        None,
+        "",
+        vec![Step::get(
+            "/n/store/b/demo/objectversions?prefix=logs%2Fday&limit=1000&fields=name",
+            json!({"items": [
+                {"name": "logs/day/a.txt", "versionId": "1"},
+                {"name": "logs/day/b.txt", "versionId": "2"},
+                {"name": "logs/day/[literal", "versionId": "3"},
+                {"name": "logs/day-break/a.txt", "versionId": "4"},
+            ]}),
+        )],
+    );
+    let stdout = succeeds(&output);
+    for matched in ["Dry Run", "logs/day/a.txt,1", "logs/day/[literal,3"] {
+        assert!(stdout.contains(matched), "{stdout}");
+    }
+    assert!(
+        !stdout.contains("logs/day/b.txt") && !stdout.contains("day-break"),
+        "{stdout}"
+    );
+}
+
+fn request_header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
+    request
+        .headers()
+        .iter()
+        .find(|header| header.field.equiv(name))
+        .map(|header| header.value.as_str())
+}
+
+#[test]
+fn bulk_download_honors_each_overwrite_choice_and_handles_eof() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["a", "b", "c", "d"] {
+        fs::write(root.path().join(name), "old").unwrap();
+    }
+    let args = [
+        "bulk-download",
+        "--dest-dir",
+        ".",
+        "--parallel-operations-count",
+        "1",
+    ];
+    let output = run(
+        &args,
+        Some(root.path()),
+        "invalid\nn\ny\na\n",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": (["a", "b", "c", "d"].map(|name| json!({"name": name, "size": 3})))}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/b", 200, "new"),
+            Step::new("GET", "/n/store/b/demo/o/c", 200, "new"),
+            Step::new("GET", "/n/store/b/demo/o/d", 200, "new"),
+        ],
+    );
+    let stdout = succeeds(&output);
+    assert!(
+        stdout.contains("Error: invalid input") && stdout.contains("\"skipped-objects\""),
+        "{stdout}"
+    );
+    for name in ["a", "b", "c", "d"] {
+        assert_eq!(
+            fs::read_to_string(root.path().join(name)).unwrap(),
+            if name == "a" { "old" } else { "new" }
+        );
+    }
+    fails(
+        &run(
+            &args,
+            Some(root.path()),
+            "",
+            vec![Step::get(DOWNLOADS, objects(&["a"]))],
+        ),
+        "Aborted!",
+    );
+    assert_eq!(fs::read_to_string(root.path().join("a")).unwrap(), "old");
+
+    let output = run(&args, Some(root.path()), "y\n", vec![
+        Step::get(DOWNLOADS, json!({"nextStartWith": "second"})),
+        Step::get("/n/store/b/demo/o?start=second&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState", json!({"objects": [{"name": "a", "size": 3}]})),
+        Step::new("GET", "/n/store/b/demo/o/a", 200, "new"),
+    ]);
+    assert!(succeeds(&output).contains("downloading more than 1000"));
+    assert_eq!(fs::read_to_string(root.path().join("a")).unwrap(), "new");
+}
+
+#[test]
+fn sync_download_renders_mixed_outcomes_and_creates_directory_markers() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    fs::create_dir_all(&destination).unwrap();
+    let listing = "/n/store/b/demo/o?prefix=logs%2F&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState";
+    let args = [
+        "sync",
+        "--dest-dir",
+        "destination",
+        "--prefix",
+        "logs/",
+        "--delete",
+        "--output",
+        "table",
+        "--parallel-operations-count",
+        "1",
+    ];
+    fs::write(destination.join("stale"), "stale").unwrap();
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                listing,
+                json!({"objects": [
+                    {"name": "elsewhere"},
+                    {"name": "logs/"},
+                    {"name": "logs/folder/"},
+                    {"name": "logs/readme", "size": 3, "timeModified": "2020-01-01T00:00:00Z"},
+                    {"name": "logs//readme"},
+                ]}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/logs%2Ffolder%2F", 200, ""),
+            Step::new("GET", "/n/store/b/demo/o/logs%2Freadme", 200, "new"),
+        ],
+    );
+    fails(&output, "Multiple objects map to the same local path");
+    let table = String::from_utf8(output.stdout).unwrap();
+    for label in ["Skipped", "Downloaded", "Failed", "logs/readme"] {
+        assert!(table.contains(label), "{table}");
+    }
+    assert!(destination.join("folder").is_dir());
+    assert!(destination.join("stale").is_file());
+    assert_eq!(fs::read(destination.join("readme")).unwrap(), b"new");
+    assert_eq!(
+        fs::metadata(destination.join("readme"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800)
+    );
+
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![Step::get(listing, objects(&[]))],
+    );
+    assert!(succeeds(&output).contains("Deleted"));
+    assert!(!destination.join("folder").exists() && !destination.join("stale").exists());
+}
+
+#[test]
+fn sync_download_dry_run_reports_skips_and_invalid_parent_paths() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("blocking"), "keep").unwrap();
+    let output = run(
+        &["sync", "--dry-run", "--dest-dir", "."],
+        Some(root.path()),
+        "",
+        vec![Step::get(
+            DOWNLOADS,
+            json!({"objects": [
+                {"name": "blocking/file"},
+                {"name": "skip", "archivalState": "Archived"},
+                {"name": "bad:object"},
+                {"name": "planned", "timeModified": "invalid"},
+            ]}),
+        )],
+    );
+    fails(&output, "Invalid destination path");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not a safe relative path"));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.contains("Skipping object: skip") && stdout.contains("Downloading object: planned"),
+        "{stdout}"
+    );
+    assert!(!root.path().join("planned").exists());
+
+    let output = run(
+        &["sync", "--dry-run", "--delete", "--dest-dir", "missing"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&["planned"]))],
+    );
+    assert!(succeeds(&output).contains("Downloading object: planned"));
+    assert!(!root.path().join("missing").exists());
+}
+
+#[test]
+fn bulk_download_checks_head_metadata_range_and_chunked_body() {
+    let root = tempfile::tempdir().unwrap();
+    let args = [
+        "bulk-download",
+        "--dest-dir",
+        "new",
+        "--no-overwrite",
+        "--parallel-operations-count",
+        "1",
+        "--debug",
+    ];
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(DOWNLOADS, objects(&["large"])),
+            Step::new("HEAD", "/n/store/b/demo/o/large", 200, "")
+                .header("content-length", "134217729")
+                .header("etag", "pinned"),
+            Step::new("GET", "/n/store/b/demo/o/large", 206, "bad")
+                .header("content-range", "bytes 1-3/134217729")
+                .check(|req| {
+                    assert_eq!(request_header(req, "range"), Some("bytes=0-134217727"));
+                    assert_eq!(request_header(req, "if-match"), Some("pinned"));
+                }),
+        ],
+    );
+    fails(&output, "unexpected download range");
+    assert_eq!(fs::read_dir(root.path().join("new")).unwrap().count(), 0);
+
+    let output = run(
+        &[
+            "bulk-download",
+            "--dest-dir",
+            "new",
+            "--no-multipart",
+            "--overwrite",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(DOWNLOADS, objects(&["chunked"])),
+            Step::new("GET", "/n/store/b/demo/o/chunked", 200, "abc").chunked(),
+        ],
+    );
+    succeeds(&output);
+    assert_eq!(fs::read(root.path().join("new/chunked")).unwrap(), b"abc");
+}
+
+#[test]
+fn bulk_transfer_rejects_conflicting_options_and_unusable_paths() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("file"), "keep").unwrap();
+    for (args, error) in [
+        (
+            vec!["sync", "--src-dir", ".", "--dest-dir", "."],
+            "Only one",
+        ),
+        (vec!["sync"], "Either --src-dir or --dest-dir"),
+        (
+            vec!["sync", "--dest-dir", ".", "--content-type", "text/plain"],
+            "cannot be specified with --dest-dir",
+        ),
+        (
+            vec![
+                "bulk-download",
+                "--dest-dir",
+                ".",
+                "--overwrite",
+                "--no-overwrite",
+            ],
+            "cannot be used together",
+        ),
+        (
+            vec!["bulk-download", "--dest-dir", ".", "--part-size", "0"],
+            "Invalid value for '--part-size'",
+        ),
+        (
+            vec![
+                "bulk-download",
+                "--dest-dir",
+                ".",
+                "--multipart-download-threshold",
+                "17592186044416",
+            ],
+            "--multipart-download-threshold is too large",
+        ),
+        (
+            vec!["bulk-download", "--dest-dir", "file/missing"],
+            "Not a directory",
+        ),
+        (
+            vec!["bulk-upload", "--src-dir", "file"],
+            "does not have read permissions",
+        ),
+        (
+            vec!["bulk-upload", "--src-dir", "missing"],
+            "does not exist",
+        ),
+        (
+            vec![
+                "bulk-upload",
+                "--src-dir",
+                ".",
+                "--parallel-upload-count",
+                "1",
+                "--no-multipart",
+            ],
+            "not applicable",
+        ),
+    ] {
+        fails(&run(&args, Some(root.path()), "", vec![]), error);
+    }
+}
+
+fn check_body(request: &mut Request, expected: &[u8]) {
+    let mut body = Vec::new();
+    request.as_reader().read_to_end(&mut body).unwrap();
+    assert!(body == expected, "unexpected payload for {}", request.url());
+}
+
+#[test]
+fn bulk_upload_reports_checksum_outcomes_and_overwrite_conditions() {
+    let source = tempfile::tempdir().unwrap();
+    for name in ["different", "denied", "matching", "refused", "skipped"] {
+        fs::write(source.path().join(name), "abc").unwrap();
+    }
+    let output = run(
+        &[
+            "bulk-upload",
+            "--src-dir",
+            ".",
+            "--verify-checksum",
+            "--parallel-upload-count",
+            "1",
+            "--output",
+            "table",
+        ],
+        Some(source.path()),
+        "y\nn\n",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/denied", 403, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/different", 404, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/matching", 200, "").header("etag", "old"),
+            Step::new("HEAD", "/n/store/b/demo/o/refused", 404, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/skipped", 200, ""),
+            Step::new("PUT", "/n/store/b/demo/o/different", 200, "")
+                .header("opc-multipart-md5", "different")
+                .check(|req| {
+                    assert_eq!(request_header(req, "if-none-match"), Some("*"));
+                    check_body(req, b"abc");
+                }),
+            Step::new("PUT", "/n/store/b/demo/o/matching", 200, "")
+                .header("opc-content-md5", "kAFQmDzST7DWlj99KOF/cg==")
+                .check(|req| {
+                    assert_eq!(request_header(req, "if-match"), Some("old"));
+                    check_body(req, b"abc");
+                }),
+            Step::json(
+                "PUT",
+                "/n/store/b/demo/o/refused",
+                403,
+                json!({"message": "put refused"}),
+            ),
+        ],
+    );
+    fails(&output, "md5 checksum does not match");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for text in [
+        "md5 checksum matches",
+        "Skipped",
+        "skipped",
+        "denied",
+        "put refused",
+    ] {
+        assert!(stdout.contains(text), "{stdout}");
+    }
+}
+
+#[test]
+fn bulk_upload_dry_run_only_prints_files_it_would_upload() {
+    let source = tempfile::tempdir().unwrap();
+    fs::write(source.path().join("new"), "abc").unwrap();
+    fs::write(source.path().join("old"), "old").unwrap();
+    let output = run(
+        &[
+            "bulk-upload",
+            "--src-dir",
+            ".",
+            "--dry-run",
+            "--no-overwrite",
+        ],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/new", 404, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/old", 200, ""),
+        ],
+    );
+    assert_eq!(succeeds(&output), "./new\n");
+}
+
+#[test]
+fn bulk_upload_streams_multipart_files_in_part_order() {
+    let source = tempfile::tempdir().unwrap();
+    let first = vec![b'a'; 1024 * 1024];
+    fs::write(source.path().join("large"), [&first[..], b"b"].concat()).unwrap();
+    let output = run(&["bulk-upload", "--src-dir", ".", "--overwrite", "--disable-parallel-uploads", "--part-size", "1"], Some(source.path()), "", vec![
+        Step::get(BUCKET, json!({})),
+        Step::json("POST", "/n/store/b/demo/u", 200, json!({"uploadId": "upload"}))
+            .check(|req| check_body(req, br#"{"object":"large"}"#)),
+        Step::new("PUT", "/n/store/b/demo/u/large?uploadId=upload&uploadPartNum=1", 200, "").header("etag", "first")
+            .check(|req| check_body(req, &first)),
+        Step::new("PUT", "/n/store/b/demo/u/large?uploadId=upload&uploadPartNum=2", 200, "").header("etag", "second")
+            .check(|req| check_body(req, b"b")),
+        Step::new("POST", "/n/store/b/demo/u/large?uploadId=upload", 200, "").header("etag", "committed")
+            .check(|req| check_body(req, br#"{"partsToCommit":[{"partNum":1,"etag":"first"},{"partNum":2,"etag":"second"}],"partsToExclude":[]}"#)),
+    ]);
+    let report: Value = serde_json::from_str(&succeeds(&output)).unwrap();
+    assert_eq!(report["uploaded-objects"]["large"]["etag"], "committed");
+}
+
+#[test]
+fn sync_upload_checks_directory_markers_changes_and_remote_deletion_failures() {
+    let source = tempfile::tempdir().unwrap();
+    fs::create_dir(source.path().join("empty")).unwrap();
+    fs::write(source.path().join("update"), "new").unwrap();
+    let heads = || {
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/update", 200, "old")
+                .header("last-modified", "Thu, 01 Jan 1970 00:00:00 GMT"),
+            Step::new("HEAD", "/n/store/b/demo/o/empty%2F", 200, ""),
+        ]
+    };
+    let mut steps = heads();
+    steps.extend([
+        Step::new("PUT", "/n/store/b/demo/o/update", 200, "").check(|req| {
+            assert_eq!(request_header(req, "if-match"), None);
+            check_body(req, b"new");
+        }),
+        Step::get(
+            OBJECTS,
+            objects(&["", ".", "..", "extra", "update", "empty/"]),
+        ),
+        Step::json(
+            "DELETE",
+            "/n/store/b/demo/o/extra",
+            403,
+            json!({"message": "deletion refused"}),
+        ),
+    ]);
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete", "--output", "table"],
+        Some(source.path()),
+        "",
+        steps,
+    );
+    fails(&output, "deletion refused");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.contains("Uploaded") && stdout.contains("Skipped") && stdout.contains("empty/"),
+        "{stdout}"
+    );
+
+    let mut steps = heads();
+    steps[1] = Step::new("HEAD", "/n/store/b/demo/o/update", 403, "");
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete", "--dry-run"],
+        Some(source.path()),
+        "",
+        steps,
+    );
+    fails(&output, "update:");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Skipping file: ./empty/"));
+}
+
+#[cfg(unix)]
+#[test]
+fn bulk_upload_handles_symlink_cycles_dangling_targets_and_special_files() {
+    use std::os::unix::{fs::symlink, net::UnixListener};
+
+    let source = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("data"), "abc").unwrap();
+    symlink(outside.path().join("data"), source.path().join("linked")).unwrap();
+    symlink("missing", source.path().join("dangling")).unwrap();
+    symlink(".", source.path().join("inside-cycle")).unwrap();
+    let _socket = UnixListener::bind(source.path().join("socket")).unwrap();
+    let args = ["bulk-upload", "--src-dir", ".", "--overwrite", "--dry-run"];
+    let output = run(
+        &args,
+        Some(source.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    assert_eq!(succeeds(&output), "./linked\n");
+
+    let mut no_follow = args.to_vec();
+    no_follow.push("--no-follow-symlinks");
+    let output = run(
+        &no_follow,
+        Some(source.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    assert!(succeeds(&output).is_empty());
+
+    symlink("self", source.path().join("self")).unwrap();
+    fails(
+        &run(
+            &args,
+            Some(source.path()),
+            "",
+            vec![Step::get(BUCKET, json!({}))],
+        ),
+        "Too many levels",
+    );
+    fs::remove_file(source.path().join("self")).unwrap();
+
+    use std::os::unix::ffi::OsStrExt;
+    fs::write(
+        source.path().join(std::ffi::OsStr::from_bytes(b"bad\xff")),
+        "",
+    )
+    .unwrap();
+    fails(
+        &run(
+            &args,
+            Some(source.path()),
+            "",
+            vec![Step::get(BUCKET, json!({}))],
+        ),
+        "non-UTF-8",
+    );
+}
