@@ -740,6 +740,37 @@ impl DownloadResult {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn destination_inspection_distinguishes_nested_files_from_missing_and_conflicting_paths() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("nested")).unwrap();
+        fs::write(root.path().join("nested/file"), b"data").unwrap();
+        std::os::unix::fs::symlink("nested", root.path().join("link")).unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        assert!(destination
+            .inspect_path(Path::new("nested/file"))
+            .unwrap()
+            .unwrap()
+            .is_file());
+        assert!(destination
+            .inspect_path(Path::new("nested/missing"))
+            .unwrap()
+            .is_none());
+        assert!(destination
+            .inspect_path(Path::new("nested/file/child"))
+            .is_err());
+        assert!(destination.inspect_path(Path::new("link/file")).is_err());
+
+        let absent = root.path().join("absent");
+        let dry = Destination::new(absent.to_str().unwrap(), true).unwrap();
+        assert!(dry
+            .inspect_path(Path::new("nested/file"))
+            .unwrap()
+            .is_none());
+        assert!(!absent.exists());
+    }
+
     #[test]
     fn deletion_listing_records_entry_types_in_name_order() {
         let root = tempfile::tempdir().unwrap();
