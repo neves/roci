@@ -446,9 +446,12 @@ struct LocalDeletion<'a> {
 
 fn ordered_deletion_entries(
     entries: &mut dyn Iterator<Item = io::Result<cap_std::fs::DirEntry>>,
-) -> io::Result<Vec<cap_std::fs::DirEntry>> {
-    let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
-    entries.sort_by_key(|entry| entry.file_name());
+) -> io::Result<Vec<(cap_std::fs::DirEntry, cap_std::fs::FileType)>> {
+    // Finish reading entry types before making any changes in this directory.
+    let mut entries = entries
+        .map(|entry| entry.and_then(|entry| entry.file_type().map(|kind| (entry, kind))))
+        .collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|(entry, _)| entry.file_name());
     Ok(entries)
 }
 
@@ -460,13 +463,12 @@ impl LocalDeletion<'_> {
             .read_dir(directory)
             .and_then(|mut entries| ordered_deletion_entries(&mut entries))?;
         let mut empty = true;
-        for entry in entries {
+        for (entry, kind) in entries {
             let path = if directory == Path::new(".") {
                 PathBuf::from(entry.file_name())
             } else {
                 directory.join(entry.file_name())
             };
-            let kind = entry.file_type()?;
             if kind.is_dir() {
                 let child_empty = self.visit(&path)?;
                 let can_remove = child_empty
@@ -741,6 +743,20 @@ impl DownloadResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deletion_listing_records_entry_types_in_name_order() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("z-directory")).unwrap();
+        fs::write(root.path().join("a-file"), b"data").unwrap();
+        let dir = Dir::open_ambient_dir(root.path(), ambient_authority()).unwrap();
+        let entries = ordered_deletion_entries(&mut dir.read_dir(".").unwrap()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].0.file_name(), "a-file");
+        assert!(entries[0].1.is_file());
+        assert_eq!(entries[1].0.file_name(), "z-directory");
+        assert!(entries[1].1.is_dir());
+    }
 
     #[test]
     fn incomplete_directory_listing_cannot_produce_a_deletion_plan() {
