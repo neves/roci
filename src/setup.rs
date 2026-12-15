@@ -899,6 +899,36 @@ mod tests {
     }
 
     #[test]
+    fn config_staging_preserves_existing_paths_on_write_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().join("parent");
+        fs::write(&parent, b"keep").unwrap();
+        let mut config = Config {
+            path: parent.join("config"),
+            profile: "DEFAULT".into(),
+            existing: None,
+            update: ConfigUpdate::New,
+        };
+        let key = SigningKey {
+            path: parent.join("key"),
+            fingerprint: "fixture".into(),
+            pass: None,
+        };
+        assert!(config
+            .save("user", "tenant", "region", &key, false)
+            .is_err());
+        assert_eq!(fs::read(&parent).unwrap(), b"keep");
+
+        config.path = dir.path().join("config");
+        let staged = config
+            .stage("user", "tenant", "region", &key, false)
+            .unwrap();
+        fs::create_dir(&config.path).unwrap();
+        assert!(config.publish(staged).is_err());
+        assert!(config.path.is_dir());
+    }
+
+    #[test]
     fn passphrase_stdin_reads_a_terminal_line_without_waiting_for_eof() {
         let mut input = &b"first line\nsecond line\n"[..];
         let mut text = String::new();
