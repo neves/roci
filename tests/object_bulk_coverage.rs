@@ -1221,6 +1221,30 @@ fn bulk_upload_rejects_a_part_size_that_overflows_bytes() {
     fails(&output, "--part-size must be a positive number of MiB");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_download_preserves_the_existing_file_when_its_prompt_cannot_flush() {
+    let root = tempfile::tempdir().unwrap();
+    let existing = root.path().join("existing");
+    fs::write(&existing, b"keep").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command.stdout(
+        fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap(),
+    );
+    let output = run_with_command(
+        command,
+        &["bulk-download", "--dest-dir", "."],
+        Some(root.path()),
+        "y\n",
+        vec![Step::get(DOWNLOADS, objects(&["existing"]))],
+    );
+    fails(&output, "No space left on device");
+    assert_eq!(fs::read(&existing).unwrap(), b"keep");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
