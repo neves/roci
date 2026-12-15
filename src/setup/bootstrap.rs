@@ -398,6 +398,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn replacing_a_named_profile_preserves_other_sections_in_order() {
+        let source = "# header\n[DEFAULT]\nregion = us-phoenix-1\n[REPLACE]\nuser = old\n[OTHER]\nuser = keep\n";
+        let mut retained = String::new();
+        retain_other_config(source, "REPLACE", &mut retained);
+        assert_eq!(
+            retained,
+            "# header\n[DEFAULT]\nregion = us-phoenix-1\n[OTHER]\nuser = keep\n"
+        );
+    }
+
+    #[test]
     fn home_region_endpoint_resolution_validates_service_regions_and_honors_overrides() {
         let subscriptions = json!([
             {"isHomeRegion": false, "regionName": "us-ashburn-1"},
