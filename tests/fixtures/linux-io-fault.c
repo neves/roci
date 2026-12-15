@@ -5,10 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
-static int matches_fd(int fd) {
-    const char *prefix = getenv("ROCI_TEST_WRITE_PATH_PREFIX");
+static int matches_fd(int fd, const char *variable) {
+    const char *prefix = getenv(variable);
     if (prefix == NULL)
         return 0;
     char link[64];
@@ -22,7 +23,7 @@ static int matches_fd(int fd) {
 }
 
 ssize_t write(int fd, const void *buffer, size_t length) {
-    if (matches_fd(fd)) {
+    if (matches_fd(fd, "ROCI_TEST_WRITE_PATH_PREFIX")) {
         static _Atomic unsigned long calls;
         const char *when = getenv("ROCI_TEST_WRITE_FAILURE_CALL");
         unsigned long occurrence = when == NULL ? 1 : strtoul(when, NULL, 10);
@@ -33,4 +34,13 @@ ssize_t write(int fd, const void *buffer, size_t length) {
     }
     ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
     return real_write(fd, buffer, length);
+}
+
+int fchmod(int fd, mode_t mode) {
+    if (matches_fd(fd, "ROCI_TEST_FCHMOD_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_fchmod)(int, mode_t) = dlsym(RTLD_NEXT, "fchmod");
+    return real_fchmod(fd, mode);
 }
