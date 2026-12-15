@@ -367,8 +367,7 @@ fn read_parts(
         if bytes.is_empty() {
             return Ok(parts);
         }
-        let number = next_stdin_part(parts.len() as u64)?;
-        parts.push(upload(number, &bytes)?);
+        parts.push(next_stdin_part(parts.len() as u64).and_then(|number| upload(number, &bytes))?);
     }
 }
 
@@ -532,6 +531,29 @@ mod tests {
         assert_eq!(next_stdin_part(MAX_PARTS - 1).unwrap(), MAX_PARTS);
         assert_eq!(
             next_stdin_part(MAX_PARTS).unwrap_err().to_string(),
+            "Multipart stdin upload exceeds 10000 parts"
+        );
+    }
+
+    #[test]
+    fn stdin_upload_does_not_send_a_part_beyond_the_service_limit() {
+        let input = vec![0; MAX_PARTS as usize + 1];
+        let mut uploaded = 0;
+        let error = read_parts(&mut input.as_slice(), 1, &mut |number, bytes| {
+            assert_eq!(bytes, [0]);
+            uploaded += 1;
+            assert_eq!(number, uploaded);
+            Ok(UploadedPart {
+                number,
+                etag: "part".into(),
+                md5: None,
+            })
+        })
+        .err()
+        .unwrap();
+        assert_eq!(uploaded, MAX_PARTS);
+        assert_eq!(
+            error.to_string(),
             "Multipart stdin upload exceeds 10000 parts"
         );
     }
