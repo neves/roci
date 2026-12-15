@@ -24,4 +24,4 @@ Replay the manifest or generated cases for an exact command path or manifest key
 unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env ROCI_PARITY_COMMAND="$1" cargo test --locked --release --test parity replay_command -- --ignored --exact --nocapture' _ 'compute volume-attachment list'
 ```
 
-For command-data or shared execution changes, run the full `manifest_status` replay. The [README development section](README.md#development) lists the full parity and CI commands. Use `tests/support/parity.rs` for the comparison shared by focused and full replays.
+For command-data or shared execution changes, run the full `manifest_status` replay. The [README development section](README.md#development) lists the full parity and CI commands. See `tests/parity/manifest.rs` for case selection and coverage reporting, and `tests/support/parity.rs` for replay comparisons.
