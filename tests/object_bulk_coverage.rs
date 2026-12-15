@@ -1492,6 +1492,33 @@ fn sync_upload_stops_if_an_untyped_source_entry_cannot_be_inspected() {
 }
 
 #[test]
+fn put_preserves_an_explicit_content_type() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("source.txt"), b"data").unwrap();
+    let out = run(
+        &[
+            "put",
+            "--file",
+            "source.txt",
+            "--force",
+            "--content-type",
+            "application/x-roci",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::new("PUT", "/n/store/b/demo/o/source.txt", 200, "").check(|request| {
+                assert_eq!(
+                    request_header(request, "content-type"),
+                    Some("application/x-roci")
+                )
+            }),
+        ],
+    );
+    succeeds(&out);
+}
+
+#[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
     let error = |method, path| Step::json(method, path, 403, json!({"message": "read refused"}));
