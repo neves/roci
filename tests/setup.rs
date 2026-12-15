@@ -5,13 +5,23 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-fn setup(home: &Path, args: &[&str], answers: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_roci"))
+fn fixture_command(home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
+    command
         .env_clear()
         .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
         .env("HOME", home)
         .env("USERPROFILE", home)
-        .current_dir(home)
+        .current_dir(home);
+    command
+}
+
+fn setup(home: &Path, args: &[&str], answers: &str) -> Output {
+    run_setup(fixture_command(home), args, answers)
+}
+
+fn run_setup(mut command: Command, args: &[&str], answers: &str) -> Output {
+    let mut child = command
         .arg("setup")
         .args(args)
         .stdin(Stdio::piped())
@@ -230,4 +240,252 @@ fn autocomplete_installs_idempotent_working_bash_completion() {
         .unwrap();
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"autocomplete\n--passphrase-file\n");
+}
+
+#[test]
+fn config_validates_locations_profiles_and_existing_keys() {
+    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
+
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    let config = oci.join("config");
+    let original = "[DEFAULT]\nregion=us-phoenix-1\n";
+    fs::write(&config, original).unwrap();
+
+    for (answers, expected_code, expected) in [
+        ("\n\n.\n", 2, "Profile name cannot be '.' or '..'"),
+        ("\n\nname/child\n", 2, "Invalid profile name 'name/child'"),
+    ] {
+        let out = setup(home.path(), &["config"], answers);
+        assert_eq!(out.status.code(), Some(expected_code), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(expected),
+            "{out:?}"
+        );
+    }
+    let out = setup(home.path(), &["config"], "~\n\nn\nn\n");
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Config location must be a filename"));
+    assert!(stdout.contains("Config creation canceled."));
+    assert_eq!(fs::read_to_string(&config).unwrap(), original);
+
+    let key = roci::session::session_key(2048).unwrap();
+    fs::write(
+        home.path().join("key.pem"),
+        key.to_pkcs8_pem(LineEnding::LF).unwrap().as_bytes(),
+    )
+    .unwrap();
+    fs::write(home.path().join("invalid.pem"), "not a private key").unwrap();
+    let region = serde_json::json!({
+        "realmKey":"oc99", "realmDomainComponent":"example.invalid",
+        "regionKey":"TST", "regionIdentifier":"xx-fixture-1"
+    });
+    let mut command = fixture_command(home.path());
+    command
+        .env_remove("HOME")
+        .env("OCI_REGION_METADATA", region.to_string());
+    let out = run_setup(
+        command,
+        &["config"],
+        "\nn\ny\n\nwrong\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nxx-fixture-1\nn\nmissing.pem\ninvalid.pem\n./.oci/../key.pem\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for message in [
+        "Invalid OCID format",
+        "No file found at",
+        "Could not load file as private key",
+        "append an extra line",
+    ] {
+        assert!(stdout.contains(message), "{message}: {stdout}");
+    }
+    let saved = fs::read_to_string(config).unwrap();
+    assert!(saved.contains("region=xx-fixture-1\n"));
+    assert!(saved.contains(&format!(
+        "key_file={}\n",
+        home.path().join("key.pem").display()
+    )));
+}
+
+#[test]
+fn config_loads_local_region_metadata_and_honors_overwrite_declines() {
+    let home = tempfile::tempdir().unwrap();
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    fs::write(
+        oci.join("regions-config.json"),
+        r#"[{"regionIdentifier":"xx-fixture-1"},{"realmKey":"oc99","realmDomainComponent":"example.invalid","regionKey":"TST","regionIdentifier":"xx-fixture-1"}]"#,
+    ).unwrap();
+    let public = oci.join("oci_api_key_public.pem");
+    let private = oci.join("oci_api_key.pem");
+    fs::write(&public, "previous public").unwrap();
+    fs::write(&private, "previous private").unwrap();
+    for answers in ["n\n", "y\n\ndifferent\nvalues\nN/A\nN/A\nn\n"] {
+        let out = setup(
+            home.path(),
+            &["config"],
+            &format!("\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nxx-fixture-1\n\n\n\n{answers}"),
+        );
+        assert!(out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Config creation canceled."));
+        if answers.starts_with('y') {
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains("two entered values do not match")
+            );
+        }
+        assert_eq!(fs::read_to_string(&public).unwrap(), "previous public");
+        assert_eq!(fs::read_to_string(&private).unwrap(), "previous private");
+        assert!(!oci.join("config").exists());
+    }
+}
+
+#[test]
+fn setup_reports_unreadable_configs_and_missing_home() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join("invalid"), [0xff]).unwrap();
+    let out = setup(home.path(), &["config"], "invalid\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("valid UTF-8"),
+        "{out:?}"
+    );
+
+    let mut command = fixture_command(home.path());
+    command.env_remove("HOME").env_remove("USERPROFILE");
+    let out = run_setup(command, &["config"], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Home directory is unavailable"));
+}
+
+#[test]
+fn keys_validates_passphrase_sources_and_replaces_existing_keys() {
+    let home = tempfile::tempdir().unwrap();
+    for (args, input, expected) in [
+        (vec!["--passphrase-file", "."], "", "Is a directory"),
+        (
+            vec!["--passphrase-file", "missing"],
+            "",
+            "No such file or directory",
+        ),
+        (
+            vec!["--passphrase-file", "-", "--passphrase", "test"],
+            "",
+            "Cannot specify both",
+        ),
+        (
+            vec!["--passphrase-file", "-"],
+            "\nignored\n",
+            "must specify a password in the first line",
+        ),
+    ] {
+        let mut setup_args = vec!["keys"];
+        setup_args.extend(args);
+        let out = setup(home.path(), &setup_args, input);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(expected),
+            "{out:?}"
+        );
+    }
+    let oci = home.path().join(".oci");
+    fs::create_dir(&oci).unwrap();
+    let public = oci.join("oci_api_key_public.pem");
+    let private = oci.join("oci_api_key.pem");
+    fs::write(&public, "old public").unwrap();
+    fs::create_dir(&private).unwrap();
+    let args = ["keys", "--passphrase", "fixture", "--overwrite"];
+    let out = setup(home.path(), &args, "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Expected a regular key file"));
+    assert_eq!(fs::read_to_string(&public).unwrap(), "old public");
+    fs::remove_dir(&private).unwrap();
+    fs::write(&private, "old private").unwrap();
+
+    let out = setup(home.path(), &args, "");
+    assert!(out.status.success(), "{out:?}");
+    assert!(fs::read_to_string(public)
+        .unwrap()
+        .starts_with("-----BEGIN PUBLIC KEY-----"));
+    assert!(fs::read_to_string(private)
+        .unwrap()
+        .starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));
+}
+
+#[test]
+fn completion_resolves_commands_flags_and_value_positions() {
+    let home = tempfile::tempdir().unwrap();
+    for (words, cursor, expected) in [
+        ("roci se", "1", "session\nsetup\n"),
+        ("roci --region", "2", ""),
+        ("roci --region us-phoenix-1 setup au", "4", "autocomplete\n"),
+        ("roci --region=us-phoenix-1 setup au", "3", "autocomplete\n"),
+        ("roci setup keys --passphrase-file", "4", ""),
+        (
+            "roci setup keys --passphrase-file test --passphrase-f",
+            "5",
+            "--passphrase-file\n",
+        ),
+        ("roci setup keys name", "3", ""),
+        ("roci setup", "0", ""),
+        ("roci setup", "8", ""),
+        ("roci setup", "invalid", ""),
+    ] {
+        let out = fixture_command(home.path())
+            .env("_OCI_COMPLETE", "complete")
+            .env("COMP_WORDS", words)
+            .env("COMP_CWORD", cursor)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{words}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "{words}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn autocomplete_handles_profile_selection_and_filesystem_errors() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path();
+    let out = setup(path, &["autocomplete"], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("EOF when reading a line"));
+
+    let out = setup(path, &["autocomplete"], "n\n\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("No suitable profile"));
+
+    let out = setup(path, &["autocomplete"], "invalid\ny\nn\n");
+    assert!(out.status.success(), "{out:?}");
+    let created = path.join(if cfg!(target_os = "macos") {
+        ".bash_profile"
+    } else {
+        ".bashrc"
+    });
+    assert!(created.is_file());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Tab completion not set up"));
+    assert!(!path.join(".oci/bin/oci_autocomplete.sh").exists());
+    fs::remove_file(created).unwrap();
+
+    let profile = path.join(".bash_profile");
+    fs::write(&profile, "# fixture\n").unwrap();
+    fs::write(path.join("lib"), "block symlink directory").unwrap();
+    let out = setup(path, &["autocomplete"], "\n\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read_to_string(&profile).unwrap(), "# fixture\n");
+    fs::remove_file(path.join("lib")).unwrap();
+
+    let out = setup(path, &["autocomplete"], "not-created\n\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Automatically created rc file"));
+    assert!(fs::read_to_string(path.join("not-created"))
+        .unwrap()
+        .contains("lib/oci_autocomplete.sh"));
+
+    fs::write(path.join("bad-encoding"), [0xff]).unwrap();
+    let out = setup(path, &["autocomplete"], "bad-encoding\n\n");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("valid UTF-8"));
 }
