@@ -458,7 +458,7 @@ mod tests {
                     ),
                     (
                         "POST",
-                        Response::from_data(vec![0xff]).with_status_code(409),
+                        Response::from_data(vec![b' '; 10 * 1024 * 1024 + 1]).with_status_code(409),
                     ),
                     (
                         "GET",
