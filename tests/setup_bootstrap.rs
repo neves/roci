@@ -24,11 +24,24 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         ("success", "N/A\nN/A\n".to_owned()),
         (
             "replace",
-            format!("{FINGERPRINT}\n{FINGERPRINT}\nN/A\nN/A\n"),
+            format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
         ),
-        ("deny", String::new()),
+        ("deny", "N/A\nN/A\n".to_owned()),
+        ("config-changed", "N/A\nN/A\n".to_owned()),
     ] {
         let home = tempfile::tempdir().unwrap();
+        let config = home.path().join(".oci/bootstrap");
+        let keys = home.path().join(".oci/sessions/BOOT");
+        let old_key = keys.join("oci_api_key.pem");
+        let old_config = format!(
+            "[BOOT]\nkey_file={}\n[OTHER]\nregion=us-ashburn-1\n",
+            old_key.display()
+        );
+        if matches!(mode, "replace" | "config-changed") {
+            fs::create_dir_all(&keys).unwrap();
+            fs::write(&old_key, "previous key").unwrap();
+            fs::write(&config, &old_config).unwrap();
+        }
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let endpoint = format!("http://{}", server.server_addr());
         let mut child = Command::new(env!("CARGO_BIN_EXE_roci"))
@@ -187,6 +200,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public_der.as_bytes())
                 .verify(signing_string.as_bytes(), &signature)
                 .unwrap();
+            if mode == "config-changed" && method == "POST" {
+                fs::write(&config, format!("{old_config}# concurrent edit\n")).unwrap();
+            }
             request
                 .respond(
                     tiny_http::Response::from_string(reply.to_string()).with_status_code(status),
@@ -196,15 +212,32 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
 
         stdout.read_to_string(&mut text).unwrap();
         let out = child.wait_with_output().unwrap();
-        let config = home.path().join(".oci/bootstrap");
-        let keys = home.path().join(".oci/sessions/BOOT");
         assert!(!text.contains(&token));
-        assert!(!keys.join("token").exists());
         if mode == "deny" {
             assert_eq!(out.status.code(), Some(1));
             assert!(String::from_utf8_lossy(&out.stderr).contains("ServiceError:"));
             assert!(!config.exists());
-            assert!(!keys.exists());
+            assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
+            continue;
+        }
+        if mode == "config-changed" {
+            assert_eq!(out.status.code(), Some(1));
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("Config file changed during setup")
+            );
+            assert_eq!(
+                fs::read_to_string(config).unwrap(),
+                format!("{old_config}# concurrent edit\n")
+            );
+            assert_eq!(fs::read_to_string(old_key).unwrap(), "previous key");
+            let key_dir = fs::read_dir(keys)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| path.is_dir())
+                .unwrap();
+            let new_key = key_dir.join("oci_api_key.pem");
+            assert!(new_key.is_file());
+            assert!(String::from_utf8_lossy(&out.stderr).contains(new_key.to_str().unwrap()));
             continue;
         }
         assert!(out.status.success(), "{text} {out:?}");
@@ -212,11 +245,20 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         assert!(saved.contains(&format!("[BOOT]\nuser={USER}\n")));
         assert!(saved.contains(&format!("tenancy={TENANCY}\nregion=us-phoenix-1\n")));
         assert!(!saved.contains("security_token_file"));
-        let pem = fs::read_to_string(keys.join("oci_api_key.pem")).unwrap();
+        let private = saved
+            .lines()
+            .find_map(|line| line.strip_prefix("key_file="))
+            .unwrap();
+        let private = std::path::Path::new(private);
+        assert!(private.starts_with(&keys));
+        assert!(!private.with_file_name("token").exists());
+        let pem = fs::read_to_string(private).unwrap();
         let persisted =
             RsaPrivateKey::from_pkcs8_pem(pem.strip_suffix("OCI_API_KEY").unwrap()).unwrap();
         assert_eq!(persisted.to_public_key(), public);
         if mode == "replace" {
+            assert!(saved.contains("[OTHER]\nregion=us-ashburn-1\n"));
+            assert_eq!(fs::read_to_string(old_key).unwrap(), "previous key");
             assert!(text.contains(&format!("Deleted Api key with fingerprint: {FINGERPRINT}")));
         }
     }

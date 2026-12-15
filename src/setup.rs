@@ -195,19 +195,27 @@ fn create_directory(path: &Path) -> io::Result<()> {
     builder.recursive(true).create(path)
 }
 
-fn private_file(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+fn stage_file(path: &Path, data: &[u8]) -> Result<tempfile::NamedTempFile> {
     let mut stage = tempfile::NamedTempFile::new_in(
         path.parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new(".")),
     )?;
     stage.write_all(data)?;
+    Ok(stage)
+}
+
+fn publish_file(stage: tempfile::NamedTempFile, path: &Path, replace: bool) -> Result<()> {
     if replace {
         stage.persist(path)?;
     } else {
         stage.persist_noclobber(path)?;
     }
     Ok(())
+}
+
+fn private_file(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+    publish_file(stage_file(path, data)?, path, replace)
 }
 
 fn fingerprint(key: &RsaPublicKey) -> Result<String> {
@@ -471,6 +479,17 @@ impl Config {
         key: &SigningKey,
         remember: bool,
     ) -> Result<()> {
+        self.publish(self.stage(user, tenancy, region, key, remember)?)
+    }
+
+    fn stage(
+        &self,
+        user: &str,
+        tenancy: &str,
+        region: &str,
+        key: &SigningKey,
+        remember: bool,
+    ) -> Result<tempfile::NamedTempFile> {
         let key_path = key.path.to_string_lossy();
         let pass = key.pass.as_deref().filter(|_| remember);
         if key_path.contains(['\r', '\n']) || pass.is_some_and(|p| p.contains(['\r', '\n'])) {
@@ -497,12 +516,16 @@ impl Config {
             text.push('\n');
         }
         create_directory(self.path.parent().unwrap())?;
+        stage_file(&self.path, text.as_bytes())
+    }
+
+    fn publish(&self, stage: tempfile::NamedTempFile) -> Result<()> {
         if read_config(&self.path)? != self.existing {
             return Err(
                 format!("Config file changed during setup: {}", self.path.display()).into(),
             );
         }
-        private_file(&self.path, text.as_bytes(), self.existing.is_some())
+        publish_file(stage, &self.path, self.existing.is_some())
     }
 }
 

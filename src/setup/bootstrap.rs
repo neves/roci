@@ -220,10 +220,12 @@ pub(super) fn retain_other_config(source: &str, profile: &str, result: &mut Stri
         "user",
         "fingerprint",
         "key_file",
+        "key_content",
         "tenancy",
         "region",
         "pass_phrase",
         "security_token_file",
+        "delegation_token_file",
     ];
     let mut skip_section = false;
     let mut in_default = false;
@@ -247,6 +249,8 @@ pub(super) fn retain_other_config(source: &str, profile: &str, result: &mut Stri
 pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> Result<()> {
     let mut opts = Options::parse(global.into_iter())?;
     opts.apply_defaults(rc, display);
+    let home = super::absolute(&super::oci_home()?)?;
+    let config = bootstrap_profile(&home, values)?;
     let region = match opts.region.as_deref().filter(|value| !value.is_empty()) {
         Some(region) => region.to_owned(),
         None => session::prompt_region(&mut super::line, super::external_region)?,
@@ -307,13 +311,41 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         "list_region_subscriptions",
         None,
     )?)?;
-    let home_region = subscriptions.as_array()
+    let home_region = subscriptions
+        .as_array()
         .and_then(|regions| regions.iter().find(|region| region["isHomeRegion"] == true))
         .and_then(|home| home["regionName"].as_str())
-        .ok_or("UnboundLocalError: cannot access local variable 'home_region' where it is not associated with a value")?;
+        .ok_or("No home region in the tenancy's region subscriptions")?;
     client.base = base(home_region)?;
     let public = session.key.to_public_key();
     let public_pem = public.to_public_key_pem(LineEnding::LF)?;
+    let fingerprint = super::fingerprint(&public)?;
+    let pass = super::passphrase().map_err(|error| {
+        if error.to_string() == ABORT {
+            "Abort: ".into()
+        } else {
+            error
+        }
+    })?;
+    let pem = super::private_pem(&session.key, pass.as_deref().map(String::as_str))?;
+    // Keep each key pair separate so a failed config write leaves old profiles usable.
+    let profile_dir = home.join("sessions").join(&config.profile);
+    super::create_directory(&profile_dir)?;
+    let dir = tempfile::Builder::new()
+        .prefix("api-key-")
+        .tempdir_in(profile_dir)?;
+    let public = dir.path().join(format!("{DEFAULT_KEY}_public.pem"));
+    let private = dir.path().join(format!("{DEFAULT_KEY}.pem"));
+    super::private_file(&public, public_pem.as_bytes(), false)?;
+    super::private_file(&private, pem.as_bytes(), false)?;
+    let key = SigningKey {
+        path: private,
+        fingerprint,
+        pass,
+    };
+    let staged_config =
+        config.stage(&session.user, &session.tenant, &session.region, &key, true)?;
+
     let body = serde_json::to_vec(&json!({"key": public_pem}))?;
     let path = ["20160918", "users", &session.user, "apiKeys"];
     let upload = || client.request("POST", &path, "upload_api_key", Some(&body));
@@ -328,31 +360,15 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
             result?;
         }
     }
-    let fingerprint = super::fingerprint(&public)?;
+    let fingerprint = &key.fingerprint;
     println!("Uploaded new API key with fingerprint: {fingerprint}");
-
-    let home = super::absolute(&super::oci_home()?)?;
-    let config = bootstrap_profile(&home, values)?;
-    let dir = home.join("sessions").join(&config.profile);
-    let pass = super::passphrase().map_err(|error| {
-        if error.to_string() == ABORT {
-            "Abort: ".into()
-        } else {
-            error
-        }
+    let _ = dir.keep();
+    config.publish(staged_config).map_err(|error| {
+        format!(
+            "{error}. The registered private key is saved at {}",
+            key.path.display()
+        )
     })?;
-    let pem = super::private_pem(&session.key, pass.as_deref().map(String::as_str))?;
-    super::create_directory(&dir)?;
-    let public = dir.join(format!("{DEFAULT_KEY}_public.pem"));
-    let private = dir.join(format!("{DEFAULT_KEY}.pem"));
-    super::private_file(&public, public_pem.as_bytes(), true)?;
-    super::private_file(&private, pem.as_bytes(), true)?;
-    let key = SigningKey {
-        path: private,
-        fingerprint,
-        pass,
-    };
-    config.save(&session.user, &session.tenant, &session.region, &key, true)?;
     println!("Config written to: {}\n\n    Try out your newly registered credentials with the following example command:\n\n    oci iam region list --config-file {} --profile {}\n", config.path.display(), config.path.display(), config.profile);
     Ok(())
 }

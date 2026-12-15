@@ -19,6 +19,9 @@ case "$host/$platform" in
         triple=${host%-gnu}-musl
         target=(--target "$triple")
         build_dir=target/$triple/release
+        # Compile native dependencies against musl. Rust supplies the static linker inputs.
+        compiler="CC_${triple//-/_}"
+        export "$compiler=${!compiler:-musl-gcc}"
         ;;
     x86_64-pc-windows-msvc/windows-x64) binary=roci.exe ;;
     *) echo "Cannot package $platform on Rust host $host" >&2; exit 1 ;;
