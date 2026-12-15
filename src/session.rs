@@ -4,8 +4,14 @@ pub mod login;
 pub mod store;
 
 pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey, String> {
-    rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, bits)
-        .map_err(|_| "session key generation failed".into())
+    use rand::{
+        rngs::{OsRng, StdRng},
+        SeedableRng,
+    };
+
+    // Seed fallibly before RSA uses the infallible RngCore methods.
+    let mut rng = StdRng::from_rng(OsRng).map_err(|_| "session key generation failed")?;
+    rsa::RsaPrivateKey::new(&mut rng, bits).map_err(|_| "session key generation failed".into())
 }
 
 const REGIONS: &str = include_str!("../data/regions.txt");

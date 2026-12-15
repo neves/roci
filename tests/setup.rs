@@ -422,6 +422,20 @@ fn setup_config_preserves_an_existing_key_when_its_absolute_path_is_unavailable(
     assert!(!home.path().join(".oci/config").exists());
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu", target_endian = "little"))]
+#[test]
+fn setup_keys_reports_an_entropy_error_without_writing_keys() {
+    let home = tempfile::tempdir().unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_DENY_KEY_ENTROPY", "1");
+    let output = run_setup(command, &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("session key generation failed"));
+    assert_eq!(fs::read_dir(home.path().join(".oci")).unwrap().count(), 0);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
