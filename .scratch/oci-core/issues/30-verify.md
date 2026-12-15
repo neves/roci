@@ -4,7 +4,7 @@
 
 **Blocked by:** 29
 
-**Status:** claimed
+**Status:** resolved
 
 **Type:** Integration verification
 
@@ -16,9 +16,9 @@
 
 ## Acceptance criteria
 
-- [ ] Record actual commands, test counts, coverage totals and parity summary. Verify all command cases match the pinned baseline, including status, stdout, stderr, signed exchanges and side-effect order. No updated goldens or real credentials.
-- [ ] Confirm default release build still produces roci. Document the workspace test invocation in development guidance if changed. Record blocked checks explicitly and keep the ticket open until the required checks pass.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Record actual commands, test counts, coverage totals and parity summary. Verify all command cases match the pinned baseline, including status, stdout, stderr, signed exchanges and side-effect order. No updated goldens or real credentials.
+- [x] Confirm default release build still produces roci. Document the workspace test invocation in development guidance if changed. Record blocked checks explicitly and keep the ticket open until the required checks pass.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
 
@@ -45,3 +45,21 @@ TMPDIR on disk; equivalent to scripts/ci.sh steps, which strips TMPDIR):
   PKCS#11 test returns early and the zero-uncovered gate cannot pass
   locally. CI installs softhsm2 before running scripts/ci.sh.
   Ticket stays claimed until coverage is rerun with SoftHSM present.
+
+## Answer
+
+Workspace CI verified end to end. `scripts/coverage.sh` reports with
+`--workspace` so roci-oci-core is in coverage reporting; README documents
+`cargo test --locked --workspace`. Local verification (loopback namespace,
+offline): test-offline guard, fmt, workspace clippy `-D warnings`, release
+build (0.0.1), release parity 136 passed with full manifest_status replay,
+iam_smoke 3 passed, full workspace suite 576 passed. Coverage with
+SoftHSM present initially missed 2 lines / 5 regions in
+`crates/oci-core/src/routing.rs` (dual-stack arms only exercised via the
+private helper, plus an unreachable error arm introduced by extraction);
+fixed upstream in 40012ef by selecting the template before expansion and
+exercising supported/fallback hosts through `Routing::service`, also
+restoring executable bits on CI scripts. GitHub Actions run 49647908438
+on 40012ef completed successfully, including the zero-uncovered
+lines/functions/regions coverage gate with SoftHSM installed. No goldens
+updated, no real credentials used.

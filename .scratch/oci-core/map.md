@@ -33,4 +33,4 @@ Start with any unclaimed ticket whose blockers are resolved, in number order. In
 | [27 — Apply HTTP client defaults in core](issues/27-http.md) | 26 | [Answer](issues/27-http.md#answer) |
 | [28 — Construct proxied clients through core](issues/28-proxy.md) | 25, 27 | [Answer](issues/28-proxy.md#answer) |
 | [29 — Remove temporary adapters and unused dependencies](issues/29-cleanup.md) | 03, 05, 07, 09, 12, 15, 16, 20, 21, 23, 28 | [Answer](issues/29-cleanup.md#answer) |
-| [30 — Verify workspace CI and full offline compatibility](issues/30-verify.md) | 29 | — |
+| [30 — Verify workspace CI and full offline compatibility](issues/30-verify.md) | 29 | [Answer](issues/30-verify.md#answer) |
