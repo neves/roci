@@ -1086,6 +1086,22 @@ fn bulk_download_leaves_the_destination_empty_when_workers_cannot_start() {
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_upload_stops_when_workers_cannot_start() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("first"), b"first").unwrap();
+    fs::write(root.path().join("second"), b"second").unwrap();
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &["bulk-upload", "--src-dir", ".", "--overwrite"],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    fails(&output, "Resource temporarily unavailable");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
