@@ -366,9 +366,9 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     let staged_config =
         config.stage(&session.user, &session.tenant, &session.region, &key, true)?;
 
-    let body = serde_json::to_vec(&json!({"key": material.pem}))?;
+    let body = json!({"key": material.pem}).to_string();
     let path = ["20160918", "users", &session.user, "apiKeys"];
-    let upload = || client.request("POST", &path, "upload_api_key", Some(&body));
+    let upload = || client.request("POST", &path, "upload_api_key", Some(body.as_bytes()));
     match upload() {
         Err(error) if error.is::<KeyLimit>() => {
             if !replace_key(&client, &path, &config)? {

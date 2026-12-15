@@ -507,8 +507,13 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
         assert!(private.starts_with(&keys));
         assert!(!private.with_file_name("token").exists());
         let pem = fs::read_to_string(private).unwrap();
-        let persisted =
-            RsaPrivateKey::from_pkcs8_pem(pem.strip_suffix("OCI_API_KEY").unwrap()).unwrap();
+        let pem = pem.strip_suffix("OCI_API_KEY").unwrap();
+        let persisted = if mode == "encrypted-key" {
+            assert!(saved.contains("pass_phrase=fixture-passphrase\n"));
+            RsaPrivateKey::from_pkcs8_encrypted_pem(pem, "fixture-passphrase").unwrap()
+        } else {
+            RsaPrivateKey::from_pkcs8_pem(pem).unwrap()
+        };
         assert_eq!(persisted.to_public_key(), public);
         if mode == "replace" {
             assert!(saved.contains("[OTHER]\nregion=us-ashburn-1\n"));
@@ -516,6 +521,14 @@ fn check_bootstrap_exchanges(cases: impl IntoIterator<Item = (&'static str, Stri
             assert!(text.contains(&format!("Deleted Api key with fingerprint: {FINGERPRINT}")));
         }
     }
+}
+
+#[test]
+fn bootstrap_uploads_the_public_half_of_an_encrypted_local_key() {
+    check_bootstrap_exchanges([(
+        "encrypted-key",
+        "fixture-passphrase\nfixture-passphrase\n".to_owned(),
+    )]);
 }
 
 #[test]
