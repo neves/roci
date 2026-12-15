@@ -561,6 +561,20 @@ fn setup_reports_unreadable_configs_and_missing_home() {
 
 #[cfg(unix)]
 #[test]
+fn setup_keys_rejects_invalid_utf8_from_standard_input() {
+    let home = tempfile::tempdir().unwrap();
+    let output = run_setup(
+        fixture_command(home.path()),
+        &["keys", "--passphrase-file", "-"],
+        [0xff, b'\n'],
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("valid UTF-8"));
+    assert!(!home.path().join(".oci").exists());
+}
+
+#[cfg(unix)]
+#[test]
 fn setup_reports_non_directory_parents_and_invalid_passphrase_bytes() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path();
