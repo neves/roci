@@ -38,6 +38,43 @@ fn run_setup(mut command: Command, args: &[&str], answers: impl AsRef<[u8]>) -> 
     child.wait_with_output().unwrap()
 }
 
+#[cfg(target_os = "linux")]
+fn command_in_removed_directory(home: &Path, directory: &Path) -> Command {
+    let mut command = Command::new("/bin/bash");
+    command
+        .env_clear()
+        .envs(std::env::vars().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .current_dir(directory)
+        .args([
+            "-ec",
+            "rmdir -- \"$PWD\"; exec \"$@\"",
+            "_",
+            env!("CARGO_BIN_EXE_roci"),
+        ]);
+    command
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn setup_config_reports_a_relative_path_from_a_removed_working_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let output = run_setup(
+        command_in_removed_directory(home.path(), cwd.path()),
+        &["config"],
+        "relative-config\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!cwd.path().exists());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("No such file or directory"),
+        "{output:?}"
+    );
+    assert!(!home.path().join(".oci/config").exists());
+}
+
 #[test]
 fn config_writes_an_api_signing_profile_and_key_pair() {
     let home = tempfile::tempdir().unwrap();
