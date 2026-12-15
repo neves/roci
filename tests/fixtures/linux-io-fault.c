@@ -68,8 +68,9 @@ int fstat64(int fd, struct stat64 *result) {
 }
 
 int statx(int fd, const char *path, int flags, unsigned int mask, struct statx *result) {
-    if ((flags & AT_EMPTY_PATH) && path[0] == '\0' &&
-        matches_fd(fd, "ROCI_TEST_FSTAT_PATH_PREFIX")) {
+    if (((flags & AT_EMPTY_PATH) && path[0] == '\0' &&
+         matches_fd(fd, "ROCI_TEST_FSTAT_PATH_PREFIX")) ||
+        (!(flags & AT_SYMLINK_NOFOLLOW) && matches_path(path, "ROCI_TEST_STAT_PATH_PREFIX"))) {
         errno = EIO;
         return -1;
     }
