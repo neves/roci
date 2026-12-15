@@ -211,3 +211,26 @@ fn bulk_delete_versions_deletes_only_selected_version_ids() {
         json!({"delete-failures":{},"deleted-objects":["a/b,v+1","a/b,v2"]})
     );
 }
+
+#[test]
+fn bulk_upload_filters_nested_files_and_sends_binary_data_with_the_object_prefix() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::create_dir(source.path().join("nested")).unwrap();
+    std::fs::write(source.path().join("nested/keep.bin"), [0, 255, 7]).unwrap();
+    std::fs::write(source.path().join("ignore.txt"), b"ignore").unwrap();
+    let mut command = command("os object bulk-upload -ns store -bn demo --overwrite --object-prefix backup/ --include *.bin --src-dir");
+    command.arg(source.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo","reply":{}}),
+            json!({"path":"/n/store/b/demo/o/backup%2Fnested%2Fkeep.bin","method":"PUT",
+                "body_bytes":[0,255,7],"headers":{"content-type":"application/octet-stream"},"unsignedBody":true,"reply":null,"responseHeaders":{"etag":"uploaded"}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"uploaded-objects":{"backup/nested/keep.bin":{"etag":"uploaded"}},"upload-failures":{},"skipped-objects":[]})
+    );
+}
