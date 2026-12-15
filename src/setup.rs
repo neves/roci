@@ -842,7 +842,11 @@ mod tests {
         fs::write(&key, b"existing key").unwrap();
         let error = private_file(&key, b"new key", false).unwrap_err();
         assert_eq!(
-            error.downcast_ref::<tempfile::PersistError>().unwrap().error.kind(),
+            error
+                .downcast_ref::<tempfile::PersistError>()
+                .unwrap()
+                .error
+                .kind(),
             io::ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read(key).unwrap(), b"existing key");

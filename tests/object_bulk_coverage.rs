@@ -16,13 +16,15 @@ const VERSIONS: &str = "/n/store/b/demo/objectversions?limit=1000&fields=name";
 const DOWNLOADS: &str =
     "/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState";
 
+type RequestCheck<'a> = Box<dyn FnOnce(&mut Request) + Send + 'a>;
+
 struct Step<'a> {
     method: &'a str,
     path: &'a str,
     status: u16,
     body: Vec<u8>,
     headers: Vec<Header>,
-    check: Option<Box<dyn FnOnce(&mut Request) + Send + 'a>>,
+    check: Option<RequestCheck<'a>>,
     chunked: bool,
 }
 

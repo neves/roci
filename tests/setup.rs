@@ -371,7 +371,11 @@ fn setup_reports_unreadable_configs_and_missing_home() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("Config creation canceled."));
     assert_eq!(fs::read_to_string(config).unwrap(), "no section header\n");
 
-    fs::write(home.path().join(".oci/config"), "[WORK]\nregion=us-phoenix-1\n").unwrap();
+    fs::write(
+        home.path().join(".oci/config"),
+        "[WORK]\nregion=us-phoenix-1\n",
+    )
+    .unwrap();
     let out = setup(home.path(), &["config"], "\n\nWORK\n");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("with any existing profile(s): WORK\n"));
