@@ -9,3 +9,5 @@ On 2026-12-15, the Linux Rust workspace suite passed at `neves/roci@3e11a0e`. Th
 See the [wiki index](index.md).
 
 On 2026-12-15, a second credit interruption left Object Storage review fixes uncommitted. `neves/roci@9921cbe` incorporated those changes and added loopback regressions for prefix-qualified exclusions and multipart checksums computed from local bytes. The same branch incorporated the staged setup credential changes and a regression for declining key replacement.
+
+On 2026-12-15, the Linux workspace suite passed on `neves/roci@2963863` with 288 tests and one ignored benchmark. The isolated coverage run measured 91.68% of lines, 91.90% of functions and 89.21% of regions. The repository's 100% gate still required additional coverage. The Linux x64 musl archive also ran on Alpine, and the Linux x64 Nix derivation evaluated without building.
