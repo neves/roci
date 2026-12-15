@@ -482,6 +482,24 @@ fn setup_keys_does_not_replace_key_files_when_staging_cannot_start() {
     assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn setup_config_does_not_write_a_profile_that_cannot_represent_the_key_path() {
+    let parent = tempfile::tempdir().unwrap();
+    let home = parent.path().join("line\nbreak");
+    fs::create_dir(&home).unwrap();
+    let output = setup(
+        &home,
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n\n\nN/A\nN/A\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Invalid config key path or passphrase")
+    );
+    assert!(!home.join(".oci/config").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
