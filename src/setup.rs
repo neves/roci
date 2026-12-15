@@ -778,6 +778,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn key_pair_publication_rejects_an_unencodable_private_key() {
+        let directory = tempfile::tempdir().unwrap();
+        let public = directory.path().join("key_public.pem");
+        let private = directory.path().join("key.pem");
+        let error =
+            write_key_pair(&public, &private, &multiprime_key(), None, [false; 2]).unwrap_err();
+        assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
+        assert!(!public.exists());
+        assert!(!private.exists());
+    }
+
+    #[test]
     fn encrypted_private_key_encoding_rejects_a_multiprime_key() {
         let error = private_pem(&multiprime_key(), Some("fixture")).unwrap_err();
         assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
