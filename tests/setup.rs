@@ -516,6 +516,62 @@ fn setup_reports_non_directory_parents_and_invalid_passphrase_bytes() {
     assert!(!path.join(".oci").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn config_credential_errors_leave_the_config_unwritten() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path();
+    fs::write(path.join("blocker"), "keep").unwrap();
+    fs::write(path.join("bad-pem"), [0xff]).unwrap();
+    fs::write(
+        path.join("encrypted.pem"),
+        "-----BEGIN ENCRYPTED PRIVATE KEY-----\n",
+    )
+    .unwrap();
+    fs::create_dir_all(path.join("bad-public/oci_api_key_public.pem")).unwrap();
+    fs::create_dir_all(path.join("bad-private/oci_api_key.pem")).unwrap();
+    fs::create_dir(path.join("existing")).unwrap();
+    let public = path.join("existing/oci_api_key_public.pem");
+    let private = path.join("existing/oci_api_key.pem");
+    fs::write(&public, "existing public").unwrap();
+    fs::write(&private, "existing private").unwrap();
+
+    let identity = "ocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-ashburn-1\n";
+    for (destination, answers, message) in [
+        ("", "y\nblocker/keys\n\n", "Not a directory"),
+        ("", "y\nbad-public\n\n", "Expected a regular key file"),
+        ("", "y\nbad-private\n\n", "Expected a regular key file"),
+        ("", "y\nexisting\n\n", "Aborted!"),
+        ("", "y\nexisting\n\ny\nN/A\nN/A\n", "Aborted!"),
+        ("", "n\nbad-pem\n", "valid UTF-8"),
+        ("", "n\nencrypted.pem\n", "Aborted!"),
+        ("", "y\nnew-keys\n\nfixture\nfixture\n", "Aborted!"),
+        (
+            "new-keys/other-key.pem",
+            "y\nnew-keys\nother-key\nN/A\nN/A\n",
+            "Config file changed during setup",
+        ),
+    ] {
+        let output = setup(
+            path,
+            &["config"],
+            &format!("{destination}\n{identity}{answers}"),
+        );
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(message),
+            "{output:?}"
+        );
+        assert!(!path.join(".oci/config").exists());
+    }
+    assert_eq!(fs::read_to_string(public).unwrap(), "existing public");
+    assert_eq!(fs::read_to_string(private).unwrap(), "existing private");
+    assert_eq!(fs::read_to_string(path.join("blocker")).unwrap(), "keep");
+    assert!(fs::read_to_string(path.join("new-keys/other-key.pem"))
+        .unwrap()
+        .starts_with("-----BEGIN PRIVATE KEY-----"));
+}
+
 #[test]
 fn keys_validates_passphrase_sources_and_replaces_existing_keys() {
     let home = tempfile::tempdir().unwrap();
@@ -702,5 +758,13 @@ fn autocomplete_aborts_without_changing_a_profile() {
     let output = setup(path, &["autocomplete"], "\n\n");
     assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
     assert!(script.is_dir());
+    assert_eq!(fs::read(&profile).unwrap(), b"# keep\n");
+
+    fs::remove_dir(&script).unwrap();
+    fs::remove_dir(&script_dir).unwrap();
+    fs::write(&script_dir, "keep").unwrap();
+    let output = setup(path, &["autocomplete"], "\n\n");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read_to_string(&script_dir).unwrap(), "keep");
     assert_eq!(fs::read(&profile).unwrap(), b"# keep\n");
 }

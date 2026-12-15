@@ -1061,6 +1061,9 @@ fn resume_put_validates_options_and_skips_an_empty_file() {
     let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file -");
     assert_transfer_error(run_steps(&mut cli, &[]), "Stdin is not supported");
 
+    let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file .");
+    assert_transfer_error(run_steps(&mut cli, &[]), "Invalid object name");
+
     let mut cli = command("os object resume-put -ns store -bn demo --upload-id id --file");
     cli.arg(directory.path());
     assert_transfer_error(run_steps(&mut cli, &[]), "is a directory");

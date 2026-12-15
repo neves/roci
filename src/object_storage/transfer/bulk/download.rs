@@ -362,7 +362,7 @@ impl Destination {
     fn save(
         &self,
         job: &DownloadJob,
-        write: impl FnOnce(&mut fs::File) -> Result<()>,
+        write: &mut dyn FnMut(&mut fs::File) -> Result<()>,
     ) -> Result<()> {
         let dir = self.dir.as_ref().expect("download destination is open");
         let temporary = format!(".roci-download-{}", uuid::Uuid::new_v4());
@@ -676,7 +676,7 @@ impl DownloadResult {
         jobs: &[DownloadJob],
     ) -> Result<()> {
         let outcomes = parallel_map(jobs, options.workers, |job| {
-            root.save(job, |file| options.transfer(client, bucket, job, file))
+            root.save(job, &mut |file| options.transfer(client, bucket, job, file))
                 .map_err(|error| error.to_string())
         })?;
         for (job, outcome) in jobs.iter().zip(outcomes) {
@@ -827,7 +827,7 @@ mod tests {
                 replace,
             };
             let conflict = root.path().join(path.split('/').next().unwrap());
-            let outcome = dest.save(&job, |file| {
+            let outcome = dest.save(&job, &mut |file| {
                 file.write_all(b"temporary").unwrap();
                 if directory {
                     fs::create_dir(&conflict).unwrap();
@@ -849,7 +849,7 @@ mod tests {
             modified: None,
             replace: true,
         };
-        assert!(dest.save(&job, |_| Ok(())).is_err());
+        assert!(dest.save(&job, &mut |_| Ok(())).is_err());
         for entry in fs::read_dir(root.path()).unwrap() {
             assert!(!entry
                 .unwrap()
@@ -912,16 +912,16 @@ mod tests {
             modified: None,
             replace: false,
         };
-        let transfer = |_: &mut fs::File| {
+        let mut transfer = |_: &mut fs::File| {
             called.set(true);
             Ok(())
         };
-        assert!(destination.save(&job, transfer).is_err());
+        assert!(destination.save(&job, &mut transfer).is_err());
         assert!(!called.get());
 
         let root = tempfile::tempdir().unwrap();
         let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
-        destination.save(&job, transfer).unwrap();
+        destination.save(&job, &mut transfer).unwrap();
         assert!(called.get());
     }
 }

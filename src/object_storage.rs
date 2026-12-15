@@ -105,6 +105,46 @@ mod tests {
             assert_eq!(message, format!("Restored. You have {remaining} to download the restored object before it is once again archived."));
         }
     }
+
+    #[test]
+    fn restore_status_describes_each_object_state() {
+        let now = DateTime::parse_from_rfc3339("2026-05-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let args = Values::from([
+            ("namespace".into(), vec!["store".into()]),
+            ("bucket_name".into(), vec!["bucket".into()]),
+            ("name".into(), vec!["object".into()]),
+        ]);
+        for (state, time, expected) in [
+            (
+                None,
+                None,
+                "Available, this object is available for download.",
+            ),
+            (
+                Some("ARCHIVED"),
+                None,
+                "Archived, this object is not available for download.",
+            ),
+            (
+                Some("RESTORING"),
+                None,
+                "will be available for download in about 1 hour",
+            ),
+            (
+                Some("RESTORED"),
+                Some("unparsed"),
+                "Restored. The object will be re-archived at unparsed.",
+            ),
+            (Some("other"), None, "Unknown"),
+        ] {
+            let text = restore_status(state, time, &args, now).unwrap();
+            assert!(text.contains(expected), "{state:?}: {text}");
+        }
+        let error = restore_status(Some("restored"), None, &args, now).unwrap_err();
+        assert_eq!(error.to_string(), "KeyError: 'time-of-archival'");
+    }
 }
 
 mod transfer;
@@ -512,6 +552,99 @@ mod transfer_tests {
     }
 
     #[test]
+    fn encrypted_transfer_sends_customer_key_headers_and_rejects_a_redirect() {
+        use std::io::Write;
+
+        let mut key_file = tempfile::NamedTempFile::new().unwrap();
+        key_file
+            .write_all(b"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+            .unwrap();
+        let key = crate::download::CustomerKey::load(key_file.path().to_str().unwrap()).unwrap();
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut request = server
+                    .recv_timeout(std::time::Duration::from_secs(4))
+                    .unwrap()
+                    .expect("encrypted object request");
+                let header = |name| {
+                    request
+                        .headers()
+                        .iter()
+                        .find(|header| header.field.equiv(name))
+                        .unwrap()
+                        .value
+                        .as_str()
+                };
+                assert_eq!(header("opc-sse-customer-algorithm"), "AES256");
+                assert_eq!(header("content-type"), "application/json");
+                assert_eq!(header("if-match"), "fixture-etag");
+                assert_eq!(
+                    header("x-content-sha256"),
+                    "RBNvo1WzZ4oRRq0W9+hknpT7T8If536DEMBg9hyq/4o="
+                );
+                let mut body = String::new();
+                request.as_reader().read_to_string(&mut body).unwrap();
+                assert_eq!(body, "{}");
+                request.respond(tiny_http::Response::empty(302)).unwrap();
+            });
+            let error = client
+                .send(
+                    "POST",
+                    "commit_multipart_upload",
+                    "/object",
+                    &Headers::from([("if-match".into(), "fixture-etag".into())]),
+                    Some(&key),
+                    Body::Json(b"{}"),
+                    None,
+                )
+                .unwrap_err();
+            assert_eq!(error.to_string(), "unexpected HTTP status 302");
+        });
+    }
+
+    #[test]
+    fn transfer_retries_a_listing_but_does_not_repeat_a_mutation() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        client.retry_limit = 2;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for (method, status) in [("GET", 503), ("GET", 404), ("DELETE", 503)] {
+                    let request = server
+                        .recv_timeout(std::time::Duration::from_secs(4))
+                        .unwrap()
+                        .expect("transfer");
+                    assert_eq!(request.method().as_str(), method);
+                    assert!(request.headers().iter().any(|header| {
+                        header.field.equiv("opc-client-retries") && header.value.as_str() == "true"
+                    }));
+                    request.respond(tiny_http::Response::empty(status)).unwrap();
+                }
+            });
+            let request = |method, operation, status| {
+                client.send(
+                    method,
+                    operation,
+                    "/object",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    status,
+                )
+            };
+            assert_eq!(
+                request("GET", "get_object", Some(404)).unwrap().status(),
+                404
+            );
+            let error = request("DELETE", "delete_object", None).unwrap_err();
+            assert!(error.to_string().contains("TransientServiceError"));
+            assert!(server.try_recv().unwrap().is_none());
+        });
+    }
+
+    #[test]
     fn authentication_failure_propagates_an_error_from_refresh() {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
@@ -588,23 +721,27 @@ mod transfer_tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn parallel_map_propagates_thread_creation_errors() {
-        let first = std::cell::Cell::new(true);
-        let error = parallel_map_with_builder(
-            &[1, 2],
-            2,
-            |n| *n,
-            || {
-                let builder = std::thread::Builder::new();
-                if first.replace(false) {
-                    builder
-                } else {
+        let map = |workers, fail| {
+            let first = std::cell::Cell::new(true);
+            parallel_map_with_builder(
+                &[1, 2],
+                workers,
+                |n| *n,
+                || {
+                    let builder = std::thread::Builder::new();
                     // This stack cannot fit in the process address space.
-                    builder.stack_size(usize::MAX / 2)
-                }
-            },
-        )
-        .unwrap_err();
+                    if !first.replace(false) && fail {
+                        builder.stack_size(usize::MAX / 2)
+                    } else {
+                        builder
+                    }
+                },
+            )
+        };
+        let error = map(2, true).unwrap_err();
         assert!(error.downcast::<std::io::Error>().is_ok());
+        assert_eq!(map(2, false).unwrap(), [1, 2]);
+        assert_eq!(map(1, true).unwrap(), [1, 2]);
     }
 
     #[test]

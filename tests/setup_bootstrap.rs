@@ -44,6 +44,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         ),
         ("passphrase-aborted", String::new()),
         ("subscriptions-denied", "N/A\nN/A\n".to_owned()),
+        ("invalid-identity-endpoint", "N/A\nN/A\n".to_owned()),
         ("missing-home-region", "N/A\nN/A\n".to_owned()),
         ("key-directory-blocked", "N/A\nN/A\n".to_owned()),
         ("config-location-blocked", "N/A\nN/A\n".to_owned()),
@@ -98,7 +99,11 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             "--config-location",
             "~/.oci/bootstrap",
             "--endpoint",
-            &endpoint,
+            if mode == "invalid-identity-endpoint" {
+                "file:///not-an-http-endpoint"
+            } else {
+                &endpoint
+            },
         ]);
         match mode {
             "retry" => {
@@ -208,6 +213,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 | "config-location-blocked"
         ) {
             exchanges.truncate(1);
+        }
+        if mode == "invalid-identity-endpoint" {
+            exchanges.clear();
         }
         if mode == "subscriptions-denied" {
             exchanges[0].2 = 403;
@@ -339,6 +347,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             | "deletion-denied"
             | "replacement-denied" => Some("Fixture denied"),
             "missing-home-region" => Some("No home region"),
+            "invalid-identity-endpoint" => Some("expected an HTTPS origin"),
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
             "key-list-invalid" => Some("Invalid API key listing"),
@@ -482,6 +491,10 @@ fn bootstrap_validates_inputs_before_accepting_browser_credentials() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("MissingSectionHeaderError"));
 
     fs::remove_file(&config).unwrap();
+    let out = run(&[], "");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Abort:"));
+
     let port = tiny_http::Server::http("127.0.0.1:8181").unwrap();
     let out = run(&["--region", "us-phoenix-1"], "");
     assert_eq!(out.status.code(), Some(1), "{out:?}");

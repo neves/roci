@@ -65,12 +65,17 @@ impl<'a> Step<'a> {
     }
 }
 
-fn run(args: &[&str], root: Option<&Path>, input: &str, steps: Vec<Step<'_>>) -> Output {
+fn run(
+    args: &[&str],
+    root: Option<&Path>,
+    input: impl AsRef<[u8]>,
+    steps: Vec<Step<'_>>,
+) -> Output {
     let home = support::home(&serde_json::from_value(json!({"path": "/", "reply": null})).unwrap());
     let server = Server::http("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", server.server_addr());
     let mut stdin = tempfile::tempfile().unwrap();
-    stdin.write_all(input.as_bytes()).unwrap();
+    stdin.write_all(input.as_ref()).unwrap();
     stdin.rewind().unwrap();
     let (operation, flags) = args.split_first().unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
@@ -622,6 +627,18 @@ fn bulk_transfer_rejects_conflicting_options_and_unusable_paths() {
             "Not a directory",
         ),
         (
+            vec![
+                "bulk-download",
+                "--dest-dir",
+                ".",
+                "--include",
+                "*",
+                "--exclude",
+                "*.tmp",
+            ],
+            "cannot both be provided",
+        ),
+        (
             vec!["bulk-upload", "--src-dir", "file"],
             "does not have read permissions",
         ),
@@ -643,6 +660,21 @@ fn bulk_transfer_rejects_conflicting_options_and_unusable_paths() {
     ] {
         fails(&run(&args, Some(root.path()), "", vec![]), error);
     }
+}
+
+#[test]
+fn bulk_download_leaves_the_old_file_when_confirmation_cannot_be_read() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("object");
+    fs::write(&file, b"keep").unwrap();
+    let output = run(
+        &["bulk-download", "--dest-dir", "."],
+        Some(root.path()),
+        [0xff, b'\n'],
+        vec![Step::get(DOWNLOADS, objects(&["object"]))],
+    );
+    fails(&output, "valid UTF-8");
+    assert_eq!(fs::read(file).unwrap(), b"keep");
 }
 
 fn check_body(request: &mut Request, expected: &[u8]) {

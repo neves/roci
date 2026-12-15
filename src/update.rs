@@ -416,11 +416,28 @@ mod tests {
     }
 
     #[test]
-    fn missing_release_tool_reports_which_step_failed() {
+    fn release_tool_reports_its_step_on_launch_or_exit_failure() {
         let fixture = tempfile::tempdir().unwrap();
         let mut command = Command::new(fixture.path().join("missing-tool"));
         let error = require_success(&mut command, "extract release binary").unwrap_err();
         assert!(error.to_string().starts_with("extract release binary:"));
+
+        let executable = env::current_exe().unwrap();
+        require_success(
+            Command::new(&executable)
+                .arg("--help")
+                .stdout(Stdio::null()),
+            "show test help",
+        )
+        .unwrap();
+        let error = require_success(
+            Command::new(&executable)
+                .arg("--invalid-test-flag")
+                .stderr(Stdio::null()),
+            "run release tool",
+        )
+        .unwrap_err();
+        assert!(error.to_string().starts_with("run release tool failed"));
     }
 
     #[test]
@@ -442,6 +459,21 @@ mod tests {
                 message
             );
         }
+        let fixture = tempfile::tempdir().unwrap();
+        let executable = fixture.path().join("roci");
+        let lock_path = fixture.path().join(".roci.update.lock");
+        fs::create_dir(&lock_path).unwrap();
+        assert!(lock_installation(&executable).is_err());
+        fs::remove_dir(&lock_path).unwrap();
+
+        let (lock, parent) = lock_installation(&executable).unwrap();
+        assert_eq!(parent, fixture.path());
+        assert!(lock_installation(&executable)
+            .unwrap_err()
+            .to_string()
+            .starts_with("lock the update:"));
+        drop(lock);
+        assert!(lock_installation(&executable).is_ok());
     }
 
     #[cfg(unix)]
