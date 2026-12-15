@@ -436,6 +436,24 @@ fn setup_keys_reports_an_entropy_error_without_writing_keys() {
     assert_eq!(fs::read_dir(home.path().join(".oci")).unwrap().count(), 0);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu", target_endian = "little"))]
+#[test]
+fn setup_config_does_not_publish_a_profile_if_key_entropy_is_unavailable() {
+    let home = tempfile::tempdir().unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_DENY_KEY_ENTROPY", "1");
+    let output = run_setup(
+        command,
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n\n\nN/A\nN/A\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("session key generation failed"));
+    assert!(!home.path().join(".oci").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
