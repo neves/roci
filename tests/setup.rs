@@ -57,6 +57,34 @@ fn setup_keys_preserves_the_previous_pair_if_private_staging_fails() {
     assert_eq!(fs::read_dir(key_dir).unwrap().count(), 3);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_keys_preserves_the_previous_pair_if_public_backup_staging_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let key_dir = home.path().join(".oci");
+    fs::create_dir(&key_dir).unwrap();
+    let public = key_dir.join("oci_api_key_public.pem");
+    let private = key_dir.join("oci_api_key.pem");
+    fs::write(&public, b"old public").unwrap();
+    fs::write(&private, b"old private").unwrap();
+    let library = linux_io_fault::compile(home.path());
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", library)
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", key_dir.join(".tmp"))
+        .env("ROCI_TEST_WRITE_FAILURE_CALL", "3");
+    let output = run_setup(
+        command,
+        &["keys", "--passphrase", "fixture", "--overwrite"],
+        "",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert_eq!(fs::read(public).unwrap(), b"old public");
+    assert_eq!(fs::read(private).unwrap(), b"old private");
+    assert_eq!(fs::read_dir(key_dir).unwrap().count(), 3);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
