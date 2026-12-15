@@ -9,19 +9,30 @@ if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     exit 1
 fi
 host=$(rustc -vV | sed -n 's/^host: //p')
+target=()
+build_dir=target/release
 case "$host/$platform" in
     x86_64-unknown-linux-gnu/linux-x64|aarch64-unknown-linux-gnu/linux-arm64|\
     x86_64-apple-darwin/darwin-x64|aarch64-apple-darwin/darwin-arm64) binary=roci ;;
+    x86_64-unknown-linux-gnu/linux-x64-musl|aarch64-unknown-linux-gnu/linux-arm64-musl)
+        binary=roci
+        triple=${host%-gnu}-musl
+        target=(--target "$triple")
+        build_dir=target/$triple/release
+        export CC=musl-gcc
+        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+        export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+        ;;
     x86_64-pc-windows-msvc/windows-x64) binary=roci.exe ;;
     *) echo "Cannot package $platform on Rust host $host" >&2; exit 1 ;;
 esac
 
-cargo build --locked --release
-version=$(target/release/"$binary" --version | tr -d '\r')
+cargo build --locked --release "${target[@]}"
+version=$("$build_dir/$binary" --version | tr -d '\r')
 if [[ "$tag" != "v$version" ]]; then
     echo "Release tag $tag must match executable version v$version" >&2
     exit 1
 fi
 
 mkdir -p dist
-tar -czf "dist/roci-$platform.tar.gz" -C target/release "$binary" -C "$PWD" data/NOTICE
+tar -czf "dist/roci-$platform.tar.gz" -C "$build_dir" "$binary" -C "$PWD" data/NOTICE

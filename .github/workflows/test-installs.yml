@@ -9,6 +9,9 @@ on:
       test_homebrew:
         type: boolean
         default: true
+      test_scoop:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       tag:
@@ -17,6 +20,11 @@ on:
         required: true
       test_homebrew:
         description: Test Homebrew when the tap points to this tag
+        type: boolean
+        default: true
+
+      test_scoop:
+        description: Test Scoop when the bucket points to this tag
         type: boolean
         default: true
 
@@ -60,3 +68,23 @@ jobs:
           actual=$("$(brew --prefix roci)/bin/roci" --version)
           echo "Installed roci $actual"
           test "$actual" = "${ROCI_RELEASE_TAG#v}"
+
+  scoop:
+    if: ${{ inputs.test_scoop }}
+    runs-on: windows-2022
+    steps:
+      - name: Install from the bucket and verify the version
+        shell: pwsh
+        env:
+          ROCI_RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-WebRequest https://get.scoop.sh -OutFile $installer
+          & $installer -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop bucket add neves https://github.com/neves/scoop-bucket
+          scoop install neves/roci
+          $actual = & roci --version
+          if ($LASTEXITCODE -ne 0 -or $actual -ne $env:ROCI_RELEASE_TAG.Substring(1)) {
+            throw "Expected $env:ROCI_RELEASE_TAG, got $actual"
+          }

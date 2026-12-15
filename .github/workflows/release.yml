@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +20,10 @@ jobs:
             platform: linux-x64
           - runner: ubuntu-22.04-arm
             platform: linux-arm64
+          - runner: ubuntu-22.04
+            platform: linux-x64-musl
+          - runner: ubuntu-22.04-arm
+            platform: linux-arm64-musl
           - runner: macos-15-intel
             platform: darwin-x64
           - runner: macos-15
@@ -32,11 +37,30 @@ jobs:
           persist-credentials: false
       - name: Select stable Rust
         run: rustup default stable
+      - name: Prepare native musl toolchain
+        if: ${{ endsWith(matrix.platform, '-musl') }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add "$(rustc -vV | sed -n 's/^host: \(.*\)-gnu$/\1-musl/p')"
       - name: Build and package
         shell: bash
         env:
           ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
-        run: bash scripts/package-release.sh "$GITHUB_REF_NAME" "$ROCI_RELEASE_PLATFORM"
+        run: |
+          tag="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "roci") | .version')"
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          bash scripts/package-release.sh "$tag" "$ROCI_RELEASE_PLATFORM"
+      - name: Smoke test on Alpine
+        if: ${{ endsWith(matrix.platform, '-musl') }}
+        env:
+          ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.22 sh -ec '
+            cd /tmp
+            tar -xzf "/dist/roci-$1.tar.gz"
+            ./roci --version
+          ' _ "$ROCI_RELEASE_PLATFORM"
       - uses: actions/upload-artifact@v4
         with:
           name: roci-${{ matrix.platform }}
@@ -44,6 +68,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -113,10 +138,50 @@ jobs:
             git push
           fi
 
+  update-scoop:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require bucket credentials
+        env:
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: |
+          if [[ -z "$SCOOP_BUCKET_TOKEN" ]]; then
+            echo "::error::Set SCOOP_BUCKET_TOKEN with Contents write access to neves/scoop-bucket"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          path: roci
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: neves/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          path: scoop-bucket
+      - name: Download release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+      - name: Generate and publish the Scoop manifest
+        run: |
+          manifest=bucket/roci.json
+          if [[ ! -d scoop-bucket/bucket && -f scoop-bucket/boci.json ]]; then manifest=roci.json; fi
+          mkdir -p "scoop-bucket/$(dirname "$manifest")"
+          python3 roci/scripts/render-scoop.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" SHA256SUMS > "scoop-bucket/$manifest"
+          git -C scoop-bucket config user.name "github-actions[bot]"
+          git -C scoop-bucket config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C scoop-bucket add "$manifest"
+          if ! git -C scoop-bucket diff --cached --quiet; then
+            git -C scoop-bucket commit -m "roci $GITHUB_REF_NAME"
+            git -C scoop-bucket push
+          fi
+
   test-installs:
-    needs: [publish, update-homebrew]
+    needs: [publish, update-homebrew, update-scoop]
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     uses: ./.github/workflows/test-installs.yml
     with:
       tag: ${{ github.ref_name }}
       test_homebrew: ${{ needs.update-homebrew.result == 'success' }}
+      test_scoop: ${{ needs.update-scoop.result == 'success' }}

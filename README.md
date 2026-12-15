@@ -11,7 +11,14 @@ mise use -g github:neves/roci
 brew install neves/tap/roci
 ```
 
-Release binaries cover Linux (glibc) and macOS on x64 and ARM64, plus Windows x64. Homebrew supports Linux and macOS.
+Release binaries cover Linux (glibc and musl) and macOS on x64 and ARM64, plus Windows x64. For Alpine or another musl system, download the matching `roci-linux-*-musl.tar.gz` from Releases.
+
+On Windows, use Scoop:
+
+```powershell
+scoop bucket add neves https://github.com/neves/scoop-bucket
+scoop install neves/roci
+```
 
 ## Build and run
 
@@ -48,7 +55,7 @@ unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 
 Push a tag matching the Cargo version, such as `v0.0.1`, to [publish a release](.github/workflows/release.yml). The Homebrew job uses the `HOMEBREW_TAP_TOKEN` repository secret with write access to `neves/homebrew-tap`.
 
-Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew check if the tap points to a newer release.
+Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew check or Scoop check if the corresponding channel points to a newer release. The Scoop job requires `SCOOP_BUCKET_TOKEN` with write access to `neves/scoop-bucket`.
 
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.
 
