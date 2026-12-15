@@ -126,6 +126,7 @@ pub fn is_transfer(command: &str) -> bool {
             | "os object bulk-delete-versions"
             | "os object bulk-upload"
             | "os object bulk-download"
+            | "os object sync"
     )
 }
 
@@ -325,6 +326,7 @@ pub fn transfer(
         "os object bulk-delete-versions" => transfer::delete(client, &bucket, args, format, true),
         "os object bulk-upload" => transfer::bulk::upload(client, &bucket, args, format),
         "os object bulk-download" => transfer::bulk::download(client, &bucket, args, format),
+        "os object sync" => transfer::bulk::sync(client, &bucket, args, format),
         _ => unreachable!("not an Object Storage transfer: {canonical}"),
     }
 }

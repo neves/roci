@@ -5,6 +5,7 @@ use std::{
     fs, io,
     io::{Read, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 const DOWNLOAD_FIELDS: &str = "name,size,timeModified,archivalState";
@@ -16,13 +17,83 @@ pub(in crate::object_storage) fn download(
     values: &Values,
     format: &Format,
 ) -> Result<()> {
-    let filter = Filter::new(values)?;
     upload::validate_overwrite(values)?;
+    let mode = Mode::Bulk {
+        overwrite: flag(values, "overwrite"),
+        no_overwrite: flag(values, "no_overwrite"),
+    };
+    run(
+        client,
+        bucket,
+        values,
+        format,
+        get(values, "download_dir").unwrap(),
+        mode,
+    )
+}
+
+pub(super) fn sync_download(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    values: &Values,
+    format: &Format,
+    path: &str,
+) -> Result<()> {
+    for name in [
+        "cache_control",
+        "content_disposition",
+        "content_encoding",
+        "content_language",
+        "content_type",
+        "metadata",
+        "storage_tier",
+    ] {
+        if get(values, name).is_some_and(|value| !value.is_empty()) {
+            return Err(format!(
+                "UsageError: Option --{} cannot be specified with --dest-dir",
+                name.replace('_', "-")
+            )
+            .into());
+        }
+    }
+    run(
+        client,
+        bucket,
+        values,
+        format,
+        path,
+        Mode::Sync {
+            delete: flag(values, "delete"),
+        },
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Bulk { overwrite: bool, no_overwrite: bool },
+    Sync { delete: bool },
+}
+
+fn run(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    values: &Values,
+    format: &Format,
+    path: &str,
+    mode: Mode,
+) -> Result<()> {
+    let filter = Filter::new(values)?;
     let dry = flag(values, "dry_run");
-    let no_overwrite = flag(values, "no_overwrite");
-    let mut overwrite = flag(values, "overwrite");
+    let sync = matches!(mode, Mode::Sync { .. });
+    let (mut overwrite, no_overwrite) = match mode {
+        Mode::Bulk {
+            overwrite,
+            no_overwrite,
+        } => (overwrite, no_overwrite),
+        Mode::Sync { .. } => (true, false),
+    };
     let options = DownloadOptions::new(values)?;
-    let root = Destination::new(get(values, "download_dir").unwrap(), dry)?;
+    let root = Destination::new(path, dry)?;
     let listing = Listing {
         client,
         bucket,
@@ -45,8 +116,22 @@ pub(in crate::object_storage) fn download(
         }
         let mut jobs = Vec::new();
         for object in objects {
-            let relative = object.name.strip_prefix('/').unwrap_or(&object.name);
-            if !filter.allows(relative, listing.prefix) {
+            let relative = if sync {
+                let Some(relative) = object.name.strip_prefix(listing.prefix.unwrap_or_default())
+                else {
+                    continue;
+                };
+                relative
+            } else {
+                &object.name
+            };
+            let relative = relative.strip_prefix('/').unwrap_or(relative);
+            let filter_prefix = if sync { None } else { listing.prefix };
+            if !filter.allows(relative, filter_prefix) {
+                continue;
+            }
+            if sync && relative.is_empty() && object.name.ends_with('/') {
+                summary.skipped.push(object.name);
                 continue;
             }
             let (path, state) = match root.inspect(relative) {
@@ -56,21 +141,41 @@ pub(in crate::object_storage) fn download(
                     continue;
                 }
             };
-            if state.as_ref().is_some_and(|state| state.is_dir())
-                || (state.is_some() && no_overwrite)
-            {
-                summary.skipped.push(object.name);
-                continue;
-            }
-            if !destinations.insert(path.clone()) {
+            if !destinations.insert(path_key(&path)) {
                 summary.failures.insert(
                     object.name,
                     "Multiple objects map to the same local path".into(),
                 );
                 continue;
             }
+            let modified = if sync { remote_time(&object) } else { None };
+            let archived = sync
+                && object.archival_state.as_deref().is_some_and(|state| {
+                    !state.is_empty() && !state.eq_ignore_ascii_case("restored")
+                });
+            if archived
+                || state.as_ref().is_some_and(|state| {
+                    state.is_dir()
+                        || no_overwrite
+                        || (sync
+                            && !requires_sync(
+                                state.len(),
+                                state.modified().ok().map(|time| time.into_std()),
+                                object.size,
+                                modified,
+                                false,
+                            ))
+                })
+            {
+                summary.skipped.push(object.name);
+                continue;
+            }
             if dry {
-                println!("{}", object.name);
+                if sync {
+                    println!("Downloading object: {}", object.name);
+                } else {
+                    println!("{}", object.name);
+                }
                 continue;
             }
             if state.is_some() && !overwrite {
@@ -86,6 +191,7 @@ pub(in crate::object_storage) fn download(
             jobs.push(DownloadJob {
                 object,
                 path,
+                modified,
                 replace: state.is_some() || overwrite,
             });
         }
@@ -94,7 +200,37 @@ pub(in crate::object_storage) fn download(
             break;
         }
     }
-    summary.finish(format, dry, None)
+    if dry && sync {
+        for name in &summary.skipped {
+            println!("Skipping object: {name}");
+        }
+    }
+    let deleted = if matches!(mode, Mode::Sync { delete: true }) {
+        // Preserve local state when the remote listing or a transfer fails.
+        Some(if summary.failures.is_empty() {
+            root.delete_extra(&filter, &destinations, dry)?
+        } else {
+            Vec::new()
+        })
+    } else {
+        None
+    };
+    summary.finish(format, dry, deleted)
+}
+
+fn remote_time(object: &ListedObject) -> Option<SystemTime> {
+    let timestamp = chrono::DateTime::parse_from_rfc3339(object.time_modified.as_deref()?)
+        .ok()?
+        .timestamp();
+    chrono::DateTime::from_timestamp(timestamp, 0).map(Into::into)
+}
+
+fn path_key(path: &Path) -> PathBuf {
+    if cfg!(any(windows, target_os = "macos")) {
+        path.to_string_lossy().to_lowercase().into()
+    } else {
+        path.to_owned()
+    }
 }
 
 enum Choice {
@@ -217,7 +353,12 @@ impl Destination {
                 cap_std::fs::OpenOptions::new().write(true).create_new(true),
             )?
             .into_std();
-        let result = write(&mut file);
+        let result = write(&mut file).and_then(|()| {
+            if let Some(time) = job.modified {
+                file.set_times(fs::FileTimes::new().set_accessed(time).set_modified(time))?;
+            }
+            Ok(())
+        });
         drop(file);
         let result = result.and_then(|()| {
             self.inspect_path(&job.path)?;
@@ -241,6 +382,103 @@ impl Destination {
         });
         let _ = dir.remove_file(&temporary);
         result
+    }
+
+    fn delete_extra(
+        &self,
+        filter: &Filter,
+        destinations: &HashSet<PathBuf>,
+        dry: bool,
+    ) -> Result<Vec<String>> {
+        let mut deleted = Vec::new();
+        if let Some(dir) = &self.dir {
+            // Preserve ancestors of planned downloads in dry runs as well.
+            let protected: HashSet<_> = destinations
+                .iter()
+                .flat_map(|path| path.ancestors().map(Path::to_path_buf))
+                .collect();
+            LocalDeletion {
+                dir,
+                root: &self.path,
+                filter,
+                protected: &protected,
+                dry,
+                deleted: &mut deleted,
+            }
+            .visit(Path::new("."))?;
+        }
+        Ok(deleted)
+    }
+}
+
+struct LocalDeletion<'a> {
+    dir: &'a Dir,
+    root: &'a Path,
+    filter: &'a Filter,
+    protected: &'a HashSet<PathBuf>,
+    dry: bool,
+    deleted: &'a mut Vec<String>,
+}
+
+impl LocalDeletion<'_> {
+    /// Return whether this directory is empty (or would be after a dry run).
+    fn visit(&mut self, directory: &Path) -> Result<bool> {
+        let mut entries = self
+            .dir
+            .read_dir(directory)?
+            .collect::<io::Result<Vec<_>>>()?;
+        entries.sort_by_key(|entry| entry.file_name());
+        let mut empty = true;
+        for entry in entries {
+            let path = if directory == Path::new(".") {
+                PathBuf::from(entry.file_name())
+            } else {
+                directory.join(entry.file_name())
+            };
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                let child_empty = self.visit(&path)?;
+                let can_remove = child_empty && !self.protected.contains(&path_key(&path));
+                if can_remove {
+                    self.remove(&path, true)?;
+                } else {
+                    empty = false;
+                }
+            } else if kind.is_file()
+                && !self.protected.contains(&path_key(&path))
+                && self
+                    .filter
+                    .allows(&upload::object_path(Path::new(""), &path)?, None)
+            {
+                self.remove(&path, false)?;
+            } else {
+                // Keep symlinks, special files and paths outside the selected set.
+                empty = false;
+            }
+        }
+        Ok(empty)
+    }
+
+    fn remove(&mut self, path: &Path, directory: bool) -> Result<()> {
+        if !self.dry {
+            let outcome = if directory {
+                self.dir.remove_dir(path)
+            } else {
+                self.dir.remove_file(path)
+            };
+            match outcome {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let mut display = self.root.join(path).display().to_string();
+        if directory {
+            display.push('/');
+        }
+        println!("Deleting : {display}");
+        self.deleted.push(display);
+        Ok(())
     }
 }
 
@@ -366,6 +604,7 @@ fn copy(response: ureq::Response, file: &mut fs::File, expected: Option<u64>) ->
 struct DownloadJob {
     object: ListedObject,
     path: PathBuf,
+    modified: Option<SystemTime>,
     replace: bool,
 }
 
@@ -405,7 +644,7 @@ impl DownloadResult {
         Ok(())
     }
 
-    fn finish(self, format: &Format, dry: bool, deleted: Option<Vec<PathBuf>>) -> Result<()> {
+    fn finish(self, format: &Format, dry: bool, deleted: Option<Vec<String>>) -> Result<()> {
         let failed = !self.failures.is_empty();
         if dry {
             for (name, error) in self.failures {

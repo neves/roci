@@ -2,11 +2,11 @@ use super::{flag, get, render, Body, Format, Headers, Result, Value, Values};
 use crate::object_storage::{object_target, parallel_map, with_query, TransferClient};
 mod download;
 mod upload;
+pub(in crate::object_storage) use download::download;
 use glob::{MatchOptions, Pattern};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
-pub(in crate::object_storage) use download::download;
 pub(in crate::object_storage) use upload::upload;
 
 #[derive(Deserialize)]
@@ -15,6 +15,8 @@ struct ListedObject {
     name: String,
     version_id: Option<String>,
     size: Option<u64>,
+    time_modified: Option<String>,
+    archival_state: Option<String>,
 }
 
 struct Listing<'a> {
@@ -335,4 +337,42 @@ pub(in crate::object_storage) fn delete(
         return Err(crate::output::SilentError.into());
     }
     Ok(())
+}
+
+pub(in crate::object_storage) fn sync(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    values: &Values,
+    format: &Format,
+) -> Result<()> {
+    let source = get(values, "src_dir").filter(|path| !path.is_empty());
+    let destination = get(values, "dest_dir").filter(|path| !path.is_empty());
+    match (source, destination) {
+        (Some(_), Some(_)) => Err(
+            "UsageError: Only one of --src-dir or --dest-dir options can be specified at a time"
+                .into(),
+        ),
+        (None, None) => {
+            Err("UsageError: Either --src-dir or --dest-dir options must be specified".into())
+        }
+        (Some(_), None) => upload::sync_upload(client, bucket, values, format),
+        (None, Some(path)) => download::sync_download(client, bucket, values, format, path),
+    }
+}
+
+fn requires_sync(
+    local_size: u64,
+    local_time: Option<std::time::SystemTime>,
+    remote_size: Option<u64>,
+    remote_time: Option<std::time::SystemTime>,
+    to_remote: bool,
+) -> bool {
+    if Some(local_size) != remote_size {
+        return true;
+    }
+    match local_time.zip(remote_time) {
+        Some((local, remote)) if to_remote => local > remote,
+        Some((local, remote)) => local < remote,
+        None => true,
+    }
 }

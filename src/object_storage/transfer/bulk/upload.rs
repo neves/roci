@@ -10,6 +10,7 @@ use std::{
 struct LocalFile {
     path: PathBuf,
     name: String,
+    directory_marker: bool,
 }
 
 pub(in crate::object_storage) fn upload(
@@ -36,7 +37,13 @@ pub(in crate::object_storage) fn upload(
         None,
     )?;
     let options = UploadOptions::new(values)?;
-    let files = local_files(&root, &filter, prefix, !flag(values, "no_follow_symlinks"))?;
+    let files = local_files(
+        &root,
+        &filter,
+        prefix,
+        !flag(values, "no_follow_symlinks"),
+        false,
+    )?;
     let mut summary = UploadResult::default();
     let mut jobs = Vec::new();
     for file in files {
@@ -114,21 +121,29 @@ fn source_directory(values: &Values) -> Result<PathBuf> {
     Ok(directory)
 }
 
-fn local_files(root: &Path, filter: &Filter, prefix: &str, follow: bool) -> Result<Vec<LocalFile>> {
+fn local_files(
+    root: &Path,
+    filter: &Filter,
+    prefix: &str,
+    follow: bool,
+    empty_directories: bool,
+) -> Result<Vec<LocalFile>> {
     fn walk(
         root: &Path,
         directory: &Path,
-        filter: &Filter,
-        prefix: &str,
         follow: bool,
+        empty_directories: bool,
         ancestors: &mut HashSet<PathBuf>,
-        files: &mut Vec<LocalFile>,
+        files: &mut Vec<(PathBuf, bool)>,
     ) -> Result<()> {
         let identity = fs::canonicalize(directory)?;
         if !ancestors.insert(identity.clone()) {
             return Ok(());
         }
         let mut entries = fs::read_dir(directory)?.collect::<std::io::Result<Vec<_>>>()?;
+        if empty_directories && entries.is_empty() && directory != root {
+            files.push((directory.into(), true));
+        }
         entries.sort_by_key(|entry| entry.file_name());
         let mut subdirectories = Vec::new();
         for entry in entries {
@@ -149,22 +164,15 @@ fn local_files(root: &Path, filter: &Filter, prefix: &str, follow: bool) -> Resu
             if kind.is_dir() {
                 subdirectories.push(path);
             } else if kind.is_file() {
-                let relative = object_path(root, &path)?;
-                if filter.allows(&relative, None) {
-                    files.push(LocalFile {
-                        name: format!("{prefix}{relative}"),
-                        path,
-                    });
-                }
+                files.push((path, false));
             }
         }
         for subdirectory in subdirectories {
             walk(
                 root,
                 &subdirectory,
-                filter,
-                prefix,
                 follow,
+                empty_directories,
                 ancestors,
                 files,
             )?;
@@ -172,16 +180,29 @@ fn local_files(root: &Path, filter: &Filter, prefix: &str, follow: bool) -> Resu
         ancestors.remove(&identity);
         Ok(())
     }
-    let mut files = Vec::new();
+    let mut entries = Vec::new();
     walk(
         root,
         root,
-        filter,
-        prefix,
         follow,
+        empty_directories,
         &mut HashSet::new(),
-        &mut files,
+        &mut entries,
     )?;
+    let mut files = Vec::new();
+    for (path, directory_marker) in entries {
+        let mut relative = object_path(root, &path)?;
+        if directory_marker {
+            relative.push('/');
+        }
+        if filter.allows(&relative, None) {
+            files.push(LocalFile {
+                path,
+                name: format!("{prefix}{relative}"),
+                directory_marker,
+            });
+        }
+    }
     Ok(files)
 }
 
@@ -246,10 +267,22 @@ impl UploadResult {
         };
         let outcomes = parallel_map(jobs, workers, |(file, conditions)| {
             let run = || -> Result<_> {
+                let target = object_target(bucket, "o", &file.name);
+                if file.directory_marker {
+                    let response = client.send(
+                        "PUT",
+                        "put_object",
+                        &target,
+                        &options.single_headers(&file.path, conditions.clone()),
+                        options.key.as_ref(),
+                        Body::Bytes(&[]),
+                        None,
+                    )?;
+                    return Ok((true, display_headers(&response, BULK_PUT_HEADERS)));
+                }
                 let source = open_file(&file.path)?;
                 let length = source.metadata()?.len();
                 let size = multipart::part_size(options.values, length, 128)?;
-                let target = object_target(bucket, "o", &file.name);
                 let (response, checksum) = if !flag(options.values, "no_multipart") && length > size
                 {
                     multipart::put_file(
@@ -279,15 +312,7 @@ impl UploadResult {
                         .transpose()?;
                     (response, checksum)
                 };
-                let mut info = display_headers(
-                    &response,
-                    &[
-                        "etag",
-                        "last-modified",
-                        "opc-content-md5",
-                        "opc-multipart-md5",
-                    ],
-                );
+                let mut info = display_headers(&response, BULK_PUT_HEADERS);
                 let mut verified = true;
                 if let Some(checksum) = checksum {
                     let server = response
@@ -363,4 +388,157 @@ impl UploadResult {
             Ok(())
         }
     }
+}
+
+const BULK_PUT_HEADERS: &[&str] = &[
+    "etag",
+    "last-modified",
+    "opc-content-md5",
+    "opc-multipart-md5",
+];
+
+pub(super) fn sync_upload(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    values: &Values,
+    format: &Format,
+) -> Result<()> {
+    let filter = Filter::new(values)?;
+    let root = source_directory(values)?;
+    let options = UploadOptions::new(values)?;
+    let workers = operation_workers(values)?;
+    let prefix = get(values, "prefix");
+    let dry = flag(values, "dry_run");
+    let delete = flag(values, "delete");
+    client.send(
+        "GET",
+        "get_bucket",
+        bucket,
+        &Headers::new(),
+        None,
+        Body::Empty,
+        None,
+    )?;
+
+    let files = local_files(
+        &root,
+        &filter,
+        prefix.unwrap_or_default(),
+        !flag(values, "no_follow_symlinks"),
+        true,
+    )?;
+    let mut summary = UploadResult::default();
+    let mut jobs = Vec::new();
+    let mut present = HashSet::new();
+    let mut dry_skipped = Vec::new();
+    for file in files {
+        if delete {
+            present.insert(file.name.clone());
+        }
+        match sync_conditions(client, bucket, &file) {
+            Ok(Some(conditions)) if !dry => jobs.push((file, conditions)),
+            Ok(Some(_)) => println!("Uploading file: {}", display_source(&file)),
+            Ok(None) if dry => dry_skipped.push(display_source(&file)),
+            Ok(None) => summary.skipped.push(file.name),
+            Err(error) => {
+                summary.failures.insert(file.name, error.to_string().into());
+            }
+        }
+    }
+    for path in dry_skipped {
+        println!("Skipping file: {path}");
+    }
+    summary.execute(client, bucket, &options, &jobs, workers)?;
+    // Only mirror deletions after the source has been read and copied successfully.
+    let deletion = if delete && summary.failures.is_empty() {
+        let listing = Listing {
+            client,
+            bucket,
+            prefix,
+            delimiter: None,
+            versioned: false,
+            exact_name: None,
+            fields: "name",
+        };
+        let mut deletion = Deletion::default();
+        let mut jobs = Vec::new();
+        let mut cursor = None;
+        let mut seen = HashSet::new();
+        loop {
+            let (objects, next) = listing.page(cursor.as_deref())?;
+            for object in objects {
+                let Some(relative) = object.name.strip_prefix(prefix.unwrap_or_default()) else {
+                    continue;
+                };
+                if !matches!(object.name.as_str(), "" | "." | "..")
+                    && filter.allows(relative.strip_prefix('/').unwrap_or(relative), None)
+                    && present.insert(object.name.clone())
+                {
+                    jobs.push((object.name, None));
+                }
+            }
+            if !next_cursor(&mut cursor, &mut seen, next)? {
+                break;
+            }
+        }
+        if dry {
+            for (name, _) in jobs {
+                println!("Deleting object: {name}");
+            }
+        } else {
+            deletion.delete(client, bucket, &jobs, workers)?;
+        }
+        Some(deletion)
+    } else {
+        delete.then(Deletion::default)
+    };
+    if dry {
+        for (name, error) in &summary.failures {
+            eprintln!("{name}: {}", error.as_str().unwrap_or_default());
+        }
+        if summary.failures.is_empty() {
+            Ok(())
+        } else {
+            Err(crate::output::SilentError.into())
+        }
+    } else {
+        summary.render(format, deletion)
+    }
+}
+
+fn display_source(file: &LocalFile) -> String {
+    let mut path = file.path.display().to_string();
+    if file.directory_marker {
+        path.push('/');
+    }
+    path
+}
+
+fn sync_conditions(
+    client: &TransferClient<'_>,
+    bucket: &str,
+    file: &LocalFile,
+) -> Result<Option<Headers>> {
+    let response = head(client, &object_target(bucket, "o", &file.name))?;
+    if response.status() == 404 {
+        return Ok(Some(new_object()));
+    }
+    if file.directory_marker {
+        return Ok(None);
+    }
+    let local = fs::metadata(&file.path)?;
+    let remote_size = response
+        .header("content-length")
+        .and_then(|value| value.parse().ok());
+    let remote_time = response
+        .header("last-modified")
+        .and_then(|value| httpdate::parse_http_date(value).ok());
+    Ok(requires_sync(
+        local.len(),
+        local.modified().ok(),
+        remote_size,
+        remote_time,
+        true,
+    )
+    .then(|| replace_object(&response)))
 }

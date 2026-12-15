@@ -329,3 +329,193 @@ fn bulk_download_preserves_the_destination_when_a_range_is_incomplete() {
     assert_eq!(std::fs::read(file).unwrap(), b"original");
     assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn sync_upload_skips_unchanged_files_and_deletes_only_matching_remote_objects() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("new.txt"), b"new").unwrap();
+    std::fs::write(source.path().join("same.txt"), b"same").unwrap();
+    std::fs::write(source.path().join("ignored.bin"), b"other").unwrap();
+    let mut command = command("os object sync -ns store -bn demo --prefix pre/ --include *.txt --delete --parallel-operations-count 1 --src-dir");
+    command.arg(source.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo","reply":{}}),
+            json!({"path":"/n/store/b/demo/o/pre%2Fnew.txt","method":"HEAD","status":404,"reply":null}),
+            json!({"path":"/n/store/b/demo/o/pre%2Fsame.txt","method":"HEAD","reply":null,
+                "responseHeaders":{"content-length":"4","last-modified":"Thu, 01 Jan 2099 00:00:00 GMT","etag":"same"}}),
+            json!({"path":"/n/store/b/demo/o/pre%2Fnew.txt","method":"PUT","body":"new","unsignedBody":true,"reply":null,
+                "headers":{"content-type":"application/octet-stream","if-none-match":"*"},"responseHeaders":{"etag":"uploaded"}}),
+            json!({"path":"/n/store/b/demo/o?prefix=pre%2F&limit=1000&fields=name","reply":{
+                "objects":[{"name":"pre/extra.txt"},{"name":"pre/extra.bin"},{"name":"outside.txt"},{"name":"pre/new.txt"},{"name":"pre/same.txt"}]}}),
+            json!({"path":"/n/store/b/demo/o/pre%2Fextra.txt","method":"DELETE","status":204,"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"uploaded-objects":{"pre/new.txt":{"etag":"uploaded"}},"upload-failures":{},"skipped-objects":["pre/same.txt"],
+            "delete-failures":{},"deleted-objects":["pre/extra.txt"]})
+    );
+}
+
+#[test]
+fn sync_upload_dry_run_lists_uploads_and_deletes_without_sending_mutations() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(source.path().join("new.txt"), b"new").unwrap();
+    let mut command = command("os object sync -ns store -bn demo --delete --dry-run --src-dir");
+    command.arg(source.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo","reply":{}}),
+            json!({"path":"/n/store/b/demo/o/new.txt","method":"HEAD","status":404,"reply":null}),
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name","reply":{"objects":[{"name":"old.txt"}]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "Uploading file: {}\nDeleting object: old.txt\n",
+            source.path().join("new.txt").display()
+        )
+    );
+}
+
+#[test]
+fn sync_download_strips_the_prefix_and_preserves_current_archived_and_excluded_files() {
+    use std::{
+        fs,
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    let dest = tempfile::tempdir().unwrap();
+    let date = UNIX_EPOCH + Duration::from_secs(1_577_836_800);
+    for (name, bytes) in [
+        ("same.txt", b"same"),
+        ("archived.txt", b"arch"),
+        ("obsolete.txt", b"gone"),
+        ("keep.bin", b"keep"),
+    ] {
+        let path = dest.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(date)
+            .unwrap();
+    }
+    let mut command = command("os object sync -ns store -bn demo --prefix pre/ --include *.txt --delete --parallel-operations-count 1 --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?prefix=pre%2F&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[
+                {"name":"pre/same.txt","size":4,"timeModified":"2020-01-01T00:00:00.999Z"},
+                {"name":"pre/archived.txt","size":99,"archivalState":"Archived"},
+                {"name":"pre/nested/new.txt","size":3,"timeModified":"2020-01-01T00:00:00.999Z"},
+                {"name":"pre/ignored.bin","size":3}
+            ]}}),
+            json!({"path":"/n/store/b/demo/o/pre%2Fnested%2Fnew.txt","binaryReply":[78,69,87],"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let path = dest.path().join("nested/new.txt");
+    assert_eq!(fs::read(&path).unwrap(), b"NEW");
+    assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), date);
+    assert_eq!(fs::read(dest.path().join("same.txt")).unwrap(), b"same");
+    assert_eq!(fs::read(dest.path().join("archived.txt")).unwrap(), b"arch");
+    assert_eq!(fs::read(dest.path().join("keep.bin")).unwrap(), b"keep");
+    assert!(!dest.path().join("obsolete.txt").exists());
+    let report: serde_json::Value = serde_json::from_slice(
+        &output.stdout[output.stdout.iter().position(|&byte| byte == b'{').unwrap()..],
+    )
+    .unwrap();
+    assert_eq!(report["downloaded-objects"], json!(["pre/nested/new.txt"]));
+    assert_eq!(
+        report["skipped-objects"],
+        json!(["pre/same.txt", "pre/archived.txt"])
+    );
+    assert_eq!(
+        report["deleted-files"],
+        json!([dest.path().join("obsolete.txt")])
+    );
+}
+
+#[test]
+fn sync_download_dry_run_reports_deletions_and_preserves_the_local_tree() {
+    let dest = tempfile::tempdir().unwrap();
+    let stale = dest.path().join("sub/stale.txt");
+    std::fs::create_dir(dest.path().join("sub")).unwrap();
+    std::fs::write(&stale, b"stale").unwrap();
+    let mut command = command("os object sync -ns store -bn demo --dry-run --delete --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[{"name":"new.txt","size":3}]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!(
+            "Downloading object: new.txt\nDeleting : {}\nDeleting : {}/\n",
+            stale.display(),
+            dest.path().join("sub").display()
+        )
+    );
+    assert_eq!(std::fs::read(stale).unwrap(), b"stale");
+    assert!(!dest.path().join("new.txt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_download_delete_does_not_walk_symlinked_directories() {
+    let dest = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let keep = outside.path().join("keep");
+    std::fs::write(&keep, b"untouched").unwrap();
+    std::os::unix::fs::symlink(outside.path(), dest.path().join("link")).unwrap();
+    let mut command = command("os object sync -ns store -bn demo --delete --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["deleted-files"], json!([]));
+    assert_eq!(std::fs::read(keep).unwrap(), b"untouched");
+}
+
+#[test]
+fn sync_upload_emits_zero_length_objects_for_empty_directories() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::create_dir(source.path().join("empty")).unwrap();
+    let mut command = command("os object sync -ns store -bn demo --src-dir");
+    command.arg(source.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo","reply":{}}),
+            json!({"path":"/n/store/b/demo/o/empty%2F","method":"HEAD","status":404,"reply":null}),
+            json!({"path":"/n/store/b/demo/o/empty%2F","method":"PUT","unsignedBody":true,"reply":null,
+                "headers":{"content-type":"application/octet-stream","if-none-match":"*"},"responseHeaders":{"etag":"marker"}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["uploaded-objects"],
+        json!({"empty/":{"etag":"marker"}})
+    );
+}
