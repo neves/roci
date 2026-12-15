@@ -8,7 +8,7 @@ use crate::{
     service_error, signer, transport, Result,
 };
 use roci::session::{self, login::Login};
-use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding};
+use rsa::pkcs8::EncodePrivateKey;
 use serde_json::{json, Value};
 use std::{
     path::Path,
@@ -323,11 +323,12 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         .and_then(|home| home["regionName"].as_str())
         .ok_or("No home region in the tenancy's region subscriptions")?;
     client.base = identity_base(explicit, home_region)?;
-    let public = session.key.to_public_key();
-    let public_pem = public.to_public_key_pem(LineEnding::LF)?;
-    let fingerprint = super::fingerprint(&public)?;
-    let pass = super::passphrase().map_err(|_| "Abort: ")?;
-    let pem = super::private_pem(&session.key, pass.as_deref().map(String::as_str))?;
+    let (material, pass, pem) =
+        super::public_key_material(&session.key.to_public_key()).and_then(|material| {
+            let pass = super::passphrase().map_err(|_| "Abort: ")?;
+            super::private_pem(&session.key, pass.as_deref().map(String::as_str))
+                .map(|pem| (material, pass, pem))
+        })?;
     // Keep each key pair separate so a failed config write leaves old profiles usable.
     let profile_dir = home.join("sessions").join(&config.profile);
     super::create_directory(&profile_dir)?;
@@ -336,17 +337,17 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         .tempdir_in(profile_dir)?;
     let public = dir.path().join(format!("{DEFAULT_KEY}_public.pem"));
     let private = dir.path().join(format!("{DEFAULT_KEY}.pem"));
-    super::private_file(&public, public_pem.as_bytes(), false)?;
+    super::private_file(&public, material.pem.as_bytes(), false)?;
     super::private_file(&private, pem.as_bytes(), false)?;
     let key = SigningKey {
         path: private,
-        fingerprint,
+        fingerprint: material.fingerprint,
         pass,
     };
     let staged_config =
         config.stage(&session.user, &session.tenant, &session.region, &key, true)?;
 
-    let body = serde_json::to_vec(&json!({"key": public_pem}))?;
+    let body = serde_json::to_vec(&json!({"key": material.pem}))?;
     let path = ["20160918", "users", &session.user, "apiKeys"];
     let upload = || client.request("POST", &path, "upload_api_key", Some(&body));
     match upload() {

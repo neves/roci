@@ -573,6 +573,29 @@ fn config_resolves_both_explicit_tilde_paths_against_the_same_home() {
 }
 
 #[test]
+fn setup_keys_prints_the_fingerprint_of_the_published_public_key() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use md5::{Digest, Md5};
+
+    let home = tempfile::tempdir().unwrap();
+    let output = setup(home.path(), &["keys"], "N/A\nN/A\n");
+    assert!(output.status.success(), "{output:?}");
+    let pem = fs::read_to_string(home.path().join(".oci/oci_api_key_public.pem")).unwrap();
+    let encoded: String = pem
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    let der = STANDARD.decode(encoded).unwrap();
+    let expected = Md5::digest(&der)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(":");
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains(&format!("Public key fingerprint: {expected}\n")));
+}
+
+#[test]
 fn config_writes_an_api_signing_profile_and_key_pair() {
     let home = tempfile::tempdir().unwrap();
     let out = setup(

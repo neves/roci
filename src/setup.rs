@@ -238,12 +238,28 @@ fn private_file(path: &Path, data: &[u8], replace: bool) -> Result<()> {
     publish_file(stage_file(path, data)?, path, replace)
 }
 
-fn fingerprint(key: &RsaPublicKey) -> Result<String> {
-    Ok(Md5::digest(key.to_public_key_der()?.as_bytes())
+fn fingerprint(der: &[u8]) -> String {
+    Md5::digest(der)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect::<Vec<_>>()
-        .join(":"))
+        .join(":")
+}
+
+struct PublicKeyMaterial {
+    pem: String,
+    fingerprint: String,
+}
+
+fn public_key_material(key: &RsaPublicKey) -> Result<PublicKeyMaterial> {
+    key.to_public_key_der().map_err(Into::into).and_then(|der| {
+        der.to_pem("PUBLIC KEY", LineEnding::LF)
+            .map(|pem| PublicKeyMaterial {
+                pem,
+                fingerprint: fingerprint(der.as_bytes()),
+            })
+            .map_err(Into::into)
+    })
 }
 
 fn private_pem(key: &RsaPrivateKey, pass: Option<&str>) -> Result<Zeroizing<String>> {
@@ -283,7 +299,7 @@ fn write_key_pair(
     key: &RsaPrivateKey,
     pass: Option<&str>,
     [public_exists, private_exists]: [bool; 2],
-) -> Result<()> {
+) -> Result<String> {
     // Use one lock per directory because one pair's public path can be another pair's private path.
     let lock_path = private_path.with_file_name(".roci-setup-keys.lock");
     let lock = fs::OpenOptions::new()
@@ -297,9 +313,9 @@ fn write_key_pair(
         return Err("Key files changed during setup".into());
     }
 
-    let public_pem = key.to_public_key().to_public_key_pem(LineEnding::LF)?;
-    let private_pem = private_pem(key, pass)?;
-    let public = stage_file(public_path, public_pem.as_bytes())?;
+    let (material, private_pem) = public_key_material(&key.to_public_key())
+        .and_then(|material| private_pem(key, pass).map(|private| (material, private)))?;
+    let public = stage_file(public_path, material.pem.as_bytes())?;
     let private = stage_file(private_path, private_pem.as_bytes())?;
     let previous_public = if public_exists {
         let backup = stage_file(public_path, &fs::read(public_path)?)?;
@@ -320,7 +336,7 @@ fn write_key_pair(
     )?;
     println!("Public key written to: {}", public_path.display());
     println!("Private key written to: {}", private_path.display());
-    Ok(())
+    Ok(material.fingerprint)
 }
 
 fn publish_private_key(
@@ -510,7 +526,7 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
     if !confirm_key(&path, private_exists, false)? {
         return Ok(None);
     }
-    write_key_pair(
+    let fingerprint = write_key_pair(
         &public_path,
         &path,
         &key,
@@ -519,7 +535,7 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
     )?;
     Ok(Some(SigningKey {
         path,
-        fingerprint: fingerprint(&key.to_public_key())?,
+        fingerprint,
         pass,
     }))
 }
@@ -566,12 +582,14 @@ fn existing_key(home: &Path) -> Result<SigningKey> {
                 println!("Error: Incorrect passphrase, could not decrypt private key");
             },
         };
-        let public = RsaPublicKey::from_pkcs1_der(key.public().as_ref())?;
-        return Ok(SigningKey {
-            path,
-            fingerprint: fingerprint(&public)?,
-            pass,
-        });
+        return RsaPublicKey::from_pkcs1_der(key.public().as_ref())
+            .map_err(Into::into)
+            .and_then(|public| public.to_public_key_der().map_err(Into::into))
+            .map(|der| SigningKey {
+                path,
+                fingerprint: fingerprint(der.as_bytes()),
+                pass,
+            });
     }
 }
 
@@ -760,17 +778,14 @@ pub fn keys(values: &Values) -> Result<()> {
         return Ok(());
     }
     let key = session::session_key(2048)?;
-    write_key_pair(
+    let fingerprint = write_key_pair(
         &public,
         &private,
         &key,
         pass.as_deref().map(String::as_str),
         [public_exists, private_exists],
     )?;
-    println!(
-        "Public key fingerprint: {}\n{UPLOAD}",
-        fingerprint(&key.to_public_key())?
-    );
+    println!("Public key fingerprint: {fingerprint}\n{UPLOAD}");
     Ok(())
 }
 
