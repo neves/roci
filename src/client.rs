@@ -493,7 +493,7 @@ pub fn execute<'a>(
         None => agent.clone(),
     };
     let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
-    if crate::object_storage::is_transfer(canonical) {
+    if let Some(kind) = crate::object_storage::TransferKind::from_command(canonical) {
         let mut client = crate::object_storage::TransferClient {
             agent: service,
             url,
@@ -513,7 +513,7 @@ pub fn execute<'a>(
         };
         return crate::object_storage::transfer(
             &mut client,
-            canonical,
+            kind,
             command,
             args,
             &format,

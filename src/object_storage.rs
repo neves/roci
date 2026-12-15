@@ -157,17 +157,34 @@ use std::{
 use transfer::{Body, Headers};
 use url::{Position, Url};
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TransferKind {
+    Put,
+    ResumePut,
+    BulkDelete,
+    BulkDeleteVersions,
+    BulkUpload,
+    BulkDownload,
+    Sync,
+}
+
+impl TransferKind {
+    pub(crate) fn from_command(command: &str) -> Option<Self> {
+        match command {
+            "os object put" => Some(Self::Put),
+            "os object resume-put" => Some(Self::ResumePut),
+            "os object bulk-delete" => Some(Self::BulkDelete),
+            "os object bulk-delete-versions" => Some(Self::BulkDeleteVersions),
+            "os object bulk-upload" => Some(Self::BulkUpload),
+            "os object bulk-download" => Some(Self::BulkDownload),
+            "os object sync" => Some(Self::Sync),
+            _ => None,
+        }
+    }
+}
+
 pub fn is_transfer(command: &str) -> bool {
-    matches!(
-        command,
-        "os object put"
-            | "os object resume-put"
-            | "os object bulk-delete"
-            | "os object bulk-delete-versions"
-            | "os object bulk-upload"
-            | "os object bulk-download"
-            | "os object sync"
-    )
+    TransferKind::from_command(command).is_some()
 }
 
 pub fn transfer_operation(command: &str) -> &str {
@@ -317,7 +334,7 @@ fn object_target(bucket: &str, collection: &str, object: &str) -> String {
 
 pub fn transfer(
     client: &mut TransferClient<'_>,
-    canonical: &str,
+    kind: TransferKind,
     command: &str,
     args: &Values,
     format: &Format,
@@ -358,15 +375,14 @@ pub fn transfer(
         path_segment(&namespace),
         path_segment(&args["bucket_name"][0])
     );
-    match canonical {
-        "os object put" => transfer::put(client, &bucket, args, format),
-        "os object resume-put" => transfer::resume_put(client, &bucket, args, format),
-        "os object bulk-delete" => transfer::delete(client, &bucket, args, format, false),
-        "os object bulk-delete-versions" => transfer::delete(client, &bucket, args, format, true),
-        "os object bulk-upload" => transfer::bulk::upload(client, &bucket, args, format),
-        "os object bulk-download" => transfer::bulk::download(client, &bucket, args, format),
-        "os object sync" => transfer::bulk::sync(client, &bucket, args, format),
-        _ => unreachable!("not an Object Storage transfer: {canonical}"),
+    match kind {
+        TransferKind::Put => transfer::put(client, &bucket, args, format),
+        TransferKind::ResumePut => transfer::resume_put(client, &bucket, args, format),
+        TransferKind::BulkDelete => transfer::delete(client, &bucket, args, format, false),
+        TransferKind::BulkDeleteVersions => transfer::delete(client, &bucket, args, format, true),
+        TransferKind::BulkUpload => transfer::bulk::upload(client, &bucket, args, format),
+        TransferKind::BulkDownload => transfer::bulk::download(client, &bucket, args, format),
+        TransferKind::Sync => transfer::bulk::sync(client, &bucket, args, format),
     }
 }
 
@@ -764,21 +780,16 @@ mod transfer_tests {
     }
 
     #[test]
-    #[should_panic(expected = "not an Object Storage transfer")]
-    fn dispatcher_rejects_non_transfer_commands() {
-        let mut client = client("http://127.0.0.1".parse().unwrap());
-        let args = Values::from([
-            ("namespace".into(), vec!["store".into()]),
-            ("bucket_name".into(), vec!["bucket".into()]),
-        ]);
-        let _ = transfer(
-            &mut client,
-            "os bucket list",
-            "os bucket list",
-            &args,
-            &Format::default(),
-            None,
-            Default::default(),
+    fn transfer_routing_distinguishes_bulk_deletion_from_other_commands() {
+        assert_eq!(TransferKind::from_command("os bucket list"), None);
+        assert_eq!(TransferKind::from_command("os object delete"), None);
+        assert_eq!(
+            TransferKind::from_command("os object bulk-delete"),
+            Some(TransferKind::BulkDelete)
+        );
+        assert_eq!(
+            TransferKind::from_command("os object bulk-delete-versions"),
+            Some(TransferKind::BulkDeleteVersions)
         );
     }
 }
