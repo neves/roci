@@ -108,3 +108,60 @@ fn config_keeps_the_old_config_when_input_ends_after_overwrite_confirmation() {
     assert_eq!(out.stderr, b"Aborted!\n");
     assert_eq!(fs::read_to_string(config).unwrap(), original);
 }
+
+#[test]
+fn keys_reads_the_first_passphrase_line_and_writes_a_matching_pair() {
+    use rsa::{
+        pkcs8::{DecodePrivateKey, DecodePublicKey},
+        RsaPrivateKey, RsaPublicKey,
+    };
+
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join("secret"), "first line\r\nignored\n").unwrap();
+    let out = setup(
+        home.path(),
+        &[
+            "keys",
+            "--key-name",
+            "work",
+            "--output-dir",
+            "./keys",
+            "--passphrase-file",
+            "secret",
+        ],
+        "",
+    );
+    assert!(out.status.success(), "{out:?}");
+    let public = fs::read_to_string(home.path().join("keys/work_public.pem")).unwrap();
+    let private = fs::read_to_string(home.path().join("keys/work.pem")).unwrap();
+    let private = RsaPrivateKey::from_pkcs8_encrypted_pem(
+        private.strip_suffix("OCI_API_KEY").unwrap(),
+        "first line\n",
+    )
+    .unwrap();
+    assert_eq!(
+        private.to_public_key(),
+        RsaPublicKey::from_public_key_pem(&public).unwrap()
+    );
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("Public key fingerprint: "));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for (name, expected) in [
+            ("keys", 0o700),
+            ("keys/work.pem", 0o600),
+            ("keys/work_public.pem", 0o600),
+        ] {
+            assert_eq!(
+                fs::metadata(home.path().join(name))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                expected
+            );
+        }
+    }
+}

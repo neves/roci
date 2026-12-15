@@ -190,6 +190,9 @@ fn main() -> ExitCode {
     if path == "setup config" {
         return setup::run(&display, setup::configure());
     }
+    if path == "setup keys" {
+        return setup::run(&display, setup::keys(&values));
+    }
     let mut operations = operation::registry();
     if let Some(known) = leaf {
         if let Some(op) = operation::generated(known) {

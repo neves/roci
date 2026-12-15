@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{parameters::Values, Result};
 use md5::{Digest, Md5};
 use roci::session::{self, store::valid_profile};
 use rsa::{
@@ -8,7 +8,7 @@ use rsa::{
 };
 use std::{
     env, fs,
-    io::{self, IsTerminal, Write},
+    io::{self, BufRead, BufReader, IsTerminal, Read, Write},
     path::{Component, Path, PathBuf},
     process::ExitCode,
 };
@@ -45,6 +45,17 @@ const WALKTHROUGH: &str =
 #[derive(Debug)]
 struct Usage(String);
 
+#[derive(Debug)]
+struct OptionUsage(String);
+
+impl std::fmt::Display for OptionUsage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OptionUsage {}
+
 impl std::fmt::Display for Usage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -57,7 +68,12 @@ pub fn run(display: &str, result: Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            if let Some(usage) = error.downcast_ref::<Usage>() {
+            if let Some(usage) = error.downcast_ref::<OptionUsage>() {
+                crate::parameters::Failure::Usage(format!(
+                    "Usage: oci {display} [OPTIONS]\n\nError: {usage}"
+                ))
+                .report()
+            } else if let Some(usage) = error.downcast_ref::<Usage>() {
                 eprintln!(
                     "Usage: oci {display} [OPTIONS]\n\nError: {usage}\n\n{}\n",
                     crate::parameters::TIP
@@ -492,5 +508,101 @@ pub fn configure() -> Result<()> {
     let remember = key.pass.is_some() && confirm("Do you want to write your passphrase to the config file? (If not, you will need to enter it when prompted each time you run an oci command)", false)?;
     config.save(&user, &tenancy, &region, &key, remember)?;
     println!("Config written to {}\n{UPLOAD}", config.path.display());
+    Ok(())
+}
+
+fn option<'a>(values: &'a Values, name: &str) -> Option<&'a str> {
+    values
+        .get(name)
+        .and_then(|value| value.first())
+        .map(String::as_str)
+}
+
+pub fn keys(values: &Values) -> Result<()> {
+    let supplied = option(values, "passphrase").filter(|p| !p.is_empty());
+    let file = option(values, "passphrase_file");
+    let source = match file {
+        None | Some("-") => None,
+        Some(name) => {
+            let invalid = |reason: &str| {
+                OptionUsage(format!(
+                    "Invalid value for '--passphrase-file': '{name}': {reason}"
+                ))
+            };
+            if Path::new(name).is_dir() {
+                return Err(invalid("Is a directory").into());
+            }
+            Some(fs::File::open(name).map_err(|error| {
+                let reason = match error.kind() {
+                    io::ErrorKind::NotFound => "No such file or directory",
+                    io::ErrorKind::PermissionDenied => "Permission denied",
+                    _ => return invalid(&error.to_string()),
+                };
+                invalid(reason)
+            })?)
+        }
+    };
+    let pass = match (supplied, file) {
+        (Some(_), Some(_)) => {
+            return Err(OptionUsage(
+                "Cannot specify both passphrase and passphrase-file options".into(),
+            )
+            .into());
+        }
+        (Some(pass), None) => Some(Zeroizing::new(pass.to_owned())),
+        (None, Some(_)) => {
+            let mut text = Zeroizing::new(String::new());
+            if let Some(file) = source {
+                BufReader::new(file).read_line(&mut text)?;
+            } else if io::stdin().is_terminal() {
+                io::stdin().read_line(&mut text)?;
+            } else {
+                io::stdin().read_to_string(&mut text)?;
+            }
+            // Python text mode normalizes CRLF and CR, retaining the newline.
+            if let Some(end) = text.find(['\r', '\n']) {
+                text.truncate(end);
+                text.push('\n');
+            }
+            if text.trim().is_empty() {
+                return Err(OptionUsage(
+                    "passphrase-file must specify a password in the first line of the file".into(),
+                )
+                .into());
+            }
+            Some(text)
+        }
+        (None, None) => passphrase()?,
+    };
+
+    let dir = match option(values, "output_dir") {
+        Some(path) => expand(path)?,
+        None => oci_home()?,
+    };
+    if !dir.as_os_str().is_empty() {
+        create_directory(&dir)?;
+    }
+    let name = option(values, "key_name").unwrap_or(DEFAULT_KEY);
+    let overwrite = option(values, "overwrite").is_some_and(crate::client::truthy);
+    let key = session::session_key(2048)?;
+    let public = key.to_public_key();
+    let pem = public.to_public_key_pem(LineEnding::LF)?;
+    write_key(
+        &dir.join(format!("{name}_public.pem")),
+        pem.as_bytes(),
+        "Public",
+        overwrite,
+    )?;
+    let pem = private_pem(&key, pass.as_deref().map(String::as_str))?;
+    write_key(
+        &dir.join(format!("{name}.pem")),
+        pem.as_bytes(),
+        "Private",
+        overwrite,
+    )?;
+    println!(
+        "Public key fingerprint: {}\n{UPLOAD}",
+        fingerprint(&public)?
+    );
     Ok(())
 }
