@@ -1389,6 +1389,51 @@ fn put_sends_no_request_when_local_file_metadata_cannot_be_read() {
     assert_eq!(fs::read(file).unwrap(), b"keep");
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn command_with_io_fault(fixture: &Path, variable: &str, path: &Path) -> Command {
+    let library = linux_io_fault::compile(fixture);
+    let mut command = Command::new("/usr/bin/env");
+    command
+        .arg(format!("LD_PRELOAD={}", library.display()))
+        .arg(format!("{variable}={}", path.display()))
+        .arg(env!("CARGO_BIN_EXE_roci"));
+    command
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn sync_download_preserves_files_when_applying_the_remote_timestamp_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let original = root.path().join("object");
+    let extra = root.path().join("extra");
+    fs::write(&original, b"old content").unwrap();
+    fs::write(&extra, b"keep").unwrap();
+    let faults = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_with_io_fault(
+            faults.path(),
+            "ROCI_TEST_FUTIMENS_PATH_PREFIX",
+            &root.path().join(".roci-download-"),
+        ),
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [
+                    {"name":"object","size":3,"timeModified":"2026-01-01T00:00:00Z"}
+                ]}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/object", 200, "new"),
+        ],
+    );
+    fails(&output, "Input/output error");
+    assert_eq!(fs::read(original).unwrap(), b"old content");
+    assert_eq!(fs::read(extra).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();

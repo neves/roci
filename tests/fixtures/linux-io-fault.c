@@ -93,3 +93,12 @@ int open64(const char *path, int flags, ...) {
     }
     return real_open64(path, flags);
 }
+
+int futimens(int fd, const struct timespec times[2]) {
+    if (matches_fd(fd, "ROCI_TEST_FUTIMENS_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_futimens)(int, const struct timespec *) = dlsym(RTLD_NEXT, "futimens");
+    return real_futimens(fd, times);
+}
