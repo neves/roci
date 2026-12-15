@@ -9,6 +9,11 @@ case "$1 $2" in
       bad-version) tag=v1.2 ;;
       noncanonical-version) tag=v01.2.3 ;;
       view-fail) echo 'release metadata unavailable' >&2; exit 1 ;;
+      already-updated)
+        tag=v$UPDATE_NEW
+        cp "$UPDATE_FIXTURE/roci" "$UPDATE_INSTALLED.next"
+        mv "$UPDATE_INSTALLED.next" "$UPDATE_INSTALLED"
+        ;;
       *) tag=v$UPDATE_NEW ;;
     esac
     draft=false
@@ -37,9 +42,13 @@ case "$1 $2" in
       *"--repo neves/roci --signer-workflow neves/roci/.github/workflows/release.yml --source-ref refs/tags/v$UPDATE_NEW --deny-self-hosted-runners") ;;
       *) exit 1 ;;
     esac
-    if [ "$UPDATE_MODE" = wrong-version ]; then
+    if [ "$UPDATE_MODE" = wrong-version ] || [ "$UPDATE_MODE" = version-exit ]; then
       tmp=$(mktemp -d)
-      printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci"
+      if [ "$UPDATE_MODE" = wrong-version ]; then
+        printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci"
+      else
+        printf '#!/bin/sh\nexit 4\n' > "$tmp/roci"
+      fi
       tar -czf "$3" -C "$tmp" roci
       rm -rf "$tmp"
     fi

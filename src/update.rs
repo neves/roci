@@ -89,7 +89,11 @@ fn update(check: bool) -> Result<()> {
         return Ok(());
     }
 
-    let (archive, member) = release_asset()?;
+    let (archive, member) = release_asset(
+        env::consts::OS,
+        env::consts::ARCH,
+        cfg!(target_env = "musl"),
+    )?;
     let directory = executable
         .parent()
         .ok_or("executable has no parent directory")?;
@@ -182,8 +186,8 @@ fn version_parts(text: &str) -> Result<[u32; 3]> {
     Ok([parse(major)?, parse(minor)?, parse(patch)?])
 }
 
-fn release_asset() -> Result<(String, &'static str)> {
-    let platform = match (env::consts::OS, env::consts::ARCH) {
+fn release_asset(os: &str, arch: &str, musl: bool) -> Result<(String, &'static str)> {
+    let platform = match (os, arch) {
         ("linux", "x86_64") => "linux-x64",
         ("linux", "aarch64") => "linux-arm64",
         ("macos", "x86_64") => "darwin-x64",
@@ -191,12 +195,8 @@ fn release_asset() -> Result<(String, &'static str)> {
         ("windows", "x86_64") => "windows-x64",
         (os, arch) => return Err(format!("no release for {os}/{arch}").into()),
     };
-    let suffix = if cfg!(target_env = "musl") {
-        "-musl"
-    } else {
-        ""
-    };
-    let binary = if cfg!(windows) { "roci.exe" } else { "roci" };
+    let suffix = if musl { "-musl" } else { "" };
+    let binary = if os == "windows" { "roci.exe" } else { "roci" };
     Ok((format!("roci-{platform}{suffix}.tar.gz"), binary))
 }
 
@@ -321,5 +321,52 @@ fn replace(executable: &Path, candidate: &Path) -> Result<()> {
     {
         fs::rename(candidate, executable)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_archives_match_supported_targets() {
+        for (os, arch, musl, asset, member) in [
+            ("linux", "x86_64", false, "linux-x64", "roci"),
+            ("linux", "x86_64", true, "linux-x64-musl", "roci"),
+            ("linux", "aarch64", false, "linux-arm64", "roci"),
+            ("linux", "aarch64", true, "linux-arm64-musl", "roci"),
+            ("macos", "x86_64", false, "darwin-x64", "roci"),
+            ("macos", "aarch64", false, "darwin-arm64", "roci"),
+            ("windows", "x86_64", false, "windows-x64", "roci.exe"),
+        ] {
+            assert_eq!(
+                release_asset(os, arch, musl).unwrap(),
+                (format!("roci-{asset}.tar.gz"), member)
+            );
+        }
+        assert_eq!(
+            release_asset("windows", "aarch64", false)
+                .unwrap_err()
+                .to_string(),
+            "no release for windows/aarch64"
+        );
+    }
+
+    #[test]
+    fn recognizes_nix_and_system_install_paths() {
+        for (path, manager) in [
+            ("/nix/store/pkg-roci/bin/roci", "Nix"),
+            ("/usr/bin/roci", "your system package manager"),
+        ] {
+            assert_eq!(package_manager(Path::new(path)), Some(manager));
+        }
+    }
+
+    #[test]
+    fn missing_release_tool_reports_which_step_failed() {
+        let fixture = tempfile::tempdir().unwrap();
+        let mut command = Command::new(fixture.path().join("missing-tool"));
+        let error = require_success(&mut command, "extract release binary").unwrap_err();
+        assert!(error.to_string().starts_with("extract release binary:"));
     }
 }

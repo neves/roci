@@ -20,19 +20,26 @@ fn version_after_current() -> String {
     format!("{prefix}.{}", patch.parse::<u32>().unwrap() + 1)
 }
 
-fn invoke(path: &Path, fixture: &Path, mode: &str, flags: &[&str]) -> Output {
+fn update_command(path: &Path, fixture: &Path, mode: &str) -> Command {
     let search = std::env::join_paths(
         std::iter::once(fixture.join("bin"))
             .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
     )
     .unwrap();
-    Command::new(path)
+    let mut command = Command::new(path);
+    command
         .env("PATH", search)
         .env("UPDATE_FIXTURE", fixture)
+        .env("UPDATE_INSTALLED", path)
         .env("UPDATE_MODE", mode)
         .env("UPDATE_CURRENT", env!("CARGO_PKG_VERSION"))
         .env("UPDATE_NEW", version_after_current())
-        .arg("update")
+        .arg("update");
+    command
+}
+
+fn invoke(path: &Path, fixture: &Path, mode: &str, flags: &[&str]) -> Output {
+    update_command(path, fixture, mode)
         .args(flags)
         .output()
         .unwrap()
@@ -48,6 +55,13 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
     executable(&installed, &original);
     executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
+
+    let output = update_command(&installed, fixture, "ok")
+        .env("PATH", fixture.join("missing-tools"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("run GitHub CLI (gh)"));
 
     {
         let lock = fs::File::create(bin.join(".roci.update.lock")).unwrap();
@@ -115,6 +129,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         ("bad-digest", &[][..], 1, "checksum mismatch"),
         ("attest-fail", &[][..], 1, "attestation"),
         ("wrong-version", &[][..], 1, "does not report"),
+        ("version-exit", &[][..], 1, "does not report its version"),
         ("missing-archive", &[][..], 1, "roci-"),
         ("ok", &[][..], 0, "Updated roci"),
     ] {
@@ -137,6 +152,32 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
             .stdout,
         format!("{}\n", version_after_current()).as_bytes()
     );
+
+    executable(&installed, &original);
+    let output = invoke(&installed, fixture, "already-updated", &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("up to date"));
+    assert_eq!(fs::read(&installed).unwrap(), new.as_bytes());
+}
+
+#[test]
+fn detects_managed_installs_in_configured_directories() {
+    let fixture = TempDir::new().unwrap();
+    let manager_root = fixture.path().join("custom-package-dir");
+    fs::create_dir(&manager_root).unwrap();
+    let installed = manager_root.join("roci");
+    let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
+    executable(&installed, &original);
+
+    let result = update_command(&installed, fixture.path(), "view-fail")
+        .env_remove("SCOOP")
+        .env_remove("SCOOP_GLOBAL")
+        .env("MISE_DATA_DIR", &manager_root)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Use mise to update"));
+    assert_eq!(fs::read(&installed).unwrap(), original);
 }
 
 #[test]
