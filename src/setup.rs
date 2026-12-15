@@ -794,6 +794,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn missing_passphrase_file_has_a_stable_cli_diagnostic() {
+        let error = passphrase_file_error("fixture", io::ErrorKind::NotFound.into());
+        assert_eq!(
+            error.to_string(),
+            "Invalid value for '--passphrase-file': 'fixture': No such file or directory"
+        );
+    }
+
+    #[test]
     fn key_pair_publication_rejects_an_unencodable_private_key() {
         let directory = tempfile::tempdir().unwrap();
         let public = directory.path().join("key_public.pem");
