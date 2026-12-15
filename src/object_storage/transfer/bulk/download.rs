@@ -642,12 +642,8 @@ fn content_length(response: &ureq::Response) -> Option<u64> {
 
 fn copy(response: ureq::Response, file: &mut fs::File, expected: Option<u64>) -> Result<()> {
     let expected = expected.or_else(|| content_length(&response));
-    let mut body = response.into_reader();
-    let received = if let Some(size) = expected {
-        io::copy(&mut (&mut body).take(size.saturating_add(1)), file)?
-    } else {
-        io::copy(&mut body, file)?
-    };
+    let limit = expected.map_or(u64::MAX, |size| size.saturating_add(1));
+    let received = io::copy(&mut response.into_reader().take(limit), file)?;
     if expected.is_some_and(|size| size != received) {
         return Err("Object Storage returned an unexpected download length".into());
     }

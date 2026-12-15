@@ -1647,6 +1647,35 @@ fn multipart_put_does_not_send_a_part_when_its_local_md5_cannot_be_read() {
 }
 
 #[test]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn bulk_download_keeps_the_old_file_when_writing_the_replacement_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("object");
+    fs::write(&file, b"keep").unwrap();
+    let faults = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_with_io_fault(
+            faults.path(),
+            "ROCI_TEST_WRITE_PATH_PREFIX",
+            &root.path().join(".roci-download-"),
+        ),
+        &["bulk-download", "--dest-dir", ".", "--overwrite"],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [{"name": "object", "size": 3}]}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/object", 200, "new"),
+        ],
+    );
+    fails(&output, "Input/output error");
+    assert_eq!(fs::read(file).unwrap(), b"keep");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
     let error = |method, path| Step::json(method, path, 403, json!({"message": "read refused"}));
