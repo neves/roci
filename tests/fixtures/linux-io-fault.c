@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +23,13 @@ static int matches_fd(int fd) {
 
 ssize_t write(int fd, const void *buffer, size_t length) {
     if (matches_fd(fd)) {
-        errno = EIO;
-        return -1;
+        static _Atomic unsigned long calls;
+        const char *when = getenv("ROCI_TEST_WRITE_FAILURE_CALL");
+        unsigned long occurrence = when == NULL ? 1 : strtoul(when, NULL, 10);
+        if (atomic_fetch_add(&calls, 1) + 1 == occurrence) {
+            errno = EIO;
+            return -1;
+        }
     }
     ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
     return real_write(fd, buffer, length);
