@@ -256,6 +256,28 @@ fn bulk_upload_filters_nested_files_and_sends_binary_data_with_the_object_prefix
 }
 
 #[test]
+fn bulk_download_filters_treat_repeated_stars_as_one_wildcard() {
+    let directory = tempfile::tempdir().unwrap();
+    for (flag, expected) in [
+        ("--include", "report.txt\nreport-2026.txt\n"),
+        ("--exclude", "other.txt\n"),
+    ] {
+        let mut command = command("os object bulk-download -ns store -bn demo --dry-run");
+        command.args([flag, "report**.txt", "--dest-dir"]);
+        command.arg(directory.path());
+        let output = run_steps(
+            &mut command,
+            &[
+                json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                "reply":{"objects":[{"name":"report.txt"},{"name":"report-2026.txt"},{"name":"other.txt"}]}}),
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    }
+}
+
+#[test]
 fn bulk_download_follows_listing_cursors_and_keeps_the_prefix_in_local_paths() {
     let directory = tempfile::tempdir().unwrap();
     let dest = directory.path().join("new");
@@ -464,6 +486,52 @@ fn sync_download_strips_the_prefix_and_preserves_current_archived_and_excluded_f
         report["deleted-files"],
         json!([dest.path().join("obsolete.txt")])
     );
+}
+
+#[test]
+fn sync_download_conflict_preserves_the_directory_and_suppresses_deletions() {
+    let dest = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dest.path().join("collision")).unwrap();
+    let child = dest.path().join("collision/keep.txt");
+    let unrelated = dest.path().join("unrelated.txt");
+    std::fs::write(&child, b"keep").unwrap();
+    std::fs::write(&unrelated, b"unrelated").unwrap();
+    let mut command = command("os object sync -ns store -bn demo --delete --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[{"name":"collision","size":3}]}}),
+        ],
+    );
+    assert_eq!(std::fs::read(child).unwrap(), b"keep");
+    assert_eq!(std::fs::read(unrelated).unwrap(), b"unrelated");
+    assert!(!output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["download-failures"]["collision"].is_string());
+    assert_eq!(report["deleted-files"], json!([]));
+}
+
+#[test]
+fn sync_download_delete_preserves_filtered_out_empty_directories() {
+    let dest = tempfile::tempdir().unwrap();
+    let keep = dest.path().join("keep");
+    let remove = dest.path().join("remove");
+    std::fs::create_dir(&keep).unwrap();
+    std::fs::create_dir(&remove).unwrap();
+    let mut command = command("os object sync -ns store -bn demo --delete --exclude keep/ --dest-dir");
+    command.arg(dest.path());
+    let output = run_steps(
+        &mut command,
+        &[
+            json!({"path":"/n/store/b/demo/o?limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+            "reply":{"objects":[]}}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert!(keep.is_dir());
+    assert!(!remove.exists());
 }
 
 #[test]

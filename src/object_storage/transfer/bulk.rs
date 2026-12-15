@@ -97,11 +97,7 @@ impl Filter {
                 .get(name)
                 .into_iter()
                 .flatten()
-                .map(|pattern| {
-                    Pattern::new(pattern).unwrap_or_else(|_| {
-                        Pattern::new(&Pattern::escape(pattern)).expect("escaped glob")
-                    })
-                })
+                .map(|pattern| fnmatch_pattern(pattern))
                 .collect()
         };
         if values.contains_key("include") && values.contains_key("exclude") {
@@ -121,24 +117,54 @@ impl Filter {
     }
 
     fn allows(&self, name: &str, prefix: Option<&str>) -> bool {
-        let options = MatchOptions {
-            case_sensitive: !cfg!(windows),
-            require_literal_separator: false,
-            require_literal_leading_dot: false,
-        };
         let alternate = prefix
             .filter(|prefix| prefix.contains('/'))
             .and_then(|prefix| {
                 let separator = if prefix.ends_with('/') { "" } else { "/" };
                 name.strip_prefix(prefix)?.strip_prefix(separator)
             });
-        let matches = |pattern: &Pattern| {
-            pattern.matches_with(name, options)
-                || alternate.is_some_and(|name| pattern.matches_with(name, options))
+        match alternate {
+            Some(alternate) => self.allows_names(&[name, alternate]),
+            None => self.allows_names(&[name]),
+        }
+    }
+
+    fn allows_names(&self, names: &[&str]) -> bool {
+        let options = MatchOptions {
+            case_sensitive: !cfg!(windows),
+            require_literal_separator: false,
+            require_literal_leading_dot: false,
         };
+        let matches = |pattern: &Pattern| names.iter().any(|name| pattern.matches_with(name, options));
         (self.include.is_empty() || self.include.iter().any(matches))
             && !self.exclude.iter().any(matches)
     }
+}
+
+fn fnmatch_pattern(pattern: &str) -> Pattern {
+    let mut normalized = String::with_capacity(pattern.len());
+    let mut chars = pattern.chars().peekable();
+    while let Some(ch) = chars.next() {
+        normalized.push(ch);
+        match ch {
+            // Python fnmatch treats consecutive stars as one wildcard, even
+            // when they form a path component.
+            '*' => while chars.next_if_eq(&'*').is_some() {},
+            '[' => {
+                normalized.extend(chars.next_if_eq(&'!'));
+                normalized.extend(chars.next());
+                for member in chars.by_ref() {
+                    normalized.push(member);
+                    if member == ']' {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Pattern::new(&normalized)
+        .unwrap_or_else(|_| Pattern::new(&Pattern::escape(pattern)).expect("escaped glob"))
 }
 
 fn operation_workers(values: &Values) -> Result<usize> {

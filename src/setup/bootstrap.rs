@@ -134,7 +134,7 @@ fn decode(response: ureq::Response) -> Result<Value> {
     Ok(serde_json::from_str(&response.into_string()?)?)
 }
 
-fn replace_key(client: &Identity, key_path: &[&str]) -> Result<bool> {
+fn replace_key(client: &Identity, key_path: &[&str], config: &Config) -> Result<bool> {
     let keys = decode(client.request("GET", key_path, "list_api_keys", None)?)?;
     let keys = keys.as_array().ok_or("Invalid API key listing")?;
     println!("ApiKey limit has been reached for this user account.");
@@ -164,6 +164,7 @@ fn replace_key(client: &Identity, key_path: &[&str]) -> Result<bool> {
         }
         println!("Error: The two entered values do not match.");
     };
+    config.ensure_current()?;
     let mut path = key_path.to_vec();
     path.push(&fingerprint);
     client.request("DELETE", &path, "delete_api_key", None)?;
@@ -351,7 +352,7 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     let upload = || client.request("POST", &path, "upload_api_key", Some(&body));
     match upload() {
         Err(error) if error.is::<KeyLimit>() => {
-            if !replace_key(&client, &path)? {
+            if !replace_key(&client, &path, &config)? {
                 return Ok(());
             }
             upload()?;

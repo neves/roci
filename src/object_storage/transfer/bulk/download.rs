@@ -142,6 +142,17 @@ fn run(
                     continue;
                 }
             };
+            if sync
+                && state
+                    .as_ref()
+                    .is_some_and(|state| state.is_dir() != object.name.ends_with('/'))
+            {
+                summary.failures.insert(
+                    object.name,
+                    format!("File/directory conflict at {}", root.path.join(path).display()),
+                );
+                continue;
+            }
             if !destinations.insert(path_key(&path)) {
                 summary.failures.insert(
                     object.name,
@@ -446,7 +457,9 @@ impl LocalDeletion<'_> {
             let kind = entry.file_type()?;
             if kind.is_dir() {
                 let child_empty = self.visit(&path)?;
-                let can_remove = child_empty && !self.protected.contains(&path_key(&path));
+                let can_remove = child_empty
+                    && !self.protected.contains(&path_key(&path))
+                    && self.allows(&path, true)?;
                 if can_remove {
                     self.remove(&path, true)?;
                 } else {
@@ -454,9 +467,7 @@ impl LocalDeletion<'_> {
                 }
             } else if kind.is_file()
                 && !self.protected.contains(&path_key(&path))
-                && self
-                    .filter
-                    .allows(&upload::object_path(Path::new(""), &path)?, None)
+                && self.allows(&path, false)?
             {
                 self.remove(&path, false)?;
             } else {
@@ -465,6 +476,18 @@ impl LocalDeletion<'_> {
             }
         }
         Ok(empty)
+    }
+
+    fn allows(&self, path: &Path, directory: bool) -> Result<bool> {
+        if !self.filter.filtered() {
+            return Ok(true);
+        }
+        let relative = upload::object_path(Path::new(""), path)?;
+        Ok(if directory {
+            self.filter.allows_names(&[&relative, &format!("{relative}/")])
+        } else {
+            self.filter.allows_names(&[&relative])
+        })
     }
 
     fn remove(&mut self, path: &Path, directory: bool) -> Result<()> {

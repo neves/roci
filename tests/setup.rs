@@ -166,6 +166,31 @@ fn keys_reads_the_first_passphrase_line_and_writes_a_matching_pair() {
     }
 }
 
+#[test]
+fn keys_keeps_the_existing_pair_when_either_overwrite_is_declined() {
+    let home = tempfile::tempdir().unwrap();
+    let public = home.path().join("work_public.pem");
+    let private = home.path().join("work.pem");
+    fs::write(&public, "old public").unwrap();
+    fs::write(&private, "old private").unwrap();
+    let args = ["keys", "--key-name", "work", "--output-dir", "."];
+
+    for answers in ["N/A\nN/A\nn\n", "N/A\nN/A\ny\nn\n"] {
+        let out = setup(home.path(), &args, answers);
+        assert!(out.status.success(), "{out:?}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("do you want to overwrite?"));
+        assert!(!stdout.contains("key written") && !stdout.contains("fingerprint"));
+        assert_eq!(fs::read_to_string(&public).unwrap(), "old public");
+        assert_eq!(fs::read_to_string(&private).unwrap(), "old private");
+    }
+    fs::remove_file(&public).unwrap();
+    let out = setup(home.path(), &args, "N/A\nN/A\nn\n");
+    assert!(out.status.success(), "{out:?}");
+    assert!(!public.exists());
+    assert_eq!(fs::read_to_string(private).unwrap(), "old private");
+}
+
 #[cfg(unix)]
 #[test]
 fn autocomplete_installs_idempotent_working_bash_completion() {

@@ -26,7 +26,12 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             "replace",
             format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
         ),
+        ("passphrase-aborted", String::new()),
         ("deny", "N/A\nN/A\n".to_owned()),
+        (
+            "config-changed-before-delete",
+            format!("N/A\nN/A\n{FINGERPRINT}\n{FINGERPRINT}\n"),
+        ),
         ("config-changed", "N/A\nN/A\n".to_owned()),
     ] {
         let home = tempfile::tempdir().unwrap();
@@ -37,7 +42,10 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             "[BOOT]\nkey_file={}\n[OTHER]\nregion=us-ashburn-1\n",
             old_key.display()
         );
-        if matches!(mode, "replace" | "config-changed") {
+        if matches!(
+            mode,
+            "replace" | "config-changed" | "config-changed-before-delete"
+        ) {
             fs::create_dir_all(&keys).unwrap();
             fs::write(&old_key, "previous key").unwrap();
             fs::write(&config, &old_config).unwrap();
@@ -125,25 +133,30 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 "POST",
                 api_keys.as_str(),
                 match mode {
-                    "replace" => 409,
+                    "replace" | "config-changed-before-delete" => 409,
                     "deny" => 403,
                     _ => 200,
                 },
                 match mode {
-                    "replace" => retry,
+                    "replace" | "config-changed-before-delete" => retry,
                     "deny" => json!({"code":"NotAuthorized","message":"Fixture denied"}),
                     _ => json!({}),
                 },
             ),
         ];
+        if mode == "passphrase-aborted" {
+            exchanges.truncate(1);
+        }
+        if matches!(mode, "replace" | "config-changed-before-delete") {
+            exchanges.push((
+                "GET",
+                api_keys.as_str(),
+                200,
+                json!([{"fingerprint":FINGERPRINT,"timeCreated":"2026-01-02T03:04:05Z"}]),
+            ));
+        }
         if mode == "replace" {
             exchanges.extend([
-                (
-                    "GET",
-                    api_keys.as_str(),
-                    200,
-                    json!([{"fingerprint":FINGERPRINT,"timeCreated":"2026-01-02T03:04:05Z"}]),
-                ),
                 ("DELETE", deleted.as_str(), 204, Value::Null),
                 ("POST", api_keys.as_str(), 200, json!({})),
             ]);
@@ -200,7 +213,9 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, public_der.as_bytes())
                 .verify(signing_string.as_bytes(), &signature)
                 .unwrap();
-            if mode == "config-changed" && method == "POST" {
+            if (mode == "config-changed" && method == "POST")
+                || (mode == "config-changed-before-delete" && target == api_keys && method == "GET")
+            {
                 fs::write(&config, format!("{old_config}# concurrent edit\n")).unwrap();
             }
             request
@@ -210,9 +225,17 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 .unwrap();
         }
 
+        drop(server);
         stdout.read_to_string(&mut text).unwrap();
         let out = child.wait_with_output().unwrap();
         assert!(!text.contains(&token));
+        if mode == "passphrase-aborted" {
+            assert_eq!(out.status.code(), Some(1));
+            assert!(String::from_utf8_lossy(&out.stderr).contains("Abort"));
+            assert!(!config.exists());
+            assert!(!keys.exists());
+            continue;
+        }
         if mode == "deny" {
             assert_eq!(out.status.code(), Some(1));
             assert!(String::from_utf8_lossy(&out.stderr).contains("ServiceError:"));
@@ -220,7 +243,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             assert_eq!(fs::read_dir(keys).unwrap().count(), 0);
             continue;
         }
-        if mode == "config-changed" {
+        if matches!(mode, "config-changed" | "config-changed-before-delete") {
             assert_eq!(out.status.code(), Some(1));
             assert!(
                 String::from_utf8_lossy(&out.stderr).contains("Config file changed during setup")
@@ -230,6 +253,11 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
                 format!("{old_config}# concurrent edit\n")
             );
             assert_eq!(fs::read_to_string(old_key).unwrap(), "previous key");
+            if mode == "config-changed-before-delete" {
+                assert_eq!(fs::read_dir(keys).unwrap().count(), 1);
+                assert!(!text.contains("Deleted Api key"));
+                continue;
+            }
             let key_dir = fs::read_dir(keys)
                 .unwrap()
                 .map(|entry| entry.unwrap().path())

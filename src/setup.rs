@@ -235,23 +235,91 @@ fn private_pem(key: &RsaPrivateKey, pass: Option<&str>) -> Result<Zeroizing<Stri
     Ok(pem)
 }
 
-fn write_key(path: &Path, data: &[u8], kind: &str, overwrite: bool) -> Result<bool> {
-    let replace = path.is_file();
-    if replace
-        && !overwrite
-        && !confirm(
-            &format!(
-                "File {} already exists, do you want to overwrite?",
-                path.display()
-            ),
-            false,
-        )?
-    {
-        return Ok(false);
+fn key_exists(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => Ok(true),
+        Ok(_) => Err(format!("Expected a regular key file at {}", path.display()).into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    private_file(path, data, replace || overwrite)?;
-    println!("{kind} key written to: {}", path.display());
-    Ok(true)
+}
+
+fn confirm_key(path: &Path, exists: bool, overwrite: bool) -> Result<bool> {
+    if !exists || overwrite {
+        return Ok(true);
+    }
+    confirm(
+        &format!(
+            "File {} already exists, do you want to overwrite?",
+            path.display()
+        ),
+        false,
+    )
+}
+
+fn write_key_pair(
+    public_path: &Path,
+    private_path: &Path,
+    key: &RsaPrivateKey,
+    pass: Option<&str>,
+    [public_exists, private_exists]: [bool; 2],
+) -> Result<()> {
+    // Use one lock per directory because one pair's public path can be another pair's private path.
+    let lock_path = private_path.with_file_name(".roci-setup-keys.lock");
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)?;
+    lock.try_lock()
+        .map_err(|error| format!("Could not lock {}: {error}", lock_path.display()))?;
+    if [key_exists(public_path)?, key_exists(private_path)?] != [public_exists, private_exists] {
+        return Err("Key files changed during setup".into());
+    }
+
+    let public_pem = key.to_public_key().to_public_key_pem(LineEnding::LF)?;
+    let private_pem = private_pem(key, pass)?;
+    let public = stage_file(public_path, public_pem.as_bytes())?;
+    let private = stage_file(private_path, private_pem.as_bytes())?;
+    let previous_public = if public_exists {
+        let backup = stage_file(public_path, &fs::read(public_path)?)?;
+        backup
+            .as_file()
+            .set_permissions(fs::metadata(public_path)?.permissions())?;
+        Some(backup)
+    } else {
+        None
+    };
+    publish_file(public, public_path, public_exists)?;
+    if let Err(error) = publish_file(private, private_path, private_exists) {
+        let restored: Result<()> = match previous_public {
+            Some(backup) => {
+                let path = backup.path().to_owned();
+                let mut backup = backup;
+                backup.disable_cleanup(true);
+                backup.persist(public_path).map(drop).map_err(|error| {
+                    format!(
+                        "{} (previous public key saved at {})",
+                        error.error,
+                        path.display()
+                    )
+                    .into()
+                })
+            }
+            None => fs::remove_file(public_path).map_err(Into::into),
+        };
+        restored.map_err(|restore| {
+            format!(
+                "Could not write {} ({error}) or restore {} ({restore})",
+                private_path.display(),
+                public_path.display()
+            )
+        })?;
+        return Err(error);
+    }
+    println!("Public key written to: {}", public_path.display());
+    println!("Private key written to: {}", private_path.display());
+    Ok(())
 }
 
 fn validate_profile(name: &str) -> Result<()> {
@@ -397,24 +465,26 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
     let public_path = dir.join(format!("{name}_public.pem"));
     let path = dir.join(format!("{name}.pem"));
     let key = session::session_key(2048)?;
-    let public = key.to_public_key();
     create_directory(&dir)?;
-    if !write_key(
-        &public_path,
-        public.to_public_key_pem(LineEnding::LF)?.as_bytes(),
-        "Public",
-        false,
-    )? {
+    let public_exists = key_exists(&public_path)?;
+    let private_exists = key_exists(&path)?;
+    if !confirm_key(&public_path, public_exists, false)? {
         return Ok(None);
     }
     let pass = passphrase()?;
-    let pem = private_pem(&key, pass.as_deref().map(String::as_str))?;
-    if !write_key(&path, pem.as_bytes(), "Private", false)? {
+    if !confirm_key(&path, private_exists, false)? {
         return Ok(None);
     }
+    write_key_pair(
+        &public_path,
+        &path,
+        &key,
+        pass.as_deref().map(String::as_str),
+        [public_exists, private_exists],
+    )?;
     Ok(Some(SigningKey {
         path,
-        fingerprint: fingerprint(&public)?,
+        fingerprint: fingerprint(&key.to_public_key())?,
         pass,
     }))
 }
@@ -516,15 +586,21 @@ impl Config {
             text.push('\n');
         }
         create_directory(self.path.parent().unwrap())?;
+        self.ensure_current()?;
         stage_file(&self.path, text.as_bytes())
     }
 
-    fn publish(&self, stage: tempfile::NamedTempFile) -> Result<()> {
+    fn ensure_current(&self) -> Result<()> {
         if read_config(&self.path)? != self.existing {
             return Err(
                 format!("Config file changed during setup: {}", self.path.display()).into(),
             );
         }
+        Ok(())
+    }
+
+    fn publish(&self, stage: tempfile::NamedTempFile) -> Result<()> {
+        self.ensure_current()?;
         publish_file(stage, &self.path, self.existing.is_some())
     }
 }
@@ -628,25 +704,26 @@ pub fn keys(values: &Values) -> Result<()> {
     }
     let name = option(values, "key_name").unwrap_or(DEFAULT_KEY);
     let overwrite = option(values, "overwrite").is_some_and(crate::client::truthy);
+    let public = dir.join(format!("{name}_public.pem"));
+    let private = dir.join(format!("{name}.pem"));
+    let public_exists = key_exists(&public)?;
+    let private_exists = key_exists(&private)?;
+    if !confirm_key(&public, public_exists, overwrite)?
+        || !confirm_key(&private, private_exists, overwrite)?
+    {
+        return Ok(());
+    }
     let key = session::session_key(2048)?;
-    let public = key.to_public_key();
-    let pem = public.to_public_key_pem(LineEnding::LF)?;
-    write_key(
-        &dir.join(format!("{name}_public.pem")),
-        pem.as_bytes(),
-        "Public",
-        overwrite,
-    )?;
-    let pem = private_pem(&key, pass.as_deref().map(String::as_str))?;
-    write_key(
-        &dir.join(format!("{name}.pem")),
-        pem.as_bytes(),
-        "Private",
-        overwrite,
+    write_key_pair(
+        &public,
+        &private,
+        &key,
+        pass.as_deref().map(String::as_str),
+        [public_exists, private_exists],
     )?;
     println!(
         "Public key fingerprint: {}\n{UPLOAD}",
-        fingerprint(&public)?
+        fingerprint(&key.to_public_key())?
     );
     Ok(())
 }
