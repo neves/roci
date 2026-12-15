@@ -161,7 +161,10 @@ mod tests {
     }
     #[test]
     fn refresh_preserves_other_profiles_and_protects_files() {
-        let home = tempfile::tempdir().unwrap();
+        let home = tempfile::Builder::new()
+            .prefix("old-session-")
+            .tempdir()
+            .unwrap();
         let config = home.path().join("config");
         let root = home.path().join("sessions");
         fs::write(&config,"# retained\n[DEFAULT]\nregion=phx\n[work]\nkey_file=old\npass_phrase=old\n[other]\nuser=stays\n").unwrap();
@@ -172,15 +175,22 @@ mod tests {
         let text = fs::read_to_string(&config).unwrap();
         assert!(text.contains("[DEFAULT]\nregion=phx"));
         assert!(text.contains("[other]\nuser=stays"));
-        assert!(!text.contains("old"));
         assert!(text.contains("region=us-ashburn-1"));
         assert_eq!(text.matches("[work]").count(), 1);
         let profile = root.join("work");
+        let private = profile.join("oci_api_key.pem");
+        let key_entry = format!("key_file={}", private.display());
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.starts_with("key_file="))
+                .collect::<Vec<_>>(),
+            [key_entry.as_str()]
+        );
+        assert!(!text.lines().any(|line| line.starts_with("pass_phrase=")));
         assert_eq!(
             fs::read_to_string(profile.join("token")).unwrap(),
             "test-token"
         );
-        let private = profile.join("oci_api_key.pem");
         let pem = fs::read_to_string(&private).unwrap();
         assert!(pem.ends_with("OCI_API_KEY"));
         assert_eq!(
