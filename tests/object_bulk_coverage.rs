@@ -677,6 +677,15 @@ fn bulk_download_leaves_the_old_file_when_confirmation_cannot_be_read() {
     assert_eq!(fs::read(file).unwrap(), b"keep");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_download_reports_failure_to_create_its_destination() {
+    let missing = format!("/proc/roci-test-{}", uuid::Uuid::new_v4());
+    let output = run(&["bulk-download", "--dest-dir", &missing], None, "", vec![]);
+    fails(&output, "No such file");
+    assert!(!Path::new(&missing).exists());
+}
+
 fn check_body(request: &mut Request, expected: &[u8]) {
     let mut body = Vec::new();
     request.as_reader().read_to_end(&mut body).unwrap();
@@ -1079,6 +1088,25 @@ fn bulk_upload_preserves_failures_when_source_changes_during_preflight() {
         ],
     );
     fails(&output, "source shrank during transfer");
+}
+
+#[cfg(unix)]
+#[test]
+fn bulk_upload_reports_a_source_that_stops_being_a_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    fs::create_dir(&source).unwrap();
+    let output = run(
+        &["bulk-upload", "--src-dir", "source", "--overwrite"],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({})).check(|_| {
+            fs::remove_dir(&source).unwrap();
+            fs::write(&source, b"replacement").unwrap();
+        })],
+    );
+    fails(&output, "Not a directory");
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
 }
 
 #[test]

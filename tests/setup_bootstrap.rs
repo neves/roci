@@ -44,6 +44,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
         ),
         ("passphrase-aborted", String::new()),
         ("subscriptions-denied", "N/A\nN/A\n".to_owned()),
+        ("subscriptions-malformed", "N/A\nN/A\n".to_owned()),
         ("invalid-identity-endpoint", "N/A\nN/A\n".to_owned()),
         ("missing-home-region", "N/A\nN/A\n".to_owned()),
         ("key-directory-blocked", "N/A\nN/A\n".to_owned()),
@@ -208,6 +209,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             mode,
             "passphrase-aborted"
                 | "subscriptions-denied"
+                | "subscriptions-malformed"
                 | "missing-home-region"
                 | "key-directory-blocked"
                 | "config-location-blocked"
@@ -330,10 +332,13 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             } else if mode == "config-location-blocked" {
                 fs::create_dir_all(&config).unwrap();
             }
+            let body = if mode == "subscriptions-malformed" {
+                "{".to_owned()
+            } else {
+                reply.to_string()
+            };
             request
-                .respond(
-                    tiny_http::Response::from_string(reply.to_string()).with_status_code(status),
-                )
+                .respond(tiny_http::Response::from_string(body).with_status_code(status))
                 .unwrap();
         }
 
@@ -347,6 +352,7 @@ fn bootstrap_exchanges_browser_login_for_api_signing_credentials() {
             | "deletion-denied"
             | "replacement-denied" => Some("Fixture denied"),
             "missing-home-region" => Some("No home region"),
+            "subscriptions-malformed" => Some("EOF while parsing"),
             "invalid-identity-endpoint" => Some("expected an HTTPS origin"),
             "key-directory-blocked" => Some("Not a directory"),
             "config-location-blocked" => Some("Is a directory"),
@@ -539,20 +545,28 @@ fn bootstrap_rejects_an_invalid_default_profile_before_using_a_custom_config() {
     let _port = LOGIN_PORT.lock().unwrap();
     let home = tempfile::tempdir().unwrap();
     fs::create_dir(home.path().join(".oci")).unwrap();
-    fs::write(home.path().join(".oci/config"), "missing header").unwrap();
-    let output = command(home.path())
-        .args([
-            "setup",
-            "bootstrap",
-            "--config-location",
-            "custom-config",
-            "--region",
-            "us-phoenix-1",
-        ])
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("MissingSectionHeaderError"));
-    assert!(!home.path().join("custom-config").exists());
+    for (data, error) in [
+        (&b"missing header"[..], "MissingSectionHeaderError"),
+        (&b"\xff"[..], "valid UTF-8"),
+    ] {
+        fs::write(home.path().join(".oci/config"), data).unwrap();
+        let output = command(home.path())
+            .args([
+                "setup",
+                "bootstrap",
+                "--config-location",
+                "custom-config",
+                "--region",
+                "us-phoenix-1",
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(error),
+            "{output:?}"
+        );
+        assert!(!home.path().join("custom-config").exists());
+    }
 }

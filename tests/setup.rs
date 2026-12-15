@@ -302,6 +302,63 @@ fn keys_keeps_the_existing_pair_when_either_overwrite_is_declined() {
 
 #[cfg(unix)]
 #[test]
+fn keys_rechecks_both_files_after_overwrite_confirmation() {
+    use std::io::{BufReader, Read};
+
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path();
+    let public = path.join("oci_api_key_public.pem");
+    let private = path.join("oci_api_key.pem");
+    for changed in [&public, &private] {
+        fs::write(&public, b"existing public").unwrap();
+        fs::write(&private, b"existing private").unwrap();
+        let mut child = fixture_command(path)
+            .args([
+                "setup",
+                "keys",
+                "--output-dir",
+                ".",
+                "--passphrase",
+                "fixture",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        for key in [&public, &private] {
+            let name = key.file_name().unwrap().to_str().unwrap();
+            let mut text = Vec::new();
+            while !text.ends_with(b"[y/N]: ") {
+                let mut byte = [0];
+                stdout.read_exact(&mut byte).unwrap();
+                text.push(byte[0]);
+            }
+            assert!(String::from_utf8_lossy(&text).contains(name));
+            if key == &private {
+                fs::remove_file(changed).unwrap();
+                fs::create_dir(changed).unwrap();
+            }
+            stdin.write_all(b"y\n").unwrap();
+        }
+        drop(stdin);
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Expected a regular key file"));
+        assert!(changed.is_dir());
+        if changed == &public {
+            assert_eq!(fs::read(&private).unwrap(), b"existing private");
+        } else {
+            assert_eq!(fs::read(&public).unwrap(), b"existing public");
+        }
+        fs::remove_dir(changed).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn autocomplete_installs_idempotent_working_bash_completion() {
     let executable = env!("CARGO_BIN_EXE_roci");
     let home = tempfile::tempdir().unwrap();
