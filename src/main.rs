@@ -84,6 +84,9 @@ use std::{env, process::ExitCode};
 const REFERENCE_VERSION: &str = "3.98.0";
 
 fn main() -> ExitCode {
+    if setup::autocomplete::complete() {
+        return ExitCode::SUCCESS;
+    }
     let mut invocation = match parser::scan(env::args().skip(1)) {
         Ok(parsed) => parsed,
         Err(err) => {
@@ -192,6 +195,9 @@ fn main() -> ExitCode {
     }
     if path == "setup keys" {
         return setup::run(&display, setup::keys(&values));
+    }
+    if path == "setup autocomplete" {
+        return setup::run(&display, setup::autocomplete::install());
     }
     let mut operations = operation::registry();
     if let Some(known) = leaf {

@@ -165,3 +165,44 @@ fn keys_reads_the_first_passphrase_line_and_writes_a_matching_pair() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn autocomplete_installs_idempotent_working_bash_completion() {
+    let executable = env!("CARGO_BIN_EXE_roci");
+    let home = tempfile::tempdir().unwrap();
+    let profile = home.path().join(".bashrc");
+    fs::write(&profile, "# keep this line\n").unwrap();
+    for _ in 0..2 {
+        let out = setup(home.path(), &["autocomplete"], "\n\n");
+        assert!(out.status.success(), "{out:?}");
+    }
+    let rc = fs::read_to_string(&profile).unwrap();
+    assert!(rc.starts_with("# keep this line\n"));
+    assert_eq!(rc.matches("source ").count(), 1, "{rc}");
+    assert!(home.path().join("lib/oci_autocomplete.sh").is_symlink());
+    let out = Command::new("bash")
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            r#"
+            source "$1"
+            COMP_WORDS=(roci setup au)
+            COMP_CWORD=2
+            _oci_completion "$2"
+            printf '%s\n' "${COMPREPLY[@]}"
+            COMP_WORDS=(roci setup keys --passphrase-f)
+            COMP_CWORD=3
+            _oci_completion "$2"
+            printf '%s\n' "${COMPREPLY[@]}"
+        "#,
+            "bash",
+        ])
+        .arg(&profile)
+        .arg(executable)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"autocomplete\n--passphrase-file\n");
+}

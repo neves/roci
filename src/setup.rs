@@ -1,3 +1,5 @@
+pub mod autocomplete;
+
 use crate::{parameters::Values, Result};
 use md5::{Digest, Md5};
 use roci::session::{self, store::valid_profile};
