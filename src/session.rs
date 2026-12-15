@@ -40,6 +40,13 @@ pub fn reauthenticate_region(
     if let Some(region) = explicit {
         return Ok(Some(region.into()));
     }
+    prompt_region(prompt, |_| false).map(Some)
+}
+
+pub fn prompt_region(
+    prompt: &mut Prompt<'_>,
+    external: impl Fn(&str) -> bool,
+) -> Result<String, String> {
     let mut regions: Vec<_> = REGIONS
         .lines()
         .map(|row| row.split_whitespace().nth(1).unwrap())
@@ -67,14 +74,15 @@ pub fn reauthenticate_region(
             .and_then(|n| n.checked_sub(1))
             .and_then(|n| regions.get(n))
         {
-            return Ok(Some((*n).to_owned()));
+            return Ok((*n).to_owned());
         }
-        if regions.contains(&region.to_ascii_lowercase().as_str()) {
-            return Ok(Some(region));
+        let lower = region.to_ascii_lowercase();
+        if regions.contains(&lower.as_str()) || external(&lower) {
+            return Ok(region);
         }
         let warning=format!("Unrecognized region: {region}. Please enter a number between 1 to {}, or valid regions can be found here: https://docs.cloud.oracle.com/Content/General/Concepts/regions.htm\nContinue with unrecognized region? (Enter 'n' to re-enter region)",regions.len());
         if confirm(&warning, false, prompt)? {
-            return Ok(Some(region));
+            return Ok(region);
         }
     }
 }

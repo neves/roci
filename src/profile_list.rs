@@ -66,7 +66,7 @@ pub fn load_config(global: &[String]) -> Result<(String, Values, Sections), Stri
     Ok((display_path, defaults, sections))
 }
 
-fn parse(text: &str) -> Result<(Values, Sections), String> {
+pub(crate) fn parse(text: &str) -> Result<(Values, Sections), String> {
     let mut defaults = Map::new();
     let mut sections: Vec<(String, Map<String, Value>)> = Vec::new();
     let mut current: Option<String> = None;

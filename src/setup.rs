@@ -1,0 +1,496 @@
+use crate::Result;
+use md5::{Digest, Md5};
+use roci::session::{self, store::valid_profile};
+use rsa::{
+    pkcs1::DecodeRsaPublicKey,
+    pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding},
+    RsaPrivateKey, RsaPublicKey,
+};
+use std::{
+    env, fs,
+    io::{self, IsTerminal, Write},
+    path::{Component, Path, PathBuf},
+    process::ExitCode,
+};
+use zeroize::Zeroizing;
+
+const DEFAULT_KEY: &str = "oci_api_key";
+const KEY_LABEL: &str = "OCI_API_KEY";
+const ABORT: &str = "Aborted!";
+const CANCELED: &str = "Config creation canceled.";
+const UPLOAD: &str =
+    "\n\n    If you haven't already uploaded your API Signing public key through the
+    console, follow the instructions on the page linked below in the section
+    'How to upload the public key':
+
+        https://docs.cloud.oracle.com/Content/API/Concepts/apisigningkey.htm#How2\n\n";
+const WALKTHROUGH: &str =
+    "    This command provides a walkthrough of creating a valid CLI config file.
+
+    The following links explain where to find the information required by this
+    script:
+
+    User API Signing Key, OCID and Tenancy OCID:
+
+        https://docs.cloud.oracle.com/Content/API/Concepts/apisigningkey.htm#Other
+
+    Region:
+
+        https://docs.cloud.oracle.com/Content/General/Concepts/regions.htm
+
+    General config documentation:
+
+        https://docs.cloud.oracle.com/Content/API/Concepts/sdkconfig.htm\n\n";
+
+#[derive(Debug)]
+struct Usage(String);
+
+impl std::fmt::Display for Usage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Usage {}
+
+pub fn run(display: &str, result: Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            if let Some(usage) = error.downcast_ref::<Usage>() {
+                eprintln!(
+                    "Usage: oci {display} [OPTIONS]\n\nError: {usage}\n\n{}\n",
+                    crate::parameters::TIP
+                );
+                ExitCode::from(2)
+            } else {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+fn line(text: &str) -> Option<String> {
+    print!("{text}");
+    let _ = io::stdout().flush();
+    let mut value = String::new();
+    (io::stdin().read_line(&mut value).ok()? > 0)
+        .then(|| value.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+fn prompt(question: &str, default: Option<&str>) -> Result<String> {
+    let text = match default {
+        Some(value) => format!("{question} [{value}]: "),
+        None => format!("{question}: "),
+    };
+    loop {
+        let value = line(&text).ok_or(ABORT)?;
+        if !value.is_empty() {
+            return Ok(value);
+        }
+        if let Some(value) = default {
+            return Ok(value.to_owned());
+        }
+    }
+}
+
+fn confirm(question: &str, default: bool) -> Result<bool> {
+    session::confirm(question, default, &mut line).map_err(|_| ABORT.into())
+}
+
+fn hidden(text: &'static str) -> Result<Zeroizing<String>> {
+    let terminal = io::stdin().is_terminal();
+    loop {
+        if !terminal {
+            eprintln!("Warning: Password input may be echoed.");
+        }
+        let result = crate::input::secret(text).map(Zeroizing::new);
+        match result {
+            Ok(value) => {
+                if !terminal {
+                    eprintln!();
+                }
+                if !value.is_empty() {
+                    return Ok(value);
+                }
+            }
+            Err(_) => {
+                println!();
+                return Err(ABORT.into());
+            }
+        }
+    }
+}
+
+fn passphrase() -> Result<Option<Zeroizing<String>>> {
+    loop {
+        let first =
+            hidden("Enter a passphrase for your private key (\"N/A\" for no passphrase): ")?;
+        if first == hidden("Repeat for confirmation: ")? {
+            return Ok((first.as_str() != "N/A").then_some(first));
+        }
+        println!("Error: The two entered values do not match.");
+    }
+}
+
+fn oci_home() -> Result<PathBuf> {
+    let home = env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .ok_or("Home directory is unavailable")?;
+    Ok(PathBuf::from(home).join(".oci"))
+}
+
+fn expand(path: &str) -> Result<PathBuf> {
+    match path.strip_prefix('~') {
+        Some("") => Ok(oci_home()?.parent().unwrap().to_owned()),
+        Some(tail) if tail.starts_with('/') || (cfg!(windows) && tail.starts_with('\\')) => {
+            Ok(oci_home()?.parent().unwrap().join(&tail[1..]))
+        }
+        _ => Ok(path.into()),
+    }
+}
+
+fn absolute(path: &Path) -> io::Result<PathBuf> {
+    let mut normalized = PathBuf::new();
+    for part in std::path::absolute(path)?.components() {
+        if part == Component::ParentDir {
+            normalized.pop();
+        } else {
+            normalized.push(part);
+        }
+    }
+    Ok(normalized)
+}
+
+fn create_directory(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(path)
+}
+
+fn private_file(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+    let mut stage = tempfile::NamedTempFile::new_in(
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
+    stage.write_all(data)?;
+    if replace {
+        stage.persist(path)?;
+    } else {
+        stage.persist_noclobber(path)?;
+    }
+    Ok(())
+}
+
+fn fingerprint(key: &RsaPublicKey) -> Result<String> {
+    Ok(Md5::digest(key.to_public_key_der()?.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":"))
+}
+
+fn private_pem(key: &RsaPrivateKey, pass: Option<&str>) -> Result<Zeroizing<String>> {
+    let mut pem = match pass {
+        Some(pass) => key.to_pkcs8_encrypted_pem(&mut rand::rngs::OsRng, pass, LineEnding::LF)?,
+        None => key.to_pkcs8_pem(LineEnding::LF)?,
+    };
+    pem.push_str(KEY_LABEL);
+    Ok(pem)
+}
+
+fn write_key(path: &Path, data: &[u8], kind: &str, overwrite: bool) -> Result<bool> {
+    let replace = path.is_file();
+    if replace
+        && !overwrite
+        && !confirm(
+            &format!(
+                "File {} already exists, do you want to overwrite?",
+                path.display()
+            ),
+            false,
+        )?
+    {
+        return Ok(false);
+    }
+    private_file(path, data, replace || overwrite)?;
+    println!("{kind} key written to: {}", path.display());
+    Ok(true)
+}
+
+fn validate_profile(name: &str) -> Result<()> {
+    if valid_profile(name) {
+        return Ok(());
+    }
+    let message = if matches!(name, "." | "..") {
+        format!("Invalid profile name '{name}': Profile name cannot be '.' or '..'.")
+    } else if name.is_empty() {
+        "Profile name must be a non-empty string.".to_owned()
+    } else {
+        format!("Invalid profile name '{name}'. Profile names may only contain letters, numbers, '.', '_', '-', or '@'.")
+    };
+    Err(Usage(message).into())
+}
+
+fn read_config(path: &Path) -> Result<Option<Zeroizing<String>>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(Zeroizing::new(text))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+struct Config {
+    path: PathBuf,
+    profile: String,
+    existing: Option<Zeroizing<String>>,
+    append: bool,
+}
+
+fn config_location(home: &Path) -> Result<Option<Config>> {
+    let default = home.join("config");
+    let path = loop {
+        let path = expand(&prompt(
+            "Enter a location for your config",
+            default.to_str(),
+        )?)?;
+        if !path.is_dir() {
+            break absolute(&path)?;
+        }
+        println!("Error: Config location must be a filename not a directory");
+    };
+    let existing = read_config(&path)?;
+    if let Some(source) = &existing {
+        if let Ok((defaults, sections)) = crate::profile_list::parse(source) {
+            if confirm(&format!("Config file: {} already exists. Do you want add a profile here? (If no, you will be prompted to overwrite the file)", path.display()), true)? {
+                let mut names: Vec<_> = sections.iter().map(|(name, _)| name.to_ascii_uppercase()).collect();
+                if !defaults.is_empty() {
+                    names.push("DEFAULT".to_owned());
+                }
+                loop {
+                    let profile = prompt("Enter the name of the profile you would like to create", None)?;
+                    validate_profile(&profile)?;
+                    let upper = profile.to_ascii_uppercase();
+                    if !names.contains(&upper) {
+                        return Ok(Some(Config { path, profile, existing, append: true }));
+                    }
+                    println!("Profile {upper} already exists in config. Cannot specify a profile that conflicts with any existing profile(s): {}", names.join(", "));
+                }
+            }
+        }
+        if !confirm(
+            &format!(
+                "File: {} already exists. Do you want to overwrite (Removes existing profiles!!!)?",
+                path.display()
+            ),
+            false,
+        )? {
+            return Ok(None);
+        }
+    }
+    Ok(Some(Config {
+        path,
+        existing,
+        profile: "DEFAULT".into(),
+        append: false,
+    }))
+}
+
+fn ocid(question: &str) -> Result<String> {
+    loop {
+        let value = prompt(question, None)?;
+        let parts: Vec<_> = value.split(['.', ':']).collect();
+        if parts.len() >= 5
+            && !parts[0].is_empty()
+            && !parts.last().unwrap().is_empty()
+            && parts.iter().all(|v| {
+                v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            })
+        {
+            return Ok(value);
+        }
+        println!("Error: Invalid OCID format. Instructions to find OCIDs: https://docs.cloud.oracle.com/Content/API/Concepts/apisigningkey.htm#Other");
+    }
+}
+
+fn external_region(region: &str) -> bool {
+    let matches = |value: &serde_json::Value| {
+        [
+            "realmKey",
+            "realmDomainComponent",
+            "regionKey",
+            "regionIdentifier",
+        ]
+        .into_iter()
+        .all(|key| value[key].as_str().is_some_and(|s| !s.is_empty()))
+            && value["regionIdentifier"]
+                .as_str()
+                .is_some_and(|id| id.eq_ignore_ascii_case(region))
+    };
+    env::var("OCI_REGION_METADATA")
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .is_some_and(|value| matches(&value))
+        || oci_home()
+            .ok()
+            .and_then(|home| fs::read(home.join("regions-config.json")).ok())
+            .and_then(|text| serde_json::from_slice::<Vec<serde_json::Value>>(&text).ok())
+            .is_some_and(|regions| regions.iter().any(matches))
+}
+
+struct SigningKey {
+    path: PathBuf,
+    fingerprint: String,
+    pass: Option<Zeroizing<String>>,
+}
+
+fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
+    let dir = prompt(
+        "Enter a directory for your keys to be created",
+        home.to_str(),
+    )?;
+    let dir = absolute(&expand(&dir)?)?;
+    let name = prompt("Enter a name for your key", Some(DEFAULT_KEY))?;
+    let public_path = dir.join(format!("{name}_public.pem"));
+    let path = dir.join(format!("{name}.pem"));
+    let key = session::session_key(2048)?;
+    let public = key.to_public_key();
+    create_directory(&dir)?;
+    if !write_key(
+        &public_path,
+        public.to_public_key_pem(LineEnding::LF)?.as_bytes(),
+        "Public",
+        false,
+    )? {
+        return Ok(None);
+    }
+    let pass = passphrase()?;
+    let pem = private_pem(&key, pass.as_deref().map(String::as_str))?;
+    if !write_key(&path, pem.as_bytes(), "Private", false)? {
+        return Ok(None);
+    }
+    Ok(Some(SigningKey {
+        path,
+        fingerprint: fingerprint(&public)?,
+        pass,
+    }))
+}
+
+fn existing_key() -> Result<SigningKey> {
+    loop {
+        let name = prompt(
+            "Enter the location of your API Signing private key file",
+            None,
+        )?;
+        let path = expand(&name)?;
+        if !path.is_file() {
+            println!("Error: No file found at: {}", path.display());
+            continue;
+        }
+        let pem = Zeroizing::new(fs::read_to_string(&path)?);
+        let clean = pem.trim();
+        let encrypted = clean.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----")
+            || clean.lines().nth(1) == Some("Proc-Type: 4,ENCRYPTED");
+        let key = if encrypted {
+            None
+        } else if let Ok(key) = crate::signer::parse(&pem, Some("")) {
+            Some(key)
+        } else {
+            println!(
+                "Error: Could not load file as private key. File: {}",
+                path.display()
+            );
+            continue;
+        };
+        let path = absolute(&path)?;
+        if !pem.ends_with(KEY_LABEL) {
+            println!("Warning: To increase security of your API key located at {}, append an extra line with 'OCI_API_KEY' at the end. For more information, refer to https://docs.oracle.com/iaas/Content/API/Concepts/apisigningkey.htm", path.display());
+        }
+        let (key, pass) = match key {
+            Some(key) => (key, None),
+            None => loop {
+                let pass = hidden("Enter the passphrase for your private key: ")?;
+                if pass.is_ascii() {
+                    if let Ok(key) = crate::signer::parse(&pem, Some(&pass)) {
+                        break (key, Some(pass));
+                    }
+                }
+                println!("Error: Incorrect passphrase, could not decrypt private key");
+            },
+        };
+        let public = RsaPublicKey::from_pkcs1_der(key.public().as_ref())?;
+        return Ok(SigningKey {
+            path,
+            fingerprint: fingerprint(&public)?,
+            pass,
+        });
+    }
+}
+
+impl Config {
+    fn save(
+        &self,
+        user: &str,
+        tenancy: &str,
+        region: &str,
+        key: &SigningKey,
+        remember: bool,
+    ) -> Result<()> {
+        let key_path = key.path.to_string_lossy();
+        let pass = key.pass.as_deref().filter(|_| remember);
+        if key_path.contains(['\r', '\n']) || pass.is_some_and(|p| p.contains(['\r', '\n'])) {
+            return Err("Invalid config key path or passphrase".into());
+        }
+        let mut text = Zeroizing::new(String::new());
+        if let Some(previous) = self.existing.as_ref().filter(|_| self.append) {
+            text.push_str(previous);
+            text.push_str("\n\n");
+        }
+        text.push_str(&format!("[{}]\nuser={user}\nfingerprint={}\nkey_file={key_path}\ntenancy={tenancy}\nregion={region}\n", self.profile, key.fingerprint));
+        if let Some(pass) = pass {
+            text.push_str("pass_phrase=");
+            text.push_str(pass);
+            text.push('\n');
+        }
+        create_directory(self.path.parent().unwrap())?;
+        if read_config(&self.path)? != self.existing {
+            return Err(
+                format!("Config file changed during setup: {}", self.path.display()).into(),
+            );
+        }
+        private_file(&self.path, text.as_bytes(), self.existing.is_some())
+    }
+}
+
+pub fn configure() -> Result<()> {
+    println!("{WALKTHROUGH}");
+    let home = oci_home()?;
+    let Some(config) = config_location(&home)? else {
+        println!("{CANCELED}");
+        return Ok(());
+    };
+    let user = ocid("Enter a user OCID")?;
+    let tenancy = ocid("Enter a tenancy OCID")?;
+    let region = session::prompt_region(&mut line, external_region).map_err(|_| ABORT)?;
+    let key = if confirm("Do you want to generate a new API Signing RSA key pair? (If you decline you will be asked to supply the path to an existing key.)", true)? {
+        let Some(key) = generate_config_key(&home)? else {
+            println!("{CANCELED}");
+            return Ok(());
+        };
+        key
+    } else {
+        existing_key()?
+    };
+    println!("Fingerprint: {}", key.fingerprint);
+    let remember = key.pass.is_some() && confirm("Do you want to write your passphrase to the config file? (If not, you will need to enter it when prompted each time you run an oci command)", false)?;
+    config.save(&user, &tenancy, &region, &key, remember)?;
+    println!("Config written to {}\n{UPLOAD}", config.path.display());
+    Ok(())
+}

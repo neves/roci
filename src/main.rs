@@ -28,6 +28,7 @@ mod query;
 mod rc;
 mod resource;
 mod service_error;
+mod setup;
 mod signer;
 mod table;
 mod template;
@@ -185,6 +186,9 @@ fn main() -> ExitCode {
     }
     if path == "profile diagnose" {
         return profile_diagnose::run(&invocation.global, invocation.profile.as_deref());
+    }
+    if path == "setup config" {
+        return setup::run(&display, setup::configure());
     }
     let mut operations = operation::registry();
     if let Some(known) = leaf {
