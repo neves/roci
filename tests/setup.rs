@@ -85,6 +85,27 @@ fn setup_keys_preserves_the_previous_pair_if_public_backup_staging_fails() {
     assert_eq!(fs::read_dir(key_dir).unwrap().count(), 3);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_config_does_not_publish_credentials_when_key_staging_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let key_dir = home.path().join(".oci");
+    let library = linux_io_fault::compile(home.path());
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", library)
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", key_dir.join(".tmp"));
+    let output = run_setup(
+        command,
+        &["config"],
+        "\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n\n\nN/A\nN/A\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert!(!key_dir.join("config").exists());
+    assert_eq!(fs::read_dir(key_dir).unwrap().count(), 1);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
