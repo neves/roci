@@ -362,24 +362,36 @@ fn parallel_map_with_builder<T: Sync, R: Send>(
         return Ok(items.iter().map(process).collect());
     }
     let size = items.len().div_ceil(workers);
-    std::thread::scope(|scope| {
-        let mut threads = Vec::new();
-        for chunk in items.chunks(size) {
+    let chunks = items.len().div_ceil(size);
+    let mut results = Vec::with_capacity(chunks);
+    results.resize_with(chunks, Vec::new);
+    let jobs = items
+        .chunks(size)
+        .zip(&mut results)
+        .map(|(chunk, result)| {
             let process = &process;
-            threads.push(
-                builder()
-                    .spawn_scoped(scope, move || chunk.iter().map(process).collect::<Vec<_>>())?,
-            );
+            Box::new(move || result.extend(chunk.iter().map(process))) as Box<dyn FnOnce() + Send>
+        })
+        .collect();
+    run_workers(jobs, &builder)?;
+    Ok(results.into_iter().flatten().collect())
+}
+
+fn run_workers(
+    jobs: Vec<Box<dyn FnOnce() + Send + '_>>,
+    builder: &dyn Fn() -> std::thread::Builder,
+) -> Result<()> {
+    std::thread::scope(|scope| {
+        let mut threads = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            threads.push(builder().spawn_scoped(scope, job)?);
         }
-        let mut result = Vec::with_capacity(items.len());
         for thread in threads {
-            result.extend(
-                thread
-                    .join()
-                    .map_err(|_| "Object Storage worker panicked")?,
-            );
+            thread
+                .join()
+                .map_err(|_| "Object Storage worker panicked")?;
         }
-        Ok(result)
+        Ok(())
     })
 }
 

@@ -444,14 +444,21 @@ struct LocalDeletion<'a> {
     deleted: &'a mut Vec<String>,
 }
 
+fn ordered_deletion_entries(
+    entries: &mut dyn Iterator<Item = io::Result<cap_std::fs::DirEntry>>,
+) -> io::Result<Vec<cap_std::fs::DirEntry>> {
+    let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    Ok(entries)
+}
+
 impl LocalDeletion<'_> {
     /// Return whether this directory is empty (or would be after a dry run).
     fn visit(&mut self, directory: &Path) -> Result<bool> {
-        let mut entries = self
+        let entries = self
             .dir
-            .read_dir(directory)?
-            .collect::<io::Result<Vec<_>>>()?;
-        entries.sort_by_key(|entry| entry.file_name());
+            .read_dir(directory)
+            .and_then(|mut entries| ordered_deletion_entries(&mut entries))?;
         let mut empty = true;
         for entry in entries {
             let path = if directory == Path::new(".") {
@@ -734,6 +741,20 @@ impl DownloadResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incomplete_directory_listing_cannot_produce_a_deletion_plan() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("keep"), b"keep").unwrap();
+        let dir = Dir::open_ambient_dir(root.path(), ambient_authority()).unwrap();
+        let mut entries = dir
+            .read_dir(".")
+            .unwrap()
+            .chain(std::iter::once(Err(io::ErrorKind::PermissionDenied.into())));
+        let error = ordered_deletion_entries(&mut entries).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(root.path().join("keep")).unwrap(), b"keep");
+    }
 
     #[test]
     fn invalid_download_option_values_fail_before_listing() {
