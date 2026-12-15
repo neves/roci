@@ -778,6 +778,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn private_key_encoding_rejects_a_multiprime_key() {
+        let key = multiprime_key();
+        let error = private_pem(&key, None).unwrap_err();
+        assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
+    }
+
+    pub(super) fn multiprime_key() -> RsaPrivateKey {
+        RsaPrivateKey::from_primes(
+            [61u32, 53, 47].into_iter().map(Into::into).collect(),
+            65537u32.into(),
+        )
+        .unwrap()
+    }
+
+    #[test]
     fn key_pair_checks_lock_and_detects_a_new_file() {
         let dir = tempfile::tempdir().unwrap();
         let private = dir.path().join("key.pem");
