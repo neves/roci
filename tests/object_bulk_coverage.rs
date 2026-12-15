@@ -1451,6 +1451,27 @@ fn sync_upload_does_not_mutate_remote_objects_after_a_directory_read_error() {
 }
 
 #[test]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn bulk_download_does_not_write_through_a_replaced_destination() {
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("destination");
+    let faults = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_with_io_fault(
+            faults.path(),
+            "ROCI_TEST_REPLACE_CREATED_DIRECTORY",
+            &destination,
+        ),
+        &["bulk-download", "--dest-dir", destination.to_str().unwrap()],
+        Some(root.path()),
+        "",
+        vec![],
+    );
+    fails(&output, "Not a directory");
+    assert_eq!(fs::read(destination).unwrap(), b"");
+}
+
+#[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
     let error = |method, path| Step::json(method, path, 403, json!({"message": "read refused"}));

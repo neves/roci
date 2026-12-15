@@ -122,7 +122,15 @@ int mkdir(const char *path, mode_t mode) {
         return -1;
     }
     int (*real_mkdir)(const char *, mode_t) = dlsym(RTLD_NEXT, "mkdir");
-    return real_mkdir(path, mode);
+    int result = real_mkdir(path, mode);
+    if (result == 0 && matches_path(path, "ROCI_TEST_REPLACE_CREATED_DIRECTORY")) {
+        if (rmdir(path) != 0)
+            abort();
+        int file = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (file < 0 || close(file) != 0)
+            abort();
+    }
+    return result;
 }
 
 int symlink(const char *source, const char *destination) {
