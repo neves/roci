@@ -141,3 +141,18 @@ int symlink(const char *source, const char *destination) {
     int (*real_symlink)(const char *, const char *) = dlsym(RTLD_NEXT, "symlink");
     return real_symlink(source, destination);
 }
+
+char *realpath(const char *path, char *result) {
+    const char *missing = getenv("ROCI_TEST_MISSING_REALPATH");
+    const char *broken = getenv("ROCI_TEST_BROKEN_REALPATH");
+    if (missing != NULL && strcmp(path, missing) == 0) {
+        errno = ENOENT;
+        return NULL;
+    }
+    if (broken != NULL && strcmp(path, broken) == 0) {
+        errno = EIO;
+        return NULL;
+    }
+    char *(*real_realpath)(const char *, char *) = dlsym(RTLD_NEXT, "realpath");
+    return real_realpath(path, result);
+}

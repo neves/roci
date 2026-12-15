@@ -362,6 +362,25 @@ fn setup_autocomplete_does_not_change_the_profile_if_symlink_creation_fails() {
     assert_eq!(fs::read_dir(home.path().join("lib")).unwrap().count(), 0);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_autocomplete_reports_an_error_resolving_the_profile_parent() {
+    let home = tempfile::tempdir().unwrap();
+    let parent = home.path().join("parent");
+    let profile = home.path().join(".bashrc");
+    fs::create_dir(&parent).unwrap();
+    fs::write(&profile, b"# keep\n").unwrap();
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_BROKEN_REALPATH", &parent);
+    let output = run_setup(command, &["autocomplete"], "parent/missing\n");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert_eq!(fs::read(profile).unwrap(), b"# keep\n");
+    assert!(!parent.join("missing").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
