@@ -190,7 +190,7 @@ mod tests {
             token(serde_json::json!({"exp":4102444800_u64,"tenant":"invalid\nvalue","sub":"u"})),
             token(serde_json::json!({"exp":4102444800_u64,"tenant":"t"})),
         ] {
-            assert!(tenant(&bad).is_err(), "{bad}");
+            assert!(claims(&bad).is_err(), "{bad}");
         }
     }
     #[test]
