@@ -1,15 +1,18 @@
 mod auth;
 mod body;
 mod client;
+mod command;
 mod compute;
 mod config;
 mod data_flow;
 mod data_integration;
+mod database;
 mod datetime;
 mod download;
 mod endpoint;
 mod firewall;
 mod functions;
+mod global_options;
 mod help;
 mod index;
 mod input;
@@ -117,29 +120,14 @@ fn main() -> ExitCode {
     if let Some(profile) = rc.select(invocation.profile.clone()) {
         invocation.global.extend(["--profile".into(), profile]);
     }
-    let mut args = invocation.rest.into_iter().peekable();
-    let mut parts = Vec::new();
-    let mut spelling = Vec::new();
-    while let Some(arg) = args.next_if(|s| !s.starts_with('-')) {
-        parts.push(rc.command(&parts.join(" "), &arg));
-        spelling.push(arg);
-        if index::lookup(&parts.join(" ")).is_some() {
-            break;
-        }
-    }
-    let path = parts.join(" ");
-    let display = spelling.join(" ");
-    let leaf = index::lookup(&path);
+    let (command, mut args) = command::resolve(&rc, invocation.rest);
+    let path = &command.path;
+    let display = &command.display;
+    let leaf = command.leaf;
     let mut values = parameters::Values::new();
     if let Some(path) = leaf {
         if invocation.template.is_none() {
-            let default = |name: &str| rc.value(&display, &[name.to_owned()]);
-            invocation.template =
-                if default("generate-full-command-json-input").is_some_and(client::truthy) {
-                    Some(String::new())
-                } else {
-                    default("generate-param-json-input").map(str::to_owned)
-                };
+            invocation.template = command.template_default(&rc);
         }
         if !invocation.help
             && invocation
@@ -149,7 +137,7 @@ fn main() -> ExitCode {
         {
             return ExitCode::SUCCESS;
         }
-        values = match parameters::parse(path, &display, &rc, args.by_ref(), invocation.help) {
+        values = match parameters::parse(path, display, &rc, args.by_ref(), invocation.help) {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
                 if parameters::image_transfer(path)
@@ -165,17 +153,12 @@ fn main() -> ExitCode {
         };
     }
     if invocation.help || (leaf.is_none() && args.peek().is_none()) {
-        if let Some(text) = help::lookup(&path) {
-            let text = text.replacen(
-                &format!("Usage: oci {path}"),
-                &format!("Usage: oci {display}"),
-                1,
-            );
-            if !path.is_empty() && leaf.is_none() {
-                eprint!("{text}");
+        if let Some(help) = command.help() {
+            if help.error {
+                eprint!("{}", help.text);
                 return ExitCode::from(2);
             }
-            print!("{text}");
+            print!("{}", help.text);
             return ExitCode::SUCCESS;
         }
     }
@@ -183,7 +166,7 @@ fn main() -> ExitCode {
     let callback_error = include_str!("../data/error-only.tsv")
         .lines()
         .map(|line| line.split_once('\t').expect("error-only route and message"))
-        .find_map(|(command, error)| (path == command).then_some(error));
+        .find_map(|(name, error)| (path == name).then_some(error));
     if let Some(error) = callback_error {
         eprintln!("{error}");
         return ExitCode::FAILURE;
@@ -198,18 +181,18 @@ fn main() -> ExitCode {
         return profile_diagnose::run(&invocation.global, invocation.profile.as_deref());
     }
     if path == "setup config" {
-        return setup::run(&display, setup::configure());
+        return setup::run(display, setup::configure());
     }
     if path == "setup keys" {
-        return setup::run(&display, setup::keys(&values));
+        return setup::run(display, setup::keys(&values));
     }
     if path == "setup autocomplete" {
-        return setup::run(&display, setup::autocomplete::install());
+        return setup::run(display, setup::autocomplete::install());
     }
     if path == "setup bootstrap" {
         return setup::run(
-            &display,
-            setup::bootstrap::run(&values, invocation.global, &rc, &display),
+            display,
+            setup::bootstrap::run(&values, invocation.global, &rc, display),
         );
     }
     let mut operations = operation::registry();
@@ -228,10 +211,7 @@ fn main() -> ExitCode {
             }
         },
         _ => {
-            let unknown = parts
-                .first()
-                .or_else(|| args.peek())
-                .expect("empty invocation shows help");
+            let unknown = command.unknown(args.peek());
             eprintln!(
                 "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: No such command '{unknown}'."
             );
@@ -253,7 +233,7 @@ fn main() -> ExitCode {
         eprintln!("UsageError: Specify exactly one of --file or --local-file");
         return ExitCode::FAILURE;
     }
-    if let Err(message) = compute::volume_attachment_list::validate(&path, &values) {
+    if let Err(message) = compute::volume_attachment_list::validate(path, &values) {
         eprintln!("{message}");
         return ExitCode::FAILURE;
     }
@@ -278,11 +258,11 @@ fn main() -> ExitCode {
         };
         values.insert("upload_name".into(), vec![name]);
     }
-    if let Err(message) = functions::prepare(&path, &mut values) {
+    if let Err(message) = functions::prepare(path, &mut values) {
         println!("{message}");
         return ExitCode::FAILURE;
     }
-    if let Err(error) = firewall::prepare(&path, &mut values) {
+    if let Err(error) = firewall::prepare(path, &mut values) {
         return error.report();
     }
     if matches!(
@@ -311,7 +291,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    let log_group_error = if parameters::log_analytics_group_by_id(&path) {
+    let log_group_error = if parameters::log_analytics_group_by_id(path) {
         [
             ("namespace_name", "namespace-name"),
             ("log_group_id", "log-analytics-log-group-id"),
@@ -437,67 +417,16 @@ fn main() -> ExitCode {
         values.insert(name.to_owned(), vec![value.to_owned()]);
     }
     if path == "rover node set-secrets" {
-        let super_user = values
-            .get("super_user_password")
-            .is_some_and(|value| value[0] == "true");
-        let unlock = values
-            .get("unlock_passphrase")
-            .is_some_and(|value| value[0] == "true");
-        for (enabled, name, prompt, error) in [
-            (
-                super_user || !super_user && !unlock,
-                "super_user_password",
-                "Enter super_user_password (minimum 8 characters): ",
-                "UsageError: Super user password cannot be whitespace or empty string",
-            ),
-            (
-                unlock || !super_user && !unlock,
-                "unlock_passphrase",
-                "Enter unlock_passphrase (minimum 8 characters): ",
-                "UsageError: Unlock passphrase cannot be whitespace or empty string",
-            ),
-        ] {
-            if !enabled {
-                continue;
-            }
-            let secret = match input::confirmed_secret(prompt) {
-                Ok(secret) if !secret.is_empty() => secret,
-                Ok(_) => {
-                    println!("{error}");
-                    return ExitCode::FAILURE;
-                }
-                Err(_) => {
-                    println!("EOFError: ");
-                    return ExitCode::FAILURE;
-                }
-            };
-            values.insert(name.into(), vec![secret]);
+        if let Err(message) = rover::set_secrets::prepare(&mut values) {
+            println!("{message}");
+            return ExitCode::FAILURE;
         }
     }
-    let mut options = match client::Options::parse(invocation.global.into_iter().chain(args)) {
-        Ok(options) => options,
-        Err(error) => {
-            eprintln!("{error}");
-            return ExitCode::from(2);
-        }
-    };
-    if let Some(value) = options.propagation.as_deref() {
-        if !matches!(value, "True" | "False") {
-            return parameters::Failure::Usage(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': '{value}' is not one of 'True', 'False'.")).report();
-        }
-    }
-    options.apply_defaults(&rc, &display);
-    options.auth = match auth::select(options.auth, &rc, &display) {
-        Ok(mode) => Some(mode),
-        Err(code) => return code,
-    };
-    if options.auth.as_deref() == Some("pkcs11") {
-        options.pkcs11 = crate::pkcs11::Settings::from_rc(&rc);
-    }
-    if options.no_retry && options.max_retries != 0 {
-        print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
-        return ExitCode::from(2);
-    }
+    let options =
+        match global_options::resolve(invocation.global.into_iter().chain(args), &rc, display) {
+            Ok(options) => options,
+            Err(code) => return code,
+        };
     if !values.contains_key("force") {
         for (fields, message) in &op.confirmation {
             if fields.iter().any(|field| {
@@ -535,7 +464,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    match client::execute(op, &operations, options, &values, &display, &path) {
+    match client::execute(op, &operations, options, &values, display, path) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) if error.is::<renew::Declined>() || error.is::<output::SilentError>() => {
             ExitCode::FAILURE

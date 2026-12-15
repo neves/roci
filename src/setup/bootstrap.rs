@@ -1,10 +1,6 @@
 use super::{Config, ConfigUpdate, SigningKey, DEFAULT_KEY};
 use crate::{
-    client::{self, Options},
-    endpoint,
-    output::StdoutError,
-    parameters::Values,
-    rc::RcFile,
+    client, endpoint, global_options::Options, output::StdoutError, parameters::Values, rc::RcFile,
     service_error, signer, transport, Result,
 };
 use roci::session::{
@@ -445,7 +441,7 @@ mod tests {
 
     #[test]
     fn browser_signer_rejects_an_unencodable_session_key() {
-        let key = crate::setup::tests::multiprime_key();
+        let key = super::super::key_persistence::multiprime_key();
         let error = session_signer(&key).err().unwrap();
         assert!(error.downcast_ref::<pkcs8::Error>().is_some(), "{error}");
     }
