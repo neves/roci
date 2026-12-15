@@ -467,6 +467,21 @@ fn setup_keys_reports_a_key_directory_lock_conflict() {
     assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_keys_does_not_replace_key_files_when_staging_cannot_start() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = home.path().join(".oci");
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_CREATE_PATH_PREFIX", directory.join(".tmp"));
+    let output = run_setup(command, &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert_eq!(fs::read_dir(directory).unwrap().count(), 1);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
