@@ -1,6 +1,10 @@
 #[allow(dead_code)]
 mod support;
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[path = "support/linux_io_fault.rs"]
+mod linux_io_fault;
+
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -1360,6 +1364,29 @@ fn sync_upload_preserves_remote_extras_when_a_source_subdirectory_cannot_be_read
     );
     fs::set_permissions(&blocked, fs::Permissions::from_mode(0o700)).unwrap();
     fails(&output, "Permission denied");
+}
+
+#[test]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn put_sends_no_request_when_local_file_metadata_cannot_be_read() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("source");
+    fs::write(&file, b"keep").unwrap();
+    let library = linux_io_fault::compile(root.path());
+    let mut command = Command::new("/usr/bin/env");
+    command
+        .arg(format!("LD_PRELOAD={}", library.display()))
+        .arg(format!("ROCI_TEST_FSTAT_PATH_PREFIX={}", file.display()))
+        .arg(env!("CARGO_BIN_EXE_roci"));
+    let output = run_with_command(
+        command,
+        &["put", "--file", "source", "--force"],
+        Some(root.path()),
+        "",
+        vec![],
+    );
+    fails(&output, "Input/output error");
+    assert_eq!(fs::read(file).unwrap(), b"keep");
 }
 
 #[test]

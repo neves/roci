@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,4 +44,24 @@ int fchmod(int fd, mode_t mode) {
     }
     int (*real_fchmod)(int, mode_t) = dlsym(RTLD_NEXT, "fchmod");
     return real_fchmod(fd, mode);
+}
+
+int fstat64(int fd, struct stat64 *result) {
+    if (matches_fd(fd, "ROCI_TEST_FSTAT_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_fstat64)(int, struct stat64 *) = dlsym(RTLD_NEXT, "fstat64");
+    return real_fstat64(fd, result);
+}
+
+int statx(int fd, const char *path, int flags, unsigned int mask, struct statx *result) {
+    if ((flags & AT_EMPTY_PATH) && path[0] == '\0' &&
+        matches_fd(fd, "ROCI_TEST_FSTAT_PATH_PREFIX")) {
+        errno = EIO;
+        return -1;
+    }
+    int (*real_statx)(int, const char *, int, unsigned int, struct statx *) =
+        dlsym(RTLD_NEXT, "statx");
+    return real_statx(fd, path, flags, mask, result);
 }
