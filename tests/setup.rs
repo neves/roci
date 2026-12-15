@@ -521,6 +521,25 @@ fn setup_config_keeps_a_config_path_created_during_key_staging() {
     assert!(config.is_dir());
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_config_reports_failure_to_create_the_config_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let config_dir = home.path().join("profiles");
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_MKDIR_PATH_PREFIX", &config_dir);
+    let output = run_setup(
+        command,
+        &["config"],
+        "profiles/config\nocid1.user.oc1..fixture\nocid1.tenancy.oc1..fixture\nus-phoenix-1\n\n\n\nN/A\nN/A\n",
+    );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Input/output error"));
+    assert!(!config_dir.exists());
+}
+
 #[test]
 fn setup_keys_accepts_an_empty_output_path_as_the_current_directory() {
     let home = tempfile::tempdir().unwrap();

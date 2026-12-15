@@ -300,23 +300,14 @@ fn write_key_pair(
     pass: Option<&str>,
     [public_exists, private_exists]: [bool; 2],
 ) -> Result<String> {
-    // Use one lock per directory because one pair's public path can be another pair's private path.
-    let lock_path = private_path.with_file_name(".roci-setup-keys.lock");
-    let lock = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&lock_path)?;
-    lock.try_lock()
-        .map_err(|error| format!("Could not lock {}: {error}", lock_path.display()))?;
-    if [key_exists(public_path)?, key_exists(private_path)?] != [public_exists, private_exists] {
-        return Err("Key files changed during setup".into());
-    }
-
-    let (material, private_pem) = public_key_material(&key.to_public_key())
-        .and_then(|material| private_pem(key, pass).map(|private| (material, private)))?;
-    let public = stage_file(public_path, material.pem.as_bytes())?;
-    let private = stage_file(private_path, private_pem.as_bytes())?;
+    let _lock = lock_key_pair(public_path, private_path, [public_exists, private_exists])?;
+    let (material, public, private) = public_key_material(&key.to_public_key())
+        .and_then(|material| private_pem(key, pass).map(|pem| (material, pem)))
+        .and_then(|(material, private_pem)| {
+            let public = stage_file(public_path, material.pem.as_bytes())?;
+            let private = stage_file(private_path, private_pem.as_bytes())?;
+            Ok((material, public, private))
+        })?;
     let previous_public = if public_exists {
         let backup = stage_file(public_path, &fs::read(public_path)?)?;
         backup
@@ -337,6 +328,22 @@ fn write_key_pair(
     println!("Public key written to: {}", public_path.display());
     println!("Private key written to: {}", private_path.display());
     Ok(material.fingerprint)
+}
+
+fn lock_key_pair(public: &Path, private: &Path, expected: [bool; 2]) -> Result<fs::File> {
+    // Use one lock per directory because one pair's public path can be another pair's private path.
+    let lock_path = private.with_file_name(".roci-setup-keys.lock");
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)?;
+    lock.try_lock()
+        .map_err(|error| format!("Could not lock {}: {error}", lock_path.display()))?;
+    if [key_exists(public)?, key_exists(private)?] != expected {
+        return Err("Key files changed during setup".into());
+    }
+    Ok(lock)
 }
 
 fn publish_private_key(
@@ -847,23 +854,39 @@ mod tests {
     }
 
     #[test]
-    fn key_pair_checks_lock_and_detects_a_new_file() {
+    fn key_pair_lock_revalidates_both_destinations() {
         let dir = tempfile::tempdir().unwrap();
         let private = dir.path().join("key.pem");
         let public = dir.path().join("key_public.pem");
-        let lock = fs::File::create(dir.path().join(".roci-setup-keys.lock")).unwrap();
-        let key = session::session_key(2048).unwrap();
+        let lock_path = dir.path().join(".roci-setup-keys.lock");
+        let acquire = || lock_key_pair(&public, &private, [false, false]);
 
+        fs::create_dir(&lock_path).unwrap();
+        assert!(acquire().unwrap_err().is::<io::Error>());
+        fs::remove_dir(&lock_path).unwrap();
+
+        let lock = fs::File::create(&lock_path).unwrap();
         lock.lock().unwrap();
-        let write = || write_key_pair(&public, &private, &key, None, [false, false]);
-        assert!(write().unwrap_err().to_string().contains("Could not lock"));
-        assert!(!public.exists());
-        assert!(!private.exists());
+        assert!(acquire()
+            .unwrap_err()
+            .to_string()
+            .contains("Could not lock"));
         lock.unlock().unwrap();
+
+        for path in [&public, &private] {
+            fs::create_dir(path).unwrap();
+            let error = acquire().unwrap_err().to_string();
+            assert_eq!(
+                error,
+                format!("Expected a regular key file at {}", path.display())
+            );
+            fs::remove_dir(path).unwrap();
+        }
+        assert!(acquire().is_ok());
 
         fs::write(&private, b"concurrent key").unwrap();
         assert_eq!(
-            write().unwrap_err().to_string(),
+            acquire().unwrap_err().to_string(),
             "Key files changed during setup"
         );
         assert!(!public.exists());

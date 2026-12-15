@@ -466,7 +466,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn automatic_content_type_uses_the_file_extension() {
+    fn content_type_uses_an_explicit_value_or_the_file_extension() {
+        let explicit = Values::from([("content_type".into(), vec!["image/webp".into()])]);
+        assert_eq!(
+            content_type(&explicit, Path::new("x.txt")).as_deref(),
+            Some("image/webp")
+        );
+
         let values = Values::from([("content_type".into(), vec!["auto".into()])]);
         for (filename, expected) in [
             ("x.LOG", Some("text/plain")),

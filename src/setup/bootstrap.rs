@@ -508,13 +508,13 @@ mod tests {
     }
 
     #[test]
-    fn identity_distinguishes_key_limits_and_does_not_retry_deletion() {
+    fn identity_distinguishes_conflicts_and_retries_only_when_allowed() {
         use std::time::Duration;
         use tiny_http::{Response, Server};
 
         let server = Server::http("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", server.server_addr());
-        let client = Identity {
+        let mut client = Identity {
             base: identity_base(Some(&origin), "us-phoenix-1").unwrap(),
             agent: ureq::AgentBuilder::new()
                 .timeout_read(Duration::from_secs(4))
@@ -541,14 +541,28 @@ mod tests {
                         Response::from_data(vec![b' '; 10 * 1024 * 1024 + 1]).with_status_code(409),
                     ),
                     (
+                        "POST",
+                        Response::from_data(
+                            br#"{"code":"OtherConflict","message":"Fixture conflict"}"#.to_vec(),
+                        )
+                        .with_status_code(409),
+                    ),
+                    (
                         "GET",
                         Response::from_data(b"not JSON".to_vec()).with_status_code(200),
                     ),
+                    (
+                        "GET",
+                        Response::from_data(br#"{"code":"Unavailable"}"#.to_vec())
+                            .with_status_code(503),
+                    ),
+                    ("GET", Response::from_data(b"[]".to_vec())),
                     (
                         "DELETE",
                         Response::from_data(br#"{"code":"Unavailable"}"#.to_vec())
                             .with_status_code(503),
                     ),
+                    ("GET", Response::from_data(b"[]".to_vec())),
                 ] {
                     let request = server
                         .recv_timeout(Duration::from_secs(4))
@@ -565,14 +579,24 @@ mod tests {
             assert!(upload().is_ok());
             let error = upload().unwrap_err();
             assert!(error.downcast_ref::<std::io::Error>().is_some());
+            let error = upload().unwrap_err();
+            assert!(!error.is::<KeyLimit>());
+            assert!(error.to_string().contains("Fixture conflict"));
             let response = client
                 .request("GET", &["keys"], "list_api_keys", None)
                 .unwrap();
             assert!(decode(response).unwrap_err().is::<serde_json::Error>());
+            assert!(client
+                .request("GET", &["keys"], "list_api_keys", None)
+                .is_ok());
             let error = client
                 .request("DELETE", &["keys", "fixture"], "delete_api_key", None)
                 .unwrap_err();
             assert!(error.to_string().contains("TransientServiceError"));
+            client.attempts = 1;
+            assert!(client
+                .request("GET", &["keys"], "list_api_keys", None)
+                .is_ok());
             requests.join().unwrap();
             assert!(server.try_recv().unwrap().is_none());
         });

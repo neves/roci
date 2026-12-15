@@ -411,8 +411,8 @@ pub(super) fn sync_upload(
 ) -> Result<()> {
     let filter = Filter::new(values)?;
     let root = source_directory(values)?;
-    let options = UploadOptions::new(values)?;
-    let workers = operation_workers(values)?;
+    let (options, workers) = UploadOptions::new(values)
+        .and_then(|options| operation_workers(values).map(|workers| (options, workers)))?;
     let prefix = get(values, "prefix");
     let dry = flag(values, "dry_run");
     let delete = flag(values, "delete");
