@@ -204,9 +204,9 @@ fn multipart_put_compares_the_committed_checksum_to_local_bytes() {
         &[
             json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"upload"}}),
             json!({"path":"/n/store/b/demo/u/data?uploadId=upload&uploadPartNum=1","method":"PUT","body_bytes":first,
-            "unsignedBody":true,"responseHeaders":{"etag":"one","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
+            "headers":{"content-type":"application/octet-stream"},"unsignedBody":true,"responseHeaders":{"etag":"one","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
             json!({"path":"/n/store/b/demo/u/data?uploadId=upload&uploadPartNum=2","method":"PUT","body_bytes":second,
-            "unsignedBody":true,"responseHeaders":{"etag":"two","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
+            "headers":{"content-type":"application/octet-stream"},"unsignedBody":true,"responseHeaders":{"etag":"two","opc-content-md5":STANDARD.encode(wrong)},"reply":null}),
             json!({"path":"/n/store/b/demo/u/data?uploadId=upload","method":"POST",
             "body":r#"{"partsToCommit":[{"partNum":1,"etag":"one"},{"partNum":2,"etag":"two"}],"partsToExclude":[]}"#,
             "responseHeaders":{"opc-multipart-md5":aggregate},"reply":null}),
