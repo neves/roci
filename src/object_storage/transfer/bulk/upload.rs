@@ -554,6 +554,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sync_upload_rejects_an_invalid_worker_count_before_transport() {
+        let root = tempfile::tempdir().unwrap();
+        let values = Values::from([
+            ("src_dir".into(), vec![root.path().display().to_string()]),
+            ("parallel_operations_count".into(), vec!["0".into()]),
+        ]);
+        let client =
+            crate::object_storage::transfer_tests::client("http://127.0.0.1:1".parse().unwrap());
+        let error = sync_upload(&client, "/bucket", &values, &Format::default()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "ValueError: max_workers must be greater than 0"
+        );
+    }
+
+    #[test]
     fn source_paths_must_exist_and_remain_relative_to_the_root() {
         let root = tempfile::tempdir().unwrap();
         let missing = root.path().join("removed");
