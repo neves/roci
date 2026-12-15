@@ -121,7 +121,7 @@ fn confirm(question: &str, default: bool) -> Result<bool> {
     session::confirm(question, default, &mut line).map_err(|_| ABORT.into())
 }
 
-fn hidden(text: &'static str) -> Result<Zeroizing<String>> {
+fn hidden(text: &'static str) -> std::result::Result<Zeroizing<String>, &'static str> {
     let terminal = io::stdin().is_terminal();
     loop {
         if !terminal {
@@ -139,13 +139,13 @@ fn hidden(text: &'static str) -> Result<Zeroizing<String>> {
             }
             Err(_) => {
                 println!();
-                return Err(ABORT.into());
+                return Err(ABORT);
             }
         }
     }
 }
 
-fn passphrase() -> Result<Option<Zeroizing<String>>> {
+fn passphrase() -> std::result::Result<Option<Zeroizing<String>>, &'static str> {
     loop {
         let first =
             hidden("Enter a passphrase for your private key (\"N/A\" for no passphrase): ")?;

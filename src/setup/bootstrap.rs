@@ -1,4 +1,4 @@
-use super::{Config, ConfigUpdate, SigningKey, ABORT, DEFAULT_KEY};
+use super::{Config, ConfigUpdate, SigningKey, DEFAULT_KEY};
 use crate::{
     client::{self, Options},
     endpoint,
@@ -247,6 +247,19 @@ pub(super) fn retain_other_config(source: &str, profile: &str, result: &mut Stri
     }
 }
 
+fn identity_base(explicit: Option<&str>, region: &str) -> Result<Url> {
+    let origin = match explicit {
+        Some(origin) => origin.to_owned(),
+        None => endpoint::origin(IDENTITY, region)?,
+    };
+    endpoint::endpoint(&origin, "/")
+}
+
+fn session_signer(key: &rsa::RsaPrivateKey) -> Result<ring::signature::RsaKeyPair> {
+    ring::signature::RsaKeyPair::from_pkcs8(key.to_pkcs8_der()?.as_bytes())
+        .map_err(|_| "Could not load browser session key".into())
+}
+
 pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> Result<()> {
     let mut opts = Options::parse(global.into_iter())?;
     opts.apply_defaults(rc, display);
@@ -272,13 +285,6 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         Err(error) => return Err(StdoutError(error).into()),
     };
     let explicit = opts.endpoint.as_deref();
-    let base = |region| {
-        let origin = match explicit {
-            Some(origin) => origin.to_owned(),
-            None => endpoint::origin(IDENTITY, region)?,
-        };
-        endpoint::endpoint(&origin, "/")
-    };
     let timeouts = client::durations(opts.connect, opts.read)?;
     let agent = match opts.proxy.as_deref() {
         Some(proxy) => transport::proxied(timeouts, opts.cert_bundle, proxy)?,
@@ -288,10 +294,9 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     };
     let session = crate::renew::complete_login(login)?;
     let mut client = Identity {
-        base: base(&session.region)?,
+        base: identity_base(explicit, &session.region)?,
         agent,
-        key: ring::signature::RsaKeyPair::from_pkcs8(session.key.to_pkcs8_der()?.as_bytes())
-            .map_err(|_| "Could not load browser session key")?,
+        key: session_signer(&session.key)?,
         key_id: Zeroizing::new(format!("ST${}", session.token.as_str())),
         attempts: if opts.no_retry {
             1
@@ -317,17 +322,11 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
         .and_then(|regions| regions.iter().find(|region| region["isHomeRegion"] == true))
         .and_then(|home| home["regionName"].as_str())
         .ok_or("No home region in the tenancy's region subscriptions")?;
-    client.base = base(home_region)?;
+    client.base = identity_base(explicit, home_region)?;
     let public = session.key.to_public_key();
     let public_pem = public.to_public_key_pem(LineEnding::LF)?;
     let fingerprint = super::fingerprint(&public)?;
-    let pass = super::passphrase().map_err(|error| {
-        if error.to_string() == ABORT {
-            "Abort: ".into()
-        } else {
-            error
-        }
-    })?;
+    let pass = super::passphrase().map_err(|_| "Abort: ")?;
     let pem = super::private_pem(&session.key, pass.as_deref().map(String::as_str))?;
     // Keep each key pair separate so a failed config write leaves old profiles usable.
     let profile_dir = home.join("sessions").join(&config.profile);
@@ -372,4 +371,59 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     })?;
     println!("Config written to: {}\n\n    Try out your newly registered credentials with the following example command:\n\n    oci iam region list --config-file {} --profile {}\n", config.path.display(), config.path.display(), config.profile);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn implicit_identity_endpoint_follows_the_tenancy_region() {
+        let url = identity_base(None, "us-ashburn-1").unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://identity.us-ashburn-1.oci.oraclecloud.com/"
+        );
+        assert!(identity_base(None, "invalid.region").is_err());
+        let url = identity_base(Some("http://127.0.0.1:1234"), "us-ashburn-1").unwrap();
+        assert_eq!(url.as_str(), "http://127.0.0.1:1234/");
+    }
+
+    #[test]
+    fn unsupported_session_key_is_rejected_by_the_signer() {
+        let key = session::session_key(1024).unwrap();
+        assert_eq!(
+            session_signer(&key).err().unwrap().to_string(),
+            "Could not load browser session key"
+        );
+    }
+
+    #[test]
+    fn replacing_default_config_preserves_settings_and_other_profiles() {
+        let source = "# header\n[ DEFAULT ]\n User : old-user\nregion = old-region\ncustom_setting = keep\n[WORK]\nuser = work-user\n";
+        let mut retained = String::new();
+        retain_other_config(source, "DEFAULT", &mut retained);
+        assert_eq!(
+            retained,
+            "# header\n[ DEFAULT ]\ncustom_setting = keep\n[WORK]\nuser = work-user\n"
+        );
+    }
+
+    #[test]
+    fn identity_checks_signing_failure_without_sending_a_request() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = Url::parse(&format!("http://{}", server.server_addr())).unwrap();
+        let client = Identity {
+            base,
+            agent: ureq::AgentBuilder::new().build(),
+            key: session_signer(&session::session_key(2048).unwrap()).unwrap(),
+            key_id: Zeroizing::new("bad\rkey".into()),
+            attempts: 1,
+        };
+        let error = client
+            .request("GET", &["keys"], "list_api_keys", None)
+            .unwrap_err();
+        assert_eq!(error.to_string(), "invalid signing key identifier");
+        assert!(server.try_recv().unwrap().is_none());
+    }
 }
