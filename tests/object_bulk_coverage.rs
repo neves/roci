@@ -1102,6 +1102,19 @@ fn bulk_upload_stops_when_workers_cannot_start() {
     fails(&output, "Resource temporarily unavailable");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_delete_makes_no_mutations_when_workers_cannot_start() {
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &["bulk-delete", "--force"],
+        None,
+        "",
+        vec![Step::get(OBJECTS, objects(&["first", "second"]))],
+    );
+    fails(&output, "Resource temporarily unavailable");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
