@@ -47,6 +47,8 @@ pub struct Exchange {
     #[serde(default)]
     pub body: String,
     pub body_bytes: Option<Vec<u8>>,
+    #[serde(default, rename = "unsignedBody")]
+    unsigned_body: bool,
     rc: Option<String>,
     next: Option<String>,
     #[serde(default)]
@@ -89,11 +91,12 @@ pub fn verify(
             .map(|h| h.value.as_str())
             .unwrap_or("")
     };
-    let content_type = exchange
-        .headers
-        .get("content-type")
+    let content_type = page
+        .and_then(|page| page.headers.get("content-type"))
+        .or_else(|| exchange.headers.get("content-type"))
         .map_or("application/json", String::as_str);
-    let signed_body = matches!(req.method().as_str(), "POST" | "PUT" | "PATCH");
+    let signed_body =
+        matches!(req.method().as_str(), "POST" | "PUT" | "PATCH") && !exchange.unsigned_body;
     let body = exchange.expected_body(page);
     let expected_method = page.and_then(|page| page.method.as_deref()).or_else(|| {
         if page.is_some() {
@@ -261,7 +264,7 @@ pub fn run_with_server(
                         path: "/n".into(),
                         reply: serde_json::Value::Null,
                         method: Some("GET".into()),
-                        headers: std::collections::HashMap::new(),
+                        headers: [("content-type".into(), "application/json".into())].into(),
                         body: String::new(),
                         next: None,
                     };

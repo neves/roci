@@ -46,7 +46,7 @@ pub fn restore_status(
     time_of_archival: Option<&str>,
     args: &Values,
     now: DateTime<Utc>,
-) -> Result<String, StdoutError> {
+) -> std::result::Result<String, StdoutError> {
     let message = match state.map(str::to_ascii_lowercase).as_deref() {
         None => "Available, this object is available for download.".into(),
         Some("archived") => format!(
@@ -104,5 +104,204 @@ mod tests {
                 restore_status(Some("restored"), Some(time), &Values::new(), now).unwrap();
             assert_eq!(message, format!("Restored. You have {remaining} to download the restored object before it is once again archived."));
         }
+    }
+}
+
+mod transfer;
+
+use crate::{output::Format, signer::SigningKey, Result};
+use std::{
+    cell::RefCell,
+    time::{Instant, SystemTime},
+};
+use transfer::{Body, Headers};
+use url::{Position, Url};
+
+pub fn is_transfer(command: &str) -> bool {
+    command == "os object put"
+}
+
+pub fn transfer_operation(command: &str) -> &str {
+    if is_transfer(command) {
+        "os ns get"
+    } else {
+        command
+    }
+}
+
+pub struct TransferClient<'a> {
+    pub agent: ureq::Agent,
+    pub url: Url,
+    pub signer: RefCell<(String, Box<dyn SigningKey>)>,
+    pub refresh: Option<&'a dyn Fn() -> Result<crate::instance::Identity>>,
+    pub delegated: Option<&'a str>,
+    pub request_id: Option<&'a str>,
+    pub debug: bool,
+    pub retry_limit: i64,
+}
+
+impl TransferClient<'_> {
+    #[allow(clippy::too_many_arguments)]
+    fn send(
+        &self,
+        method: &str,
+        operation: &str,
+        target: &str,
+        headers: &Headers,
+        key: Option<&crate::download::CustomerKey>,
+        body: Body<'_>,
+        allowed_status: Option<u16>,
+    ) -> Result<ureq::Response> {
+        let mut url = self.url.clone();
+        crate::endpoint::set_target(&mut url, target);
+        let content_type = headers
+            .get("content-type")
+            .map_or("application/json", String::as_str);
+        let start = Instant::now();
+        let mut refresh = self.refresh;
+        let mut attempt = 1;
+        loop {
+            if self.debug {
+                eprintln!(
+                    "DEBUG: {method} {} (attempt {attempt})",
+                    &url[..Position::AfterPort]
+                );
+            }
+            let date = httpdate::fmt_http_date(SystemTime::now());
+            let (auth, _) = {
+                let (signer_id, signer) = &*self.signer.borrow();
+                crate::signer::sign_request(
+                    signer.as_ref(),
+                    signer_id,
+                    crate::signer::Request {
+                        date: &date,
+                        host: Some(&url[Position::BeforeHost..Position::AfterPort]),
+                        target: &url[Position::BeforePath..],
+                        delegated: self.delegated,
+                        method,
+                        content_type,
+                        body: None,
+                    },
+                )?
+            };
+            let id = self
+                .request_id
+                .map(str::to_owned)
+                .unwrap_or_else(crate::request_id::fresh);
+            let mut request = self
+                .agent
+                .request(method, url.as_str())
+                .set("date", &date)
+                .set("authorization", &auth)
+                .set("opc-request-id", &id)
+                .set("accept", "application/json")
+                .set("content-type", content_type);
+            if self.retry_limit > 0 {
+                request = request.set("opc-client-retries", "true");
+            }
+            if let Some(token) = self.delegated {
+                request = request.set("opc-obo-token", token);
+            }
+            if let Some(key) = key {
+                request = key.apply(request);
+            }
+            for (name, value) in headers {
+                request = request.set(name, value);
+            }
+            match body.send(request) {
+                Ok(response) if (200..300).contains(&response.status()) => return Ok(response),
+                Ok(response) => {
+                    return Err(format!("unexpected HTTP status {}", response.status()).into())
+                }
+                Err(error) => {
+                    let error = *error.downcast::<ureq::Error>()?;
+                    let error = match error {
+                        ureq::Error::Status(status, response) if Some(status) == allowed_status => {
+                            return Ok(response)
+                        }
+                        ureq::Error::Status(401, _) if refresh.is_some() => {
+                            let identity = refresh.take().unwrap()()?;
+                            self.signer
+                                .replace((identity.key_id, Box::new(identity.key)));
+                            continue;
+                        }
+                        error => error,
+                    };
+                    let (transient, error) = crate::service_error::format_error(
+                        error,
+                        method,
+                        "object_storage",
+                        operation,
+                        &id,
+                    );
+                    if !transient
+                        || !matches!(method, "HEAD" | "GET")
+                        || !crate::client::can_retry(attempt, self.retry_limit, start.elapsed())
+                    {
+                        return Err(error);
+                    }
+                    let jitter = f64::from(uuid::Uuid::new_v4().as_bytes()[0]) / 255.0;
+                    std::thread::sleep(crate::client::backoff(attempt, jitter));
+                    attempt += 1;
+                }
+            }
+        }
+    }
+}
+
+fn path_segment(value: &str) -> String {
+    crate::operation::encode(value).replace('+', "%20")
+}
+
+fn object_target(bucket: &str, collection: &str, object: &str) -> String {
+    format!("{bucket}/{collection}/{}", path_segment(object))
+}
+
+pub fn transfer(
+    client: &mut TransferClient<'_>,
+    canonical: &str,
+    command: &str,
+    args: &Values,
+    format: &Format,
+    region: Option<&str>,
+    routing: crate::endpoint::Routing,
+) -> Result<()> {
+    let namespace = match transfer::get(args, "namespace").filter(|name| !name.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => {
+            let lookup = client
+                .send(
+                    "GET",
+                    "get_namespace",
+                    "/n",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    None,
+                )
+                .and_then(|response| crate::namespace::decode(response.into_string()?));
+            let name = lookup
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| crate::namespace::lookup_error(command, "namespace").0)?;
+            client.url = crate::endpoint::for_namespace(
+                client.url.clone(),
+                "objectstorage.{region}.{domain}",
+                region,
+                routing,
+                &name,
+            );
+            name
+        }
+    };
+    let bucket = format!(
+        "/n/{}/b/{}",
+        path_segment(&namespace),
+        path_segment(&args["bucket_name"][0])
+    );
+    match canonical {
+        "os object put" => transfer::put(client, &bucket, args, format),
+        _ => unreachable!("not an Object Storage transfer: {canonical}"),
     }
 }

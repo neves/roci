@@ -172,7 +172,8 @@ pub fn parse(
             continue;
         };
         for value in items {
-            if param.name == "namespace_name"
+            if (param.name == "namespace_name"
+                || (param.name == "namespace" && crate::object_storage::is_transfer(path)))
                 && !log_analytics_group_by_id(path)
                 && !matches!(
                     path,

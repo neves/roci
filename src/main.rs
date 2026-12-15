@@ -195,7 +195,7 @@ fn main() -> ExitCode {
     register_rover_node_read(leaf, &mut operations);
     register_volume_attachment_list(leaf, &mut operations);
     let op = match leaf {
-        Some(known) => match operations.get(known) {
+        Some(known) => match operations.get(object_storage::transfer_operation(known)) {
             Some(op) => op,
             None => {
                 eprintln!("roci: {known} is not implemented yet");
@@ -517,7 +517,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    match client::execute(op, &operations, options, &values, &display) {
+    match client::execute(op, &operations, options, &values, &display, &path) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) if error.is::<renew::Declined>() => ExitCode::FAILURE,
         Err(error) if error.is::<output::StdoutError>() => {

@@ -213,7 +213,7 @@ impl Operation {
 }
 
 // Python quote_plus keeps '~' and escapes '*', unlike form_urlencoded.
-fn encode(value: &str) -> String {
+pub(crate) fn encode(value: &str) -> String {
     let encoded: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
     encoded.replace('*', "%2A").replace("%7E", "~")
 }

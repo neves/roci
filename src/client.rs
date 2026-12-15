@@ -164,6 +164,7 @@ pub fn execute<'a>(
     opts: Options,
     args: &crate::parameters::Values,
     command: &str,
+    canonical: &str,
 ) -> Result<()> {
     if opts.debug {
         eprintln!(
@@ -364,7 +365,8 @@ pub fn execute<'a>(
         .get("namespace_name")
         .or_else(|| args.get("namespace"))
         .and_then(|values| values.first())
-        .map(String::as_str);
+        .map(String::as_str)
+        .filter(|name| !name.is_empty() || !crate::object_storage::is_transfer(canonical));
     let function_mutation = op.service == "functions_management"
         && matches!(op.name, "update_function" | "delete_function");
     let mut invoke_cache = if function_mutation {
@@ -491,6 +493,34 @@ pub fn execute<'a>(
         None => agent.clone(),
     };
     let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
+    if crate::object_storage::is_transfer(canonical) {
+        let mut client = crate::object_storage::TransferClient {
+            agent: service,
+            url,
+            signer: std::cell::RefCell::new((key_id, key)),
+            refresh: principal_auth
+                .then_some(&acquire as &dyn Fn() -> Result<crate::instance::Identity>),
+            delegated,
+            request_id: propagated.as_deref(),
+            debug: opts.debug,
+            retry_limit: if opts.no_retry {
+                0
+            } else if opts.max_retries == 0 {
+                8
+            } else {
+                opts.max_retries
+            },
+        };
+        return crate::object_storage::transfer(
+            &mut client,
+            canonical,
+            command,
+            args,
+            &format,
+            resolved_region.as_deref(),
+            opts.routing,
+        );
+    }
     let object = matches!(op.response, crate::operation::Response::Stream);
     let stream = object || matches!(op.response, crate::operation::Response::Download);
     let mut object_probe = object;
@@ -1276,11 +1306,11 @@ fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
     Ok((seconds(connect, 10), seconds(read, 60)))
 }
 
-fn can_retry(attempt: i64, limit: i64, elapsed: Duration) -> bool {
+pub(crate) fn can_retry(attempt: i64, limit: i64, elapsed: Duration) -> bool {
     attempt < limit && elapsed < Duration::from_secs(600)
 }
 
-fn backoff(attempt: i64, jitter: f64) -> Duration {
+pub(crate) fn backoff(attempt: i64, jitter: f64) -> Duration {
     Duration::from_secs_f64((2f64.powi((attempt - 1).min(5) as i32) + jitter).min(30.0))
 }
 
