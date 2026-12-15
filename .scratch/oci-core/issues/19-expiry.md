@@ -4,7 +4,7 @@
 
 **Blocked by:** 18
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,25 @@
 
 ## Acceptance criteria
 
-- [ ] With exp fixed at 100 test seconds 99, 100 and 101. Check absent, null, string, fractional and out-of-range exp plus malformed payload precedence.
-- [ ] Run renew, instance and oke. Verify a declined expired session still sends no service request.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] With exp fixed at 100 test seconds 99, 100 and 101. Check absent, null, string, fractional and out-of-range exp plus malformed payload precedence.
+- [x] Run renew, instance and oke. Verify a declined expired session still sends no service request.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+Core adds `token::request_token_expired(claims, now)` returning
+`Result<bool, InvalidExpiry>`: signed-integer `exp` extraction first
+(missing/noninteger/out-of-range is `InvalidExpiry`, distinct from
+expired), lazy time supplier invoked only after successful extraction,
+strict `now > exp` comparison. `valid_id` decodes first, supplies the
+system clock at the original read point, maps `InvalidExpiry` to the
+existing `KeyError: 'exp'`; ST$ formatting and renewal stay in Roci for
+ticket 20, login untouched (its comparison differs).
+Verified before commit, offline in loopback namespace: fmt --check,
+clippy --workspace --all-targets -D warnings, core tests 41 passed
+(exp=100 at 99/100/101, absent/null/string/fractional/out-of-range exp,
+clock not read on invalid exp, malformed payload precedence), roci
+lib 9 + bin 144, renew/instance/oke integration suites pass.
+Full release parity deferred to ticket 30.

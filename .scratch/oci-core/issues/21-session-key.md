@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,24 @@
 
 ## Acceptance criteria
 
-- [ ] Check a supported size by modulus length and invalid tiny size by exact error. Keep existing unsupported bootstrap size tests working. Verify two independently generated public keys differ.
-- [ ] Run setup, setup_bootstrap, instance, oke and renew. Verify only the public portion is sent during the temporary exchange.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Check a supported size by modulus length and invalid tiny size by exact error. Keep existing unsupported bootstrap size tests working. Verify two independently generated public keys differ.
+- [x] Run setup, setup_bootstrap, instance, oke and renew. Verify only the public portion is sent during the temporary exchange.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+`session_key` moved unchanged to `roci_oci_core::session` (fallible
+StdRng seeding from OsRng before RSA generation, requested bit size,
+`session key generation failed` for both failure stages) and is
+re-exported through `roci::session`, so setup, login, instance, resource,
+OKE and Object Storage callers are untouched; the instance error adapter
+stays in Roci. Core rsa 0.9 / rand 0.8 promoted from dev-dependencies to
+dependencies (same versions); root keeps both for its remaining uses.
+No caching, sizes, persistence or serialization changes.
+Verified before commit, offline in loopback namespace: fmt --check,
+clippy --workspace --all-targets -D warnings, core tests 44 passed
+(2048-bit modulus length, two keys differ, tiny size exact error), roci
+lib 9 + bin 146, setup (58)/setup_bootstrap (9)/instance/oke/renew
+integration suites pass. Full release parity deferred to ticket 30.

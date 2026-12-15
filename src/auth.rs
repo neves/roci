@@ -64,13 +64,26 @@ pub fn token_id(token: &str) -> crate::Result<String> {
 }
 
 fn valid_id(token: &str) -> crate::Result<Option<String>> {
-    let claims = claims(token)?;
-    let exp = claims["exp"].as_i64().ok_or("KeyError: 'exp'")?;
-    let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
-    if now.timestamp() > exp {
-        return Ok(None);
+    use roci_oci_core::token::{IdentityError, SigningIdentity};
+    match roci_oci_core::token::signing_identity(token, || {
+        let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
+        now.timestamp()
+    }) {
+        Ok(SigningIdentity::Valid(id)) => Ok(Some(id)),
+        Ok(SigningIdentity::Expired) => Ok(None),
+        Err(IdentityError::InvalidExpiry) => Err("KeyError: 'exp'".into()),
+        Err(IdentityError::Decode(error)) => Err(decode_message(error).into()),
     }
-    Ok(Some(format!("ST${token}")))
+}
+
+fn decode_message(error: roci_oci_core::token::DecodeError) -> &'static str {
+    use roci_oci_core::token::DecodeError;
+    match error {
+        DecodeError::Segments => "DecodeError: Not enough segments",
+        DecodeError::PayloadEncoding => "DecodeError: Invalid payload padding",
+        DecodeError::PayloadJson => "DecodeError: Invalid payload string",
+        DecodeError::InvalidEncoding => "DecodeError: Invalid token encoding",
+    }
 }
 
 pub fn delegation(
@@ -100,21 +113,55 @@ pub fn delegation(
 }
 
 pub fn claims(token: &str) -> crate::Result<serde_json::Value> {
-    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-    let segments: Vec<_> = token.split('.').collect();
-    let [_, payload, _] = segments.as_slice() else {
-        return Err("DecodeError: Not enough segments".into());
-    };
-    let bytes = URL_SAFE_NO_PAD
-        .decode(payload)
-        .map_err(|_| "DecodeError: Invalid payload padding")?;
-    let claims: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| "DecodeError: Invalid payload string")?;
-    if !token
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-    {
-        return Err("DecodeError: Invalid token encoding".into());
-    }
+    let claims = roci_oci_core::token::request_claims(token).map_err(decode_message)?;
     Ok(claims)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+
+    fn token(exp: i64) -> String {
+        format!(
+            "e30.{}.YWJj",
+            URL_SAFE_NO_PAD.encode(format!("{{\"exp\":{exp}}}"))
+        )
+    }
+
+    #[test]
+    fn direct_expiry_is_an_error_and_never_a_renewal_option() {
+        assert_eq!(
+            token_id(&token(0)).unwrap_err().to_string(),
+            "Expired security token"
+        );
+        assert_eq!(
+            valid_id(&token(0)).unwrap(),
+            None,
+            "profile path keeps the empty option for renewal"
+        );
+        let valid = token(4102444800);
+        assert_eq!(token_id(&valid).unwrap(), format!("ST${valid}"));
+        assert_eq!(
+            token_id("malformed").unwrap_err().to_string(),
+            "DecodeError: Not enough segments"
+        );
+    }
+
+    #[test]
+    fn profile_file_errors_are_unchanged() {
+        let config = std::collections::HashMap::from([(
+            "security_token_file".to_string(),
+            "/nonexistent/roci-token".to_string(),
+        )]);
+        assert!(session(&config)
+            .unwrap_err()
+            .to_string()
+            .contains("does not exist"));
+        let empty = std::collections::HashMap::new();
+        assert!(session(&empty)
+            .unwrap_err()
+            .to_string()
+            .contains("must be specified"));
+    }
 }

@@ -679,3 +679,45 @@ fn bootstrap_rejects_an_invalid_default_profile_before_using_a_custom_config() {
         assert!(!home.path().join("custom-config").exists());
     }
 }
+
+#[test]
+fn bootstrap_validates_proxy_before_bundle_without_leaking_password() {
+    // Bootstrap goes straight to the proxied helper, so a malformed proxy
+    // wins over a missing bundle here (the opposite of service execution).
+    let _port = LOGIN_PORT.lock().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir(home.path().join(".oci")).unwrap();
+    for (proxy, bundle, expected) in [
+        (
+            "invalid://test:private@localhost:1",
+            "missing.pem",
+            "Invalid proxy URL",
+        ),
+        (
+            "http://test:private@127.0.0.1:1",
+            "missing.pem",
+            "missing.pem",
+        ),
+    ] {
+        let out = command(home.path())
+            .args([
+                "setup",
+                "bootstrap",
+                "--region",
+                "us-phoenix-1",
+                "--proxy",
+                proxy,
+                "--cert-bundle",
+                bundle,
+            ])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(!stderr.contains("private") && !stdout.contains("private"));
+        assert!(!home.path().join(".oci/config").exists());
+    }
+}

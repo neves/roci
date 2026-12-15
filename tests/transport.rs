@@ -429,3 +429,44 @@ fn backup_copy_polls_the_destination_region() {
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["data"]["lifecycle-state"], "AVAILABLE");
 }
+
+#[test]
+fn service_cli_validates_bundle_before_proxy() {
+    // Client execution builds the direct agent (bundle) before the
+    // proxied service agent, so bundle errors win over proxy errors here,
+    // unlike the proxied helper itself.
+    let home = tempfile::tempdir().unwrap();
+    profile(home.path());
+    fs::write(home.path().join("invalid"), "no certs").unwrap();
+    for (proxy, bundle, expected) in [
+        (
+            "invalid://test:private@localhost:1",
+            "missing",
+            "BadParameter: Cannot find cert_bundle file: missing",
+        ),
+        ("http://test:private@127.0.0.1:1", "invalid", "certificate"),
+        (
+            "http://test:private@127.0.0.1:1",
+            "missing",
+            "BadParameter: Cannot find cert_bundle file: missing",
+        ),
+    ] {
+        let out = cli(home.path())
+            .args([
+                "--endpoint",
+                "http://127.0.0.1:1",
+                "--proxy",
+                proxy,
+                "--cert-bundle",
+                bundle,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(!stderr.contains("private") && !stdout.contains("private"));
+        assert!(!stderr.contains("Invalid proxy"), "{stderr}");
+    }
+}

@@ -3,18 +3,8 @@
 pub mod login;
 pub mod store;
 
-pub fn session_key(bits: usize) -> Result<rsa::RsaPrivateKey, String> {
-    use rand::{
-        rngs::{OsRng, StdRng},
-        SeedableRng,
-    };
+pub use roci_oci_core::session::session_key;
 
-    // Seed fallibly before RSA uses the infallible RngCore methods.
-    let mut rng = StdRng::from_rng(OsRng).map_err(|_| "session key generation failed")?;
-    rsa::RsaPrivateKey::new(&mut rng, bits).map_err(|_| "session key generation failed".into())
-}
-
-const REGIONS: &str = include_str!("../data/regions.txt");
 type Prompt<'a> = dyn FnMut(&str) -> Option<String> + 'a;
 
 pub fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result<bool, String> {
@@ -53,10 +43,7 @@ pub fn prompt_region(
     prompt: &mut Prompt<'_>,
     external: impl Fn(&str) -> bool,
 ) -> Result<String, String> {
-    let mut regions: Vec<_> = REGIONS
-        .lines()
-        .map(|row| row.split_whitespace().nth(1).unwrap())
-        .collect();
+    let mut regions: Vec<_> = roci_oci_core::regions::canonical_names().collect();
     regions.sort_unstable();
     let numbered = regions
         .iter()
@@ -131,5 +118,28 @@ mod tests {
         );
         let result = reauthenticate_region(Some("iad"), &mut |_| Some("yes".into())).unwrap();
         assert_eq!(result.as_deref(), Some("iad"));
+    }
+
+    #[test]
+    fn prompt_region_menu_external_and_declined_unknown() {
+        let mut answers = ["", "external-1"].iter();
+        let mut text = String::new();
+        let region = prompt_region(
+            &mut |prompt| {
+                text.push_str(prompt);
+                answers.next().map(|v| v.to_string())
+            },
+            |region| region == "external-1",
+        )
+        .unwrap();
+        assert_eq!(region, "external-1");
+        // Sorted canonical names, one-based, five per row.
+        assert!(text.contains("Enter a region by index or name(e.g.\n1: af-casablanca-1, 2: "));
+        assert_eq!(text.matches("Enter a region").count(), 2);
+
+        let mut answers = ["unknown", "n", "2"].iter();
+        let region =
+            prompt_region(&mut |_| answers.next().map(|v| v.to_string()), |_| false).unwrap();
+        assert_eq!(region, "af-johannesburg-1");
     }
 }

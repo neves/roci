@@ -4,7 +4,7 @@
 
 **Blocked by:** 26
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,29 @@
 
 ## Acceptance criteria
 
-- [ ] Test a loopback redirect with a counted destination that must receive no automatic follow-up. Check unequal timeout values with the existing timeout fixtures. Avoid fragile exact elapsed-time assertions.
-- [ ] Run transport, setup_bootstrap and update and replay --connection-timeout. Verify custom CA success and default trust failure still match.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Test a loopback redirect with a counted destination that must receive no automatic follow-up. Check unequal timeout values with the existing timeout fixtures. Avoid fragile exact elapsed-time assertions.
+- [x] Run transport, setup_bootstrap and update and replay --connection-timeout. Verify custom CA success and default trust failure still match.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+Extracted `roci_oci_core::http::builder(timeouts, Option<tls>)`:
+redirects(0), timeout_connect then timeout_read in original positions,
+TLS attached only when present, builder returned for caller
+customization (bootstrap try_proxy_from_env unchanged). CLI
+`builder_with` keeps bundle selection, expansion, missing-file and TLS
+error order, then delegates; shared client, bootstrap and release-check
+callers keep their timeout values, agent lifetimes and proxy handling.
+OKE cluster agent (overall 30s timeout) and other metadata clients
+untouched. Core gained a tiny_http dev-dependency; lockfile delta is
+that edge only. New core loopback test: a 302 response is returned and
+the redirect target receives no request. Verified offline in the
+loopback namespace before committing: fmt --check, clippy --workspace
+--all-targets -D warnings, core (50), --bin roci --lib (10+152),
+transport (6, custom CA success/default trust failure),
+setup_bootstrap (10), update (4), and release replay of
+--connection-timeout (timeout-slow-headers, timeout-zero,
+timeout-negative, timeout-bad, timeout-read all PASS). Full parity
+deferred to ticket 30.

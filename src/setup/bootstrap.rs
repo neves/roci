@@ -296,9 +296,8 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     let login = match Login::start(&region, 8181) {
         Ok(login) => login,
         Err(error) if error.contains("not a valid region") => {
-            let valid = include_str!("../../data/regions.txt")
-                .lines()
-                .map(|line| format!("'{}'", line.split_whitespace().nth(1).unwrap()))
+            let valid = roci_oci_core::regions::canonical_names()
+                .map(|name| format!("'{name}'"))
                 .collect::<Vec<_>>()
                 .join(", ");
             return Err(StdoutError(format!(

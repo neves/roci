@@ -4,7 +4,7 @@
 
 **Blocked by:** 22
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,26 @@
 
 ## Acceptance criteria
 
-- [ ] Test fixed times before, at and after expiry, missing or malformed exp, invalid token characters, both identifiers missing, empty, non-string or forbidden identifiers and a valid pair.
-- [ ] Run setup_bootstrap and renew. Confirm rejected claims never publish credentials and success preserves profile contents and callback sequencing.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Test fixed times before, at and after expiry, missing or malformed exp, invalid token characters, both identifiers missing, empty, non-string or forbidden identifiers and a valid pair.
+- [x] Run setup_bootstrap and renew. Confirm rejected claims never publish credentials and success preserves profile contents and callback sequencing.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+Core adds `token::validate_login(token, claims, now)` returning
+`(tenant, user)` or `LoginError::{InvalidOrExpired, InvalidTenant,
+InvalidUser}`: shared character predicate, signed `exp` default zero,
+login-specific `exp <= now` rejection (not unified with request-token
+strict-greater), character/expiry failure before identifiers, tenant
+validated before `sub`, both nonempty ASCII alphanumeric plus `.-_`.
+Login adapter keeps message presentation, post-decode clock read,
+callback orchestration and the zeroizing token owner.
+Verified before commit, offline in loopback namespace: fmt --check,
+clippy --workspace --all-targets -D warnings, core tests 45 passed
+(fixed times before/at/after expiry, missing/malformed exp, invalid
+token characters, missing/empty/non-string/forbidden identifiers,
+tenant-first order, valid pair), roci lib 10 + bin 146,
+setup_bootstrap (9) and renew integration suites pass.
+Full release parity deferred to ticket 30.

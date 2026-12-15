@@ -4,7 +4,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,27 @@
 
 ## Acceptance criteria
 
-- [ ] Test missing, empty, valid and invalid namespaces, both flags together, model deployment, noncommercial domains and unrelated clients. Distinguish direct errors from discovery fallback.
-- [ ] Run endpoint, transport and object_transfer tests. Confirm discovery changes only the intended host and polling preserves explicit overrides.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Test missing, empty, valid and invalid namespaces, both flags together, model deployment, noncommercial domains and unrelated clients. Distinguish direct errors from discovery fallback.
+- [x] Run endpoint, transport and object_transfer tests. Confirm discovery changes only the intended host and polling preserves explicit overrides.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+`Routing` and its `service` decision moved to
+`roci_oci_core::routing` (flags, defaults and caller shape preserved;
+base resolved first, realm rules before dual-stack selection;
+dual_stack_origin now private to core). Commercial Object Storage realm
+hosts keep namespace validation/dot placement/dual-stack label; model
+deployment substitution and noncommercial behavior unchanged.
+`crate::endpoint::Routing` re-exports the core type; `for_namespace` /
+`for_poll` orchestration, discovery fallback and explicit-endpoint reuse
+stay with Roci callers. Verified offline before commit: fmt clean;
+clippy both packages `--all-targets -D warnings` clean;
+`cargo test -p roci-oci-core` 10 passed (missing/empty/valid/invalid
+namespaces, both flags, model deployment, noncommercial domain,
+unrelated client, disabled dual stack); `--bin roci --lib` 9+143 passed
+(polling/namespace orchestration retained); `--test object_transfer` 40
+and `--test transport` 5 passed. Full release parity deferred to
+ticket 30.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Refactoring
 
@@ -16,8 +16,24 @@
 
 ## Acceptance criteria
 
-- [ ] Test escaped slashes, spaces, repeated keys, literal plus, a second question mark, trailing question mark and replacing a URL with a stale query. Assert the current URL library behavior.
-- [ ] Run endpoint unit tests, object_transfer and signed loopback parity for compute volume-attachment list. Compare the captured target including query order.
-- [ ] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
+- [x] Test escaped slashes, spaces, repeated keys, literal plus, a second question mark, trailing question mark and replacing a URL with a stale query. Assert the current URL library behavior.
+- [x] Run endpoint unit tests, object_transfer and signed loopback parity for compute volume-attachment list. Compare the captured target including query order.
+- [x] Run the [shared verification steps](../spec.md#verification) and record the results. Preserve recorded outputs and request order. Report any blocked checks explicitly.
 
 ## Comments
+
+## Answer
+
+`set_target` moved to `roci_oci_core::url` (core gained url = "2", same
+as root), splitting only on the first question mark, setting path before
+query, clearing stale queries and preserving absent-vs-empty. Existing
+users route through `crate::endpoint::set_target` re-export; URL
+validation, parameter serialization, pagination and signing unchanged.
+Verified offline before commit: fmt clean; clippy both packages
+`--all-targets -D warnings` clean; `cargo test -p roci-oci-core` 11
+passed (escaped slashes, spaces, repeated keys, literal plus, second
+question mark, trailing question mark, stale-query replacement);
+`--bin roci --lib` 9+143 passed; `--test object_transfer` 40 passed;
+signed loopback parity replay for `compute volume-attachment list`
+(5 cases PASS) via replay_command. Full release parity deferred to
+ticket 30.

@@ -1,3 +1,8 @@
+[workspace]
+members = [".", "crates/command-data", "crates/oci-core"]
+default-members = ["."]
+resolver = "2"
+
 [package]
 name = "roci"
 version = "0.0.1"
@@ -11,6 +16,7 @@ panic = "abort"
 
 [dependencies]
 roci-command-data = { path = "crates/command-data" }
+roci-oci-core = { path = "crates/oci-core" }
 tiny_http = "0.12"
 rand = "0.8"
 rsa = "0.9"
@@ -18,15 +24,11 @@ tempfile = "3"
 base64 = "0.22"
 httpdate = "1"
 ring = "0.17"
-rustls-pki-types = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
 url = "2"
 serde = { version = "1", features = ["derive"] }
-pkcs8 = { version = "0.10", features = ["encryption", "pem"] }
 rpassword = "7"
-aes = "0.8"
-cbc = "0.1"
 md-5 = "0.10"
 zeroize = "1"
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }
@@ -42,6 +44,9 @@ cap-std = "4.0.3"
 cap-fs-ext = "4.0.3"
 
 [dev-dependencies]
+pkcs8 = { version = "0.10", features = ["encryption", "pem"] }
+aes = "0.8"
+cbc = "0.1"
 rcgen = "0.13"
 
 # Keep ephemeral test-key generation fast on debug builds.

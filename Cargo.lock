@@ -948,9 +948,9 @@ dependencies = [
  "rcgen",
  "ring",
  "roci-command-data",
+ "roci-oci-core",
  "rpassword",
  "rsa",
- "rustls-pki-types",
  "serde",
  "serde_json",
  "shlex",
@@ -969,6 +969,28 @@ name = "roci-command-data"
 version = "0.1.0"
 dependencies = [
  "lz4_flex",
+]
+
+[[package]]
+name = "roci-oci-core"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "base64",
+ "cbc",
+ "md-5",
+ "pkcs8",
+ "rand",
+ "rcgen",
+ "ring",
+ "rsa",
+ "rustls-pki-types",
+ "serde_json",
+ "tiny_http",
+ "ureq",
+ "url",
+ "x509-cert",
+ "zeroize",
 ]
 
 [[package]]

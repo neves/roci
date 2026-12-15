@@ -26,50 +26,31 @@ pub struct Session {
 }
 
 fn claims(token: &str) -> Result<(String, String), String> {
-    let parts: Vec<_> = token.split('.').collect();
-    let [_, body, _] = parts.as_slice() else {
-        return Err("Malformed security token".into());
-    };
-    let payload = URL_SAFE_NO_PAD
-        .decode(body)
-        .map_err(|_| "Malformed security token payload")?;
-    let claims: serde_json::Value =
-        serde_json::from_slice(&payload).map_err(|_| "Invalid token claims")?;
+    use roci_oci_core::token::DecodeError;
+    let claims = roci_oci_core::token::decode_payload(token).map_err(|error| match error {
+        DecodeError::Segments => "Malformed security token",
+        // The structural decoder never reports InvalidEncoding.
+        DecodeError::PayloadEncoding | DecodeError::InvalidEncoding => {
+            "Malformed security token payload"
+        }
+        DecodeError::PayloadJson => "Invalid token claims",
+    })?;
     let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
-    if !token
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        || claims["exp"].as_i64().unwrap_or_default() <= now.timestamp()
-    {
-        return Err("Invalid or expired security token".into());
-    }
-    let identifier = |claim: &str| {
-        claims[claim]
-            .as_str()
-            .filter(|s| {
-                !s.is_empty()
-                    && s.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-            })
-            .map(str::to_owned)
-    };
-    Ok((
-        identifier("tenant").ok_or("Invalid tenant")?,
-        identifier("sub").ok_or("Invalid user")?,
-    ))
+    use roci_oci_core::token::LoginError;
+    roci_oci_core::token::validate_login(token, &claims, now.timestamp()).map_err(|error| {
+        match error {
+            LoginError::InvalidOrExpired => "Invalid or expired security token",
+            LoginError::InvalidTenant => "Invalid tenant",
+            LoginError::InvalidUser => "Invalid user",
+        }
+        .into()
+    })
 }
 
 impl Login {
     pub fn start(region: &str, port: u16) -> Result<Self, String> {
         let region = region.to_ascii_lowercase();
-        let (name, domain) = super::REGIONS
-            .lines()
-            .find_map(|row| {
-                let mut parts = row.split_whitespace();
-                let alias = parts.next().unwrap();
-                let name = parts.next().unwrap();
-                (alias == region || name == region).then_some((name, parts.next().unwrap()))
-            })
+        let (name, domain) = roci_oci_core::regions::lookup(&region)
             .ok_or_else(|| format!("Error: {region} is not a valid region."))?;
         let server = Server::http(("127.0.0.1", port)).map_err(|_| {
             format!("Could not complete bootstrap process because port {port} is already in use.")
@@ -192,6 +173,43 @@ mod tests {
         ] {
             assert!(claims(&bad).is_err(), "{bad}");
         }
+    }
+    #[test]
+    fn malformed_login_tokens_keep_their_three_messages() {
+        assert_eq!(claims("malformed").unwrap_err(), "Malformed security token");
+        assert_eq!(
+            claims("e30.!.abc").unwrap_err(),
+            "Malformed security token payload"
+        );
+        assert_eq!(claims("e30.YQ.abc").unwrap_err(), "Invalid token claims");
+        // Mixed faults: segment count, then encoding, then JSON wins.
+        assert_eq!(claims("!.!").unwrap_err(), "Malformed security token");
+        assert_eq!(
+            claims("!e30.!.abc!").unwrap_err(),
+            "Malformed security token payload"
+        );
+        // Valid JSON with a forbidden outer character reaches the combined
+        // character/expiry check.
+        let valid = token(serde_json::json!({"exp":4102444800_u64,"tenant":"t","sub":"u"}));
+        let forbidden = valid.replacen("e30", "!30", 1);
+        assert_eq!(
+            claims(&forbidden).unwrap_err(),
+            "Invalid or expired security token"
+        );
+    }
+    #[test]
+    fn login_region_validation_precedes_listener() {
+        let login = Login::start("IAD", 0).unwrap();
+        assert_eq!(
+            login.url.host_str(),
+            Some("login.us-ashburn-1.oraclecloud.com")
+        );
+        let port = login.port();
+        // Unknown region is rejected before binding, even on an occupied port.
+        assert_eq!(
+            Login::start("NoSuch-1", port).err().unwrap(),
+            "Error: nosuch-1 is not a valid region."
+        );
     }
     #[test]
     fn url_and_callback_keep_the_key_local() {

@@ -47,9 +47,14 @@ Linux x86-64, Intel Core i3-7100. Times are median process runtimes over 30 fres
 ## Development
 
 ```sh
+cargo test --locked --workspace
 cargo test --locked --release --test parity manifest_status -- --nocapture
 cargo test --locked --release --test iam_smoke startup_benchmark -- --ignored --nocapture
 ```
+
+The workspace includes the `roci` CLI, `roci-oci-core` and
+`roci-command-data`; `--workspace` runs every package's tests, while a
+plain `cargo test` only covers the default `roci` package.
 
 To run the full suite, including coverage, install the [CI prerequisites](.github/workflows/check.yml) and run the checks in a loopback-only Linux network namespace.
 
