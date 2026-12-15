@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -101,4 +102,15 @@ int futimens(int fd, const struct timespec times[2]) {
     }
     int (*real_futimens)(int, const struct timespec *) = dlsym(RTLD_NEXT, "futimens");
     return real_futimens(fd, times);
+}
+
+struct dirent64 *readdir64(DIR *directory) {
+    int saved_errno = errno;
+    if (matches_fd(dirfd(directory), "ROCI_TEST_READDIR_PATH_PREFIX")) {
+        errno = EIO;
+        return NULL;
+    }
+    struct dirent64 *(*real_readdir64)(DIR *) = dlsym(RTLD_NEXT, "readdir64");
+    errno = saved_errno;
+    return real_readdir64(directory);
 }

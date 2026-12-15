@@ -1434,6 +1434,22 @@ fn sync_download_preserves_files_when_applying_the_remote_timestamp_fails() {
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn sync_upload_does_not_mutate_remote_objects_after_a_directory_read_error() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("local"), b"local").unwrap();
+    let faults = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_with_io_fault(faults.path(), "ROCI_TEST_READDIR_PATH_PREFIX", root.path()),
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(BUCKET, json!({}))],
+    );
+    fails(&output, "Input/output error");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
