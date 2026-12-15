@@ -1245,6 +1245,33 @@ fn bulk_download_preserves_the_existing_file_when_its_prompt_cannot_flush() {
     assert_eq!(fs::read(&existing).unwrap(), b"keep");
 }
 
+#[cfg(target_os = "linux")]
+fn command_with_explicit_credentials_and_no_home() -> Command {
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-ec",
+        r#"export OCI_CLI_CONFIG_FILE="$HOME/.oci/config" OCI_CLI_KEY_FILE="$HOME/.oci/key.pem"
+           unset HOME
+           exec "$@""#,
+        "_",
+        env!("CARGO_BIN_EXE_roci"),
+    ]);
+    command
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn bulk_download_requires_home_to_expand_a_tilde_destination() {
+    let output = run_with_command(
+        command_with_explicit_credentials_and_no_home(),
+        &["bulk-download", "--dest-dir", "~/data"],
+        None,
+        "",
+        vec![],
+    );
+    fails(&output, "environment variable not found");
+}
+
 #[test]
 fn bulk_download_reports_head_full_get_and_range_errors() {
     let root = tempfile::tempdir().unwrap();
