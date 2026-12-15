@@ -125,6 +125,19 @@ fn setup_autocomplete_keeps_the_profile_when_script_staging_fails() {
     assert_eq!(fs::read_dir(script_directory).unwrap().count(), 0);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn setup_autocomplete_rejects_a_relative_home_when_the_working_directory_is_gone() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let mut command = command_in_removed_directory(home.path(), cwd.path());
+    command.env("HOME", "relative-home");
+    let output = run_setup(command, &["autocomplete"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!cwd.path().exists());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No such file or directory"));
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
