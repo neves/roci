@@ -7,7 +7,10 @@ use crate::{
     rc::RcFile,
     service_error, signer, transport, Result,
 };
-use roci::session::{self, login::Login};
+use roci::session::{
+    self,
+    login::{Login, Session},
+};
 use rsa::pkcs8::EncodePrivateKey;
 use serde_json::{json, Value};
 use std::{
@@ -40,6 +43,22 @@ struct Identity {
 }
 
 impl Identity {
+    fn for_session(
+        session: &Session,
+        explicit: Option<&str>,
+        agent: ureq::Agent,
+        attempts: i64,
+    ) -> Result<Self> {
+        let base = identity_base(explicit, &session.region)?;
+        session_signer(&session.key).map(|key| Self {
+            base,
+            agent,
+            key,
+            key_id: Zeroizing::new(format!("ST${}", session.token.as_str())),
+            attempts,
+        })
+    }
+
     fn request(
         &self,
         method: &str,
@@ -292,20 +311,16 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
             .try_proxy_from_env(explicit.is_none())
             .build(),
     };
-    let session = crate::renew::complete_login(login)?;
-    let mut client = Identity {
-        base: identity_base(explicit, &session.region)?,
-        agent,
-        key: session_signer(&session.key)?,
-        key_id: Zeroizing::new(format!("ST${}", session.token.as_str())),
-        attempts: if opts.no_retry {
-            1
-        } else if opts.max_retries == 0 {
-            8
-        } else {
-            opts.max_retries
-        },
+    let attempts = if opts.no_retry {
+        1
+    } else if opts.max_retries == 0 {
+        8
+    } else {
+        opts.max_retries
     };
+    let (session, mut client) = crate::renew::complete_login(login).and_then(|session| {
+        Identity::for_session(&session, explicit, agent, attempts).map(|client| (session, client))
+    })?;
     let subscriptions = decode(client.request(
         "GET",
         &[
@@ -377,6 +392,21 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identity_rejects_an_unsupported_browser_session_key() {
+        let session = Session {
+            region: "us-ashburn-1".into(),
+            key: session::session_key(1024).unwrap(),
+            tenant: "fixture-tenant".into(),
+            user: "fixture-user".into(),
+            token: Zeroizing::new("fixture-token".into()),
+        };
+        let error = Identity::for_session(&session, None, ureq::Agent::new(), 1)
+            .err()
+            .unwrap();
+        assert_eq!(error.to_string(), "Could not load browser session key");
+    }
 
     #[test]
     fn browser_signer_rejects_an_unencodable_session_key() {
