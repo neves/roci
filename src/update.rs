@@ -28,7 +28,11 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match update(check) {
+    match env::current_exe()
+        .and_then(fs::canonicalize)
+        .map_err(Into::into)
+        .and_then(|executable| update(&executable, check))
+    {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("roci update: {error}");
@@ -45,10 +49,9 @@ struct Release {
     is_prerelease: bool,
 }
 
-fn update(check: bool) -> Result<()> {
-    let executable = env::current_exe()?.canonicalize()?;
+fn update(executable: &Path, check: bool) -> Result<()> {
     if !check {
-        if let Some(manager) = package_manager(&executable) {
+        if let Some(manager) = package_manager(executable) {
             return Err(format!("Use {manager} to update {}", executable.display()).into());
         }
     }
@@ -89,11 +92,24 @@ fn update(check: bool) -> Result<()> {
         return Ok(());
     }
 
-    let (archive, member) = release_asset(
+    let asset = release_asset(
         env::consts::OS,
         env::consts::ARCH,
         cfg!(target_env = "musl"),
-    )?;
+    );
+    asset.and_then(|(archive, member)| {
+        install(
+            executable,
+            &release.tag_name,
+            version,
+            latest,
+            &archive,
+            member,
+        )
+    })
+}
+
+fn lock_installation(executable: &Path) -> Result<(File, &Path)> {
     let directory = executable
         .parent()
         .ok_or("executable has no parent directory")?;
@@ -108,8 +124,21 @@ fn update(check: bool) -> Result<()> {
         .open(directory.join(lock_name))?;
     lock.try_lock()
         .map_err(|err| format!("lock the update: {err}"))?;
-    let installed = executable_version(&executable)?;
-    if latest <= version_parts(&installed)? {
+    Ok((lock, directory))
+}
+
+fn install(
+    executable: &Path,
+    tag: &str,
+    version: &str,
+    latest: [u32; 3],
+    archive: &str,
+    member: &str,
+) -> Result<()> {
+    let (_lock, directory) = lock_installation(executable)?;
+    let (installed_version, installed) = executable_version(executable)
+        .and_then(|installed| Ok((version_parts(&installed)?, installed)))?;
+    if latest <= installed_version {
         println!("roci {installed} is up to date");
         return Ok(());
     }
@@ -119,21 +148,21 @@ fn update(check: bool) -> Result<()> {
         github().current_dir(stage.path()).args([
             "release",
             "download",
-            &release.tag_name,
+            tag,
             "--repo",
             REPO,
             "--pattern",
             "SHA256SUMS",
             "--pattern",
-            &archive,
+            archive,
         ]),
         "download release",
     )?;
-    verify_checksum(stage.path(), &archive)?;
+    verify_checksum(stage.path(), archive)?;
     require_success(
         github()
             .current_dir(stage.path())
-            .args(["attestation", "verify", &archive])
+            .args(["attestation", "verify", archive])
             .args([
                 "--repo",
                 REPO,
@@ -141,7 +170,7 @@ fn update(check: bool) -> Result<()> {
                 WORKFLOW,
                 "--source-ref",
             ])
-            .arg(format!("refs/tags/{}", release.tag_name))
+            .arg(format!("refs/tags/{tag}"))
             .arg("--deny-self-hosted-runners")
             .stdout(Stdio::null()),
         "verify release attestation",
@@ -152,12 +181,13 @@ fn update(check: bool) -> Result<()> {
     require_success(
         Command::new("tar")
             .current_dir(stage.path())
-            .args(["-xOzf", &archive, member])
+            .args(["-xOzf", archive, member])
             .stdout(output),
         "extract release binary",
     )?;
     #[cfg(unix)]
-    fs::set_permissions(&candidate, fs::metadata(&executable)?.permissions())?;
+    fs::metadata(executable)
+        .and_then(|metadata| fs::set_permissions(&candidate, metadata.permissions()))?;
     if executable_version(&candidate)? != version {
         return Err(format!("release binary does not report version {version}").into());
     }
@@ -166,7 +196,7 @@ fn update(check: bool) -> Result<()> {
         .open(&candidate)?
         .sync_all()?;
 
-    replace(&executable, &candidate)?;
+    replace(executable, &candidate)?;
     println!("Updated roci to {version}");
     Ok(())
 }
@@ -374,6 +404,19 @@ mod tests {
     fn rejects_nonnumeric_release_components() {
         for version in ["x.0.0", "1.x.0", "1.2.x"] {
             assert!(version_parts(version).is_err(), "{version}");
+        }
+    }
+
+    #[test]
+    fn cannot_lock_an_installation_without_a_named_binary() {
+        for (path, message) in [
+            ("/", "executable has no parent directory"),
+            ("bin/..", "executable has no filename"),
+        ] {
+            assert_eq!(
+                lock_installation(Path::new(path)).unwrap_err().to_string(),
+                message
+            );
         }
     }
 

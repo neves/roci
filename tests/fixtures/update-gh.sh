@@ -15,9 +15,13 @@ case "$1 $2" in
         cp "$UPDATE_FIXTURE/roci" "$UPDATE_INSTALLED.next"
         mv "$UPDATE_INSTALLED.next" "$UPDATE_INSTALLED"
         ;;
-      installed-version-invalid)
+      installed-version-invalid|stage-unavailable)
         tag=v$UPDATE_NEW
-        printf '#!/bin/sh\necho invalid\n' > "$UPDATE_INSTALLED.next"
+        if [ "$UPDATE_MODE" = installed-version-invalid ]; then
+          printf '#!/bin/sh\necho invalid\n' > "$UPDATE_INSTALLED.next"
+        else
+          printf '#!/bin/sh\necho "%s"\nmv -- "${0%%/*}" "${0%%/*}.moved"\n' "$UPDATE_CURRENT" > "$UPDATE_INSTALLED.next"
+        fi
         chmod +x "$UPDATE_INSTALLED.next"
         mv "$UPDATE_INSTALLED.next" "$UPDATE_INSTALLED"
         ;;
@@ -61,14 +65,20 @@ case "$1 $2" in
     if [ "$UPDATE_MODE" = staged-file-exists ]; then
       touch ./roci
     fi
+    if [ "$UPDATE_MODE" = installed-file-disappears ]; then
+      mv "$UPDATE_INSTALLED" "$UPDATE_INSTALLED.moved"
+    fi
     case "$UPDATE_MODE" in
-      wrong-version|version-exit|version-unavailable|version-non-utf8|candidate-disappears|sync-fail)
+      wrong-version|version-exit|version-unavailable|version-non-utf8|candidate-disappears|sync-fail|replace-fail)
       tmp=$(mktemp -d)
       case "$UPDATE_MODE" in
         wrong-version) printf '#!/bin/sh\necho 0.0.0\n' > "$tmp/roci" ;;
         version-exit) printf '#!/bin/sh\nexit 4\n' > "$tmp/roci" ;;
         version-unavailable) printf '#!/missing-interpreter\n' > "$tmp/roci" ;;
         version-non-utf8) printf '#!/bin/sh\nprintf "\\377"\n' > "$tmp/roci" ;;
+        replace-fail)
+          printf '#!/bin/sh\necho "%s"\nmv "$UPDATE_INSTALLED" "$UPDATE_INSTALLED.moved"\nmkdir "$UPDATE_INSTALLED"\n' "$UPDATE_NEW" > "$tmp/roci"
+          ;;
         candidate-disappears|sync-fail)
           printf '#!/bin/sh\necho "%s"\nrm "$0"\n' "$UPDATE_NEW" > "$tmp/roci"
           if [ "$UPDATE_MODE" = sync-fail ]; then

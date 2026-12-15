@@ -187,6 +187,26 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("invalid release version: invalid"));
     assert_eq!(fs::read(&installed).unwrap(), b"#!/bin/sh\necho invalid\n");
+
+    executable(&installed, &original);
+    let output = invoke(&installed, fixture, "installed-file-disappears", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No such file"));
+    let moved = installed.with_extension("moved");
+    assert_eq!(fs::read(&moved).unwrap(), original);
+    fs::rename(&moved, &installed).unwrap();
+
+    let output = invoke(&installed, fixture, "replace-fail", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Is a directory"));
+    assert_eq!(fs::read(&moved).unwrap(), original);
+    fs::remove_dir(&installed).unwrap();
+    fs::rename(&moved, &installed).unwrap();
+
+    let output = invoke(&installed, fixture, "stage-unavailable", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("No such file"));
+    assert!(fixture.join("bin.moved/roci").is_file());
 }
 
 #[cfg(target_os = "linux")]
