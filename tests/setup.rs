@@ -106,6 +106,25 @@ fn setup_config_does_not_publish_credentials_when_key_staging_fails() {
     assert_eq!(fs::read_dir(key_dir).unwrap().count(), 1);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_autocomplete_keeps_the_profile_when_script_staging_fails() {
+    let home = tempfile::tempdir().unwrap();
+    let profile = home.path().join(".bashrc");
+    fs::write(&profile, b"# keep\n").unwrap();
+    let library = linux_io_fault::compile(home.path());
+    let script_directory = home.path().join(".oci/bin");
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", library)
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", script_directory.join(".tmp"));
+    let output = run_setup(command, &["autocomplete"], "\n\n");
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Unable to symlink"));
+    assert_eq!(fs::read(&profile).unwrap(), b"# keep\n");
+    assert_eq!(fs::read_dir(script_directory).unwrap().count(), 0);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
