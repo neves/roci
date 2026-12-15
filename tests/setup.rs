@@ -454,6 +454,19 @@ fn setup_config_does_not_publish_a_profile_if_key_entropy_is_unavailable() {
     assert!(!home.path().join(".oci").exists());
 }
 
+#[test]
+fn setup_keys_reports_a_key_directory_lock_conflict() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oci");
+    fs::create_dir(&dir).unwrap();
+    let lock = fs::File::create(dir.join(".roci-setup-keys.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let output = setup(home.path(), &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Could not lock"));
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
