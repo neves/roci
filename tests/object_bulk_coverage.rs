@@ -71,6 +71,22 @@ fn run(
     input: impl AsRef<[u8]>,
     steps: Vec<Step<'_>>,
 ) -> Output {
+    run_with_command(
+        Command::new(env!("CARGO_BIN_EXE_roci")),
+        args,
+        root,
+        input,
+        steps,
+    )
+}
+
+fn run_with_command(
+    mut command: Command,
+    args: &[&str],
+    root: Option<&Path>,
+    input: impl AsRef<[u8]>,
+    steps: Vec<Step<'_>>,
+) -> Output {
     let home = support::home(&serde_json::from_value(json!({"path": "/", "reply": null})).unwrap());
     let server = Server::http("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", server.server_addr());
@@ -78,7 +94,6 @@ fn run(
     stdin.write_all(input.as_ref()).unwrap();
     stdin.rewind().unwrap();
     let (operation, flags) = args.split_first().unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command
         .env_clear()
         .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
@@ -147,6 +162,18 @@ fn run(
             .unwrap_or_else(|error| panic!("{error}; {output:?}"));
         output
     })
+}
+
+#[cfg(target_os = "linux")]
+fn command_without_worker_slots() -> Command {
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-ec",
+        "ulimit -u 1; exec \"$@\"",
+        "_",
+        env!("CARGO_BIN_EXE_roci"),
+    ]);
+    command
 }
 
 fn succeeds(output: &Output) -> String {
@@ -1042,6 +1069,21 @@ fn bulk_operations_propagate_query_and_listing_failures() {
         ]),
         "repeated listing cursor",
     );
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn bulk_download_leaves_the_destination_empty_when_workers_cannot_start() {
+    let root = tempfile::tempdir().unwrap();
+    let output = run_with_command(
+        command_without_worker_slots(),
+        &["bulk-download", "--dest-dir", ".", "--overwrite"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&["first", "second"]))],
+    );
+    fails(&output, "Resource temporarily unavailable");
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
 
 #[test]
