@@ -264,6 +264,24 @@ fn setup_autocomplete_falls_back_when_a_staging_file_cannot_be_created() {
     assert_eq!(fs::read_dir(directory).unwrap().count(), 0);
 }
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn setup_keys_keeps_a_public_destination_created_concurrently() {
+    let home = tempfile::tempdir().unwrap();
+    let directory = home.path().join(".oci");
+    let collision = directory.join("oci_api_key_public.pem");
+    let mut command = fixture_command(home.path());
+    command
+        .env("LD_PRELOAD", linux_io_fault::compile(home.path()))
+        .env("ROCI_TEST_WRITE_PATH_PREFIX", directory.join(".tmp"))
+        .env("ROCI_TEST_CREATE_DIRECTORY_BEFORE_WRITE", &collision);
+    let output = run_setup(command, &["keys", "--passphrase", "fixture"], "");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("File exists"));
+    assert!(collision.is_dir());
+    assert!(!directory.join("oci_api_key.pem").exists());
+}
+
 fn fixture_command(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_roci"));
     command

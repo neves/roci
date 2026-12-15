@@ -35,8 +35,13 @@ ssize_t write(int fd, const void *buffer, size_t length) {
         const char *when = getenv("ROCI_TEST_WRITE_FAILURE_CALL");
         unsigned long occurrence = when == NULL ? 1 : strtoul(when, NULL, 10);
         if (atomic_fetch_add(&calls, 1) + 1 == occurrence) {
-            errno = EIO;
-            return -1;
+            const char *collision = getenv("ROCI_TEST_CREATE_DIRECTORY_BEFORE_WRITE");
+            if (collision == NULL) {
+                errno = EIO;
+                return -1;
+            }
+            if (mkdir(collision, 0700) != 0)
+                abort();
         }
     }
     ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
