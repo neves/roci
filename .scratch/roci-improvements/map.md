@@ -39,7 +39,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [22 — Implement Rover IMAGE workload execution](issues/22-rover-image-execution.md) | Compatibility | 21 | — [Answer](issues/22-rover-image-execution.md#answer) |
 | [23 — Implement Object Storage bucket-empty behavior](issues/23-bucket-empty.md) | Compatibility | None | — [Answer](issues/23-bucket-empty.md#answer) |
 | [24 — Expand unsupported-input parity testing](issues/24-invalid-inputs.md) | Compatibility | None | — [Answer](issues/24-invalid-inputs.md#answer) |
-| [25 — Expand differential fuzzing beyond GET](issues/25-body-fuzzing.md) | Testing | None | — | — |
+| [25 — Expand differential fuzzing beyond GET](issues/25-body-fuzzing.md) | Testing | None | — [Answer](issues/25-body-fuzzing.md#answer) |
 
 ## CI performance and reliability (P1)
 

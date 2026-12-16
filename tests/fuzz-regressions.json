@@ -124,5 +124,56 @@
     "stdout": "{\n  \"data\": {\n    \"-return\": null,\n    \"active\": null,\n    \"compartment-ocid\": null,\n    \"condition\": null,\n    \"condition-group\": null,\n    \"delete-in-progress\": null,\n    \"description\": null,\n    \"domain-ocid\": null,\n    \"external-id\": null,\n    \"id\": \"café-東京\",\n    \"idcs-created-by\": null,\n    \"idcs-last-modified-by\": null,\n    \"idcs-last-upgraded-in-release\": null,\n    \"idcs-prevented-operations\": null,\n    \"locked\": true,\n    \"meta\": null,\n    \"name\": \"test-01\",\n    \"ocid\": null,\n    \"policy-type\": null,\n    \"rule-groovy\": null,\n    \"schemas\": null,\n    \"tags\": null,\n    \"tenancy-ocid\": null,\n    \"urn-ietf-params-scim-schemas-oracle-idcs-extension-ociconsolesignonpolicyconsent-policy\": null\n  }\n}\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "id": "fuzz-42-network-vcn-create-0",
+    "argv": [
+      "network",
+      "vcn",
+      "create",
+      "--compartment-id",
+      "sample-11b5e00f",
+      "--cidr-block",
+      "two words",
+      "--is-ipv6-enabled",
+      "false",
+      "--freeform-tags",
+      "{\"quote \\\"key\": \"tab\\tvalue\"}",
+      "--is-oracle-gua-allocation-enabled",
+      "true",
+      "--display-name",
+      "",
+      "--cidr-blocks",
+      "[]",
+      "--query",
+      "data"
+    ],
+    "request": {
+      "reply": {
+        "ipv6PrivateCidrBlocks": [
+          "café-東京",
+          "two words"
+        ],
+        "displayName": "test-01",
+        "freeformTags": null,
+        "systemTags": {
+          "ns": {
+            "n": 1,
+            "b": true,
+            "x": null
+          }
+        },
+        "id": null,
+        "ipv6CidrBlocks": null,
+        "timeCreated": "2024-06-01T23:59:59+05:30",
+        "isZprOnly": true
+      },
+      "path": "/20160918/vcns",
+      "method": "POST",
+      "body": "{\"compartmentId\": \"sample-11b5e00f\", \"cidrBlock\": \"two words\", \"cidrBlocks\": [], \"isOracleGuaAllocationEnabled\": true, \"displayName\": \"\", \"freeformTags\": {\"quote \\\"key\": \"tab\\tvalue\"}, \"isIpv6Enabled\": false}"
+    },
+    "stdout": "{\n  \"byoipv6-cidr-blocks\": null,\n  \"cidr-block\": null,\n  \"cidr-blocks\": null,\n  \"compartment-id\": null,\n  \"default-dhcp-options-id\": null,\n  \"default-route-table-id\": null,\n  \"default-security-list-id\": null,\n  \"defined-tags\": null,\n  \"display-name\": \"test-01\",\n  \"dns-label\": null,\n  \"freeform-tags\": null,\n  \"id\": null,\n  \"ipv6-cidr-blocks\": null,\n  \"ipv6-private-cidr-blocks\": [\n    \"café-東京\",\n    \"two words\"\n  ],\n  \"is-zpr-only\": true,\n  \"lifecycle-state\": null,\n  \"security-attributes\": null,\n  \"system-tags\": {\n    \"ns\": {\n      \"b\": true,\n      \"n\": 1,\n      \"x\": null\n    }\n  },\n  \"time-created\": \"2024-06-01T23:59:59+05:30\",\n  \"vcn-domain-name\": null\n}\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]
