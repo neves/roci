@@ -156,4 +156,32 @@ unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fu
 unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "network vcn create" --iterations 5 --record'
 ```
 
+To compare a not-yet-accepted upstream release with the accepted
+reference in the same checkout, provision it as an isolated candidate
+(online; both versions are explicit exact pins, pip's resolver rejects
+an incompatible CLI/SDK pair, and the accepted pins and
+`target/reference` are never modified or promoted automatically):
+
+```sh
+python3 scripts/reference_install.py --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z>
+python3 scripts/reference_install.py --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z> --check
+```
+
+The candidate lives under ignored
+`target/reference-candidates/py<python>-oci-cli-<cli>-sdk-<sdk>`, keyed
+by the pinned Python and both package versions (override with
+`--venv`, for example into a disposable directory; a target overlapping
+`target/reference` is refused). Beside it,
+`<venv>.candidate.json` records the requested and accepted versions,
+the explicitly resolved interpreter and `oci` entry point, the actual
+installed Python, distributions and full dependency list, `--version`
+and `--help` verification, and the setup outcome (`ready` or
+`failed`). Run the `--check` form -- which installs nothing and
+re-probes the environment against that metadata -- before any
+comparison, and invoke each environment through its explicit
+`bin/python` / `bin/oci` paths rather than shell activation, so the
+accepted and candidate packages can never be mixed. Only candidate
+preparation downloads packages; candidate test traffic stays isolated
+(loopback fixtures and temporary credentials, as above).
+
 Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header, and its `network vcn create` exchange is recorded as a body regression. The recorded exchanges now run in the Rust parity suite. Omit `--command` to sample the GET corpus (seeded sampling is unchanged) plus the body operation, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--record`, the report also carries the normalized requests and results of every invocation, so a fixed seed can be run twice and the reports compared byte for byte. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`; staging is never automatic promotion. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI. String response fields beyond the recorded reply are not synthesized, because they may be enums whose allowed values the modeled data does not carry.

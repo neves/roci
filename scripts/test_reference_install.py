@@ -12,7 +12,12 @@ import unittest
 from pathlib import Path
 
 import reference_install
-from reference_install import ReferenceInstallError, install, mismatches
+from reference_install import (
+    ReferenceInstallError, candidate_metadata_path,
+    candidate_venv_path, candidate_versions, install,
+    install_candidate, load_candidate_metadata, mismatches,
+    require_candidate_ready,
+)
 from reference_versions import ReferenceVersions
 
 VERSIONS = ReferenceVersions(python="3.12", oci_cli="3.98.0", sdk="2.194.0")
@@ -44,15 +49,24 @@ class FakeRunner:
     """Simulate probe / venv / ensurepip / pip commands."""
 
     def __init__(self, base_python=(3, 12, 3), pip_fails=False,
-                 installs=None):
+                 installs=None, incompatible=False):
         self.base_python = list(base_python)
         self.pip_fails = pip_fails
-        self.installs = PINS if installs is None else installs
+        # None: install exactly the requested requirements, like pip.
+        self.installs = installs
+        self.incompatible = incompatible
         self.calls = []
 
     def __call__(self, command, capture=False):
         self.calls.append(command)
         python, args = Path(command[0]), command[1:]
+        if python.name == "oci" and args in (["--version"],
+                                             ["--help"]):
+            state = read_state(python.parent.parent)
+            version = state["distributions"].get("oci-cli")
+            if args == ["--version"]:
+                return 0, f"{version}\n", ""
+            return 0, "Usage: oci [OPTIONS] COMMAND [ARGS]...\n", ""
         if args[:2] == ["-I", "-c"]:  # probe
             venv = python.parent.parent
             state_file = venv / "bin" / ".fake-state.json"
@@ -61,10 +75,15 @@ class FakeRunner:
                 info = {"python": state["python"], "prefix": str(venv),
                         "distributions": {
                             name: state["distributions"].get(name)
-                            for name in PINS}}
+                            for name in PINS},
+                        "installed": [
+                            {"name": name, "version": version}
+                            for name, version in sorted(
+                                state["distributions"].items())]}
             else:
                 info = {"python": self.base_python, "prefix": "/usr",
-                        "distributions": {name: None for name in PINS}}
+                        "distributions": {name: None for name in PINS},
+                        "installed": []}
             return 0, json.dumps(info), ""
         if args[1:3] == ["-m", "venv"]:
             write_state(Path(args[3]), python=tuple(self.base_python))
@@ -79,13 +98,21 @@ class FakeRunner:
                         state["distributions"], pip=True)
             return 0, "", ""
         if args[1:4] == ["-m", "pip", "install"]:
+            if self.incompatible:
+                # pip's resolver rejects the pair; nothing lands.
+                return 1, "", ""
             if self.pip_fails:
                 # Interrupted install: one distribution landed.
                 state["distributions"] = {"oci-cli": PINS["oci-cli"]}
                 write_state(venv, tuple(state["python"]),
                             state["distributions"], state["pip"])
                 return 1, "", ""
-            state["distributions"] = dict(self.installs)
+            if self.installs is not None:
+                state["distributions"] = dict(self.installs)
+            else:
+                state["distributions"] = dict(
+                    requirement.split("==") for requirement in args
+                    if "==" in requirement)
             write_state(venv, tuple(state["python"]),
                         state["distributions"], state["pip"])
             return 0, "", ""  # write_state regenerates bin/oci
@@ -237,11 +264,201 @@ class MismatchTest(unittest.TestCase):
             ["interpreter is missing or does not run"])
 
 
+CANDIDATE = {"oci-cli": "3.99.0", "oci": "2.195.0"}
+
+
+class CandidateTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.venv = self.root / "candidate"
+        self.accepted = self.root / "reference"
+
+    def run_candidate(self, runner, venv=None, **kwargs):
+        return install_candidate(
+            self.venv if venv is None else venv,
+            "/usr/bin/python3.12", VERSIONS, CANDIDATE["oci-cli"],
+            CANDIDATE["oci"], runner=runner, **kwargs)
+
+    def test_candidate_versions_validated_and_accepted_immutable(self):
+        versions = candidate_versions(VERSIONS, "3.99.0", "2.195.0")
+        self.assertEqual(versions.python, VERSIONS.python)
+        self.assertEqual(VERSIONS.oci_cli, "3.98.0")
+        for bad in ("3.99", "v3.99.0", ">=3.99.0", "3.99.0rc1", ""):
+            with self.assertRaisesRegex(ReferenceInstallError,
+                                        "exact X.Y.Z"):
+                candidate_versions(VERSIONS, bad, "2.195.0")
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "accepted reference pair"):
+            candidate_versions(VERSIONS, "3.98.0", "2.194.0")
+
+    def test_storage_keyed_by_interpreter_and_packages(self):
+        versions = candidate_versions(VERSIONS, "3.99.0", "2.195.0")
+        path = candidate_venv_path(versions, root=self.root)
+        self.assertEqual(
+            path, self.root / "target" / "reference-candidates" /
+            "py3.12-oci-cli-3.99.0-sdk-2.195.0")
+        other_sdk = candidate_versions(VERSIONS, "3.99.0", "2.196.0")
+        self.assertNotEqual(path, candidate_venv_path(
+            other_sdk, root=self.root))
+
+    def test_fresh_candidate_records_ready_metadata(self):
+        write_state(self.accepted, distributions=PINS)
+        accepted_before = (self.accepted / "bin" /
+                           ".fake-state.json").read_bytes()
+        runner = FakeRunner()
+        status = self.run_candidate(runner)
+        self.assertIn("candidate reference environment ready", status)
+        self.assertIn("(created)", status)
+        self.assertEqual(read_state(self.venv)["distributions"],
+                         CANDIDATE)
+        # Accepted environment untouched; candidate used its own pip.
+        self.assertEqual((self.accepted / "bin" /
+                          ".fake-state.json").read_bytes(),
+                         accepted_before)
+        pip = runner.installs_made()
+        self.assertEqual(pip[0][-2:], ["oci-cli==3.99.0",
+                                       "oci==2.195.0"])
+        metadata = load_candidate_metadata(self.venv)
+        self.assertEqual(metadata["setup_outcome"], "ready")
+        self.assertEqual(metadata["requested"],
+                         {"python": "3.12", "oci_cli": "3.99.0",
+                          "sdk": "2.195.0"})
+        self.assertEqual(metadata["accepted"]["oci_cli"], "3.98.0")
+        self.assertEqual(metadata["actual"]["python"], "3.12.3")
+        self.assertEqual(metadata["actual"]["distributions"],
+                         CANDIDATE)
+        self.assertIn({"name": "oci", "version": "2.195.0"},
+                      metadata["actual"]["dependencies"])
+        self.assertEqual(metadata["interpreter"],
+                         str(self.venv / "bin" / "python"))
+        self.assertEqual(metadata["cli"], str(self.venv / "bin" /
+                                              "oci"))
+        self.assertEqual(
+            metadata["verification"]["version"]["output"], "3.99.0")
+        self.assertEqual(
+            metadata["verification"]["help"]["exit_code"], 0)
+        self.assertIsNone(metadata["error"])
+        # The comparison gate accepts exactly this state.
+        ready = require_candidate_ready(
+            self.venv,
+            candidate_versions(VERSIONS, "3.99.0", "2.195.0"),
+            runner=FakeRunner())
+        self.assertEqual(ready["setup_outcome"], "ready")
+
+    def test_matching_candidate_reused_and_check_writes_nothing(self):
+        self.run_candidate(FakeRunner())
+        metadata_before = candidate_metadata_path(
+            self.venv).read_bytes()
+        runner = FakeRunner()
+        self.assertIn("(checked;", self.run_candidate(
+            runner, check_only=True))
+        self.assertEqual(runner.installs_made(), [])
+        self.assertEqual(candidate_metadata_path(self.venv).read_bytes(),
+                         metadata_before)
+        runner = FakeRunner()
+        self.assertIn("(reused)", self.run_candidate(runner))
+        self.assertEqual(runner.installs_made(), [])
+
+    def test_check_requires_recorded_ready_metadata(self):
+        # Environment matches but no metadata was ever recorded.
+        write_state(self.venv, distributions=CANDIDATE)
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "metadata .* unavailable"):
+            self.run_candidate(FakeRunner(), check_only=True)
+        # Failed outcome is not comparable.
+        self.run_candidate(FakeRunner())
+        metadata = load_candidate_metadata(self.venv)
+        metadata["setup_outcome"] = "failed"
+        metadata["error"] = "simulated"
+        candidate_metadata_path(self.venv).write_text(
+            json.dumps(metadata), encoding="utf-8")
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "not ready for comparison"):
+            require_candidate_ready(self.venv, runner=FakeRunner())
+
+    def test_drifted_candidate_is_not_comparable(self):
+        self.run_candidate(FakeRunner())
+        write_state(self.venv, distributions={
+            "oci-cli": "3.99.0", "oci": "2.194.0"})
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "no longer matches"):
+            require_candidate_ready(self.venv, runner=FakeRunner())
+
+    def test_incompatible_pair_fails_and_preserves_accepted(self):
+        write_state(self.accepted, distributions=PINS)
+        accepted_before = (self.accepted / "bin" /
+                           ".fake-state.json").read_bytes()
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "pip install .* failed"):
+            self.run_candidate(FakeRunner(incompatible=True))
+        self.assertFalse(self.venv.exists())
+        metadata = load_candidate_metadata(self.venv)
+        self.assertEqual(metadata["setup_outcome"], "failed")
+        self.assertIsNone(metadata["actual"])
+        self.assertIn("failed", metadata["error"])
+        self.assertEqual((self.accepted / "bin" /
+                          ".fake-state.json").read_bytes(),
+                         accepted_before)
+        self.assertEqual(VERSIONS.oci_cli, "3.98.0")
+        with self.assertRaisesRegex(ReferenceInstallError,
+                                    "not ready for comparison"):
+            require_candidate_ready(self.venv, runner=FakeRunner())
+        # Retry with a compatible resolution recovers.
+        self.assertIn("(created)", self.run_candidate(FakeRunner()))
+
+    def test_failed_rebuild_preserves_previous_candidate(self):
+        # A non-matching candidate is rebuilt in staging, never
+        # repaired in place, so failure leaves it byte-identical.
+        write_state(self.venv, distributions={
+            "oci-cli": "3.99.0", "oci": "2.194.0"})
+        before = (self.venv / "bin" / ".fake-state.json").read_bytes()
+        with self.assertRaises(ReferenceInstallError):
+            self.run_candidate(FakeRunner(pip_fails=True))
+        self.assertEqual(
+            (self.venv / "bin" / ".fake-state.json").read_bytes(),
+            before)
+        self.assertEqual(load_candidate_metadata(
+            self.venv)["setup_outcome"], "failed")
+
+    def test_candidate_overlapping_accepted_is_refused(self):
+        original = reference_install.DEFAULT_VENV
+        reference_install.DEFAULT_VENV = self.accepted
+        self.addCleanup(
+            setattr, reference_install, "DEFAULT_VENV", original)
+        write_state(self.accepted, distributions=PINS)
+        for target in (self.accepted, self.accepted / "nested"):
+            with self.assertRaisesRegex(ReferenceInstallError,
+                                        "overlaps the accepted"):
+                self.run_candidate(FakeRunner(), venv=target)
+        self.assertFalse(candidate_metadata_path(
+            self.accepted).exists())
+        self.assertEqual(read_state(self.accepted)["distributions"],
+                         PINS)
+
+
 class MainTest(unittest.TestCase):
     def test_check_missing_venv_exits_nonzero(self):
         with tempfile.TemporaryDirectory() as directory:
             code = reference_install.main(
                 ["--check", "--venv", str(Path(directory) / "absent")])
+        self.assertEqual(code, 1)
+
+    def test_candidate_flags_must_be_paired(self):
+        with self.assertRaises(SystemExit) as raised:
+            reference_install.main(["--candidate-oci-cli", "3.99.0"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_candidate_check_missing_env_exits_nonzero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            venv = Path(directory) / "absent"
+            code = reference_install.main(
+                ["--check", "--venv", str(venv),
+                 "--candidate-oci-cli", "3.99.0",
+                 "--candidate-sdk", "2.195.0"])
+            # --check writes no metadata.
+            self.assertFalse(candidate_metadata_path(venv).exists())
         self.assertEqual(code, 1)
 
 

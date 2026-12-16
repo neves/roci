@@ -8,6 +8,7 @@ scripts/test-offline.sh
 # incompatible interpreters and conflicting installed pins.
 python3 scripts/reference_versions.py check
 python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
+python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_schedule.py'
 

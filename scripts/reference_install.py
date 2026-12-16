@@ -29,24 +29,64 @@ Guarantees:
   point is part of verification: an environment whose scripts point
   elsewhere is repaired, never reused. A target that is not a recognizable venv, or a venv holding
   unrelated files, is refused untouched rather than destroyed.
+
+Candidate environments (``--candidate-oci-cli X --candidate-sdk Y``)
+compare an explicitly selected, not-yet-accepted pair against the
+accepted reference in the same checkout without ever touching it:
+
+- Both candidate versions are required, must be exact ``X.Y.Z`` pins,
+  and must differ from the accepted pair. The Python pin still comes
+  from ``reference-versions.json``; candidate mode never writes that
+  record or any other tracked file, and never promotes a candidate.
+- Default storage is keyed by interpreter and package versions under
+  ignored ``target/reference-candidates/``
+  (``py<python>-oci-cli-<cli>-sdk-<sdk>``), separate from the accepted
+  ``target/reference``; a candidate target overlapping the accepted
+  environment is refused. An explicit ``--venv`` may relocate a
+  candidate (for example into a disposable directory).
+- pip's resolver enforces pair compatibility from the packages' own
+  metadata (for example ``oci-cli`` pins its exact ``oci`` SDK), so an
+  incompatible pair fails during preparation. A candidate that does
+  not already match exactly is always rebuilt in staging and swapped
+  in only after verification, so a failed candidate install leaves
+  any previous candidate -- and always the accepted environment --
+  untouched.
+- Setup outcome is recorded in ``<venv>.candidate.json`` beside the
+  venv: requested and accepted versions, the explicitly resolved
+  interpreter and ``oci`` entry point, the actual installed Python,
+  distributions and full dependency list, and ``--version``/``--help``
+  verification of the candidate CLI (the only candidate execution
+  preparation performs). Comparisons must gate on
+  ``require_candidate_ready`` (or ``--check`` with the candidate
+  flags), which re-probes the environment and refuses missing,
+  failed or drifted metadata. Only preparation downloads packages;
+  candidate test traffic stays isolated from this installer.
 """
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from reference_versions import (  # noqa: E402
     ReferenceVersionError,
+    ReferenceVersions,
     load_reference_versions,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_VENV = ROOT / "target" / "reference"
+DEFAULT_CANDIDATE_ROOT = ROOT / "target" / "reference-candidates"
+CANDIDATE_METADATA_SCHEMA = 1
+_CANDIDATE_VERSION = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 # Top-level entries a venv created by `python -m venv` may contain.
 # Anything else in an incompatible venv is treated as a developer file
@@ -58,17 +98,23 @@ _VENV_ENTRIES = {
 
 _PROBE = """
 import json, sys
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, distributions, version
 found = {}
 for name in ("oci-cli", "oci"):
     try:
         found[name] = version(name)
     except PackageNotFoundError:
         found[name] = None
+installed = sorted({
+    (dist.metadata["Name"], dist.version)
+    for dist in distributions() if dist.metadata["Name"]
+})
 print(json.dumps({
     "python": list(sys.version_info[:3]),
     "prefix": sys.prefix,
     "distributions": found,
+    "installed": [{"name": name, "version": ver}
+                  for name, ver in installed],
 }))
 """
 
@@ -105,6 +151,12 @@ def venv_python(venv):
         if candidate.exists() or candidate.is_symlink():
             return candidate
     return venv / "bin" / "python"
+
+
+def venv_cli(venv):
+    """Explicit ``oci`` entry-point path inside a venv."""
+    scripts = venv_python(venv).parent
+    return scripts / ("oci.exe" if scripts.name == "Scripts" else "oci")
 
 
 def probe(python, runner=_run):
@@ -224,22 +276,23 @@ def _pip_install(venv, versions, runner, force_reinstall=False):
             f"was not accepted -- rerun to retry")
 
 
-def _verify(venv, versions, runner):
+def _verify(venv, versions, runner, origin="reference-versions.json",
+            kind="reference"):
     """Probe and require an exact pin match; return the probe info."""
     info = probe(venv_python(venv), runner)
     problems = mismatches(info, venv, versions) + \
         entry_point_problems(venv)
     if problems:
         raise ReferenceInstallError(
-            f"reference environment {venv} does not match "
-            f"reference-versions.json: " + "; ".join(problems)
+            f"{kind} environment {venv} does not match "
+            f"{origin}: " + "; ".join(problems)
             + "; it was not accepted -- rerun to retry")
     return info
 
 
-def _describe(venv, info, versions):
+def _describe(venv, info, versions, kind="reference"):
     python = ".".join(str(part) for part in info["python"][:3])
-    return (f"reference environment ready: {venv} "
+    return (f"{kind} environment ready: {venv} "
             f"(Python {python}, oci-cli {versions.oci_cli}, "
             f"oci (SDK) {versions.sdk})")
 
@@ -267,7 +320,8 @@ def _refuse_unrelated(venv):
             f"refusing to destroy them -- move them aside and rerun")
 
 
-def _build_fresh(venv, base_python, versions, runner):
+def _build_fresh(venv, base_python, versions, runner,
+                 origin="reference-versions.json", kind="reference"):
     """Build in staging, verify, then swap into place.
 
     An existing (incompatible) venv stays untouched until the staged
@@ -288,7 +342,7 @@ def _build_fresh(venv, base_python, versions, runner):
                 f"creating a virtual environment with {base_python} "
                 f"failed (exit {code}); nothing was installed")
         _pip_install(staging, versions, runner)
-        _verify(staging, versions, runner)
+        _verify(staging, versions, runner, origin, kind)
     except BaseException:
         # A failed or interrupted build never replaces the target;
         # drop the partial staging tree so a retry starts clean.
@@ -304,7 +358,7 @@ def _build_fresh(venv, base_python, versions, runner):
         raise
     shutil.rmtree(previous, ignore_errors=True)
     _relocate_scripts(staging, venv)
-    return _verify(venv, versions, runner)
+    return _verify(venv, versions, runner, origin, kind)
 
 
 def _relocate_scripts(staging, venv):
@@ -340,21 +394,30 @@ def _relocate_scripts(staging, venv):
             candidate.write_bytes(updated)
 
 
-def install(venv, base_python, versions, runner=_run, check_only=False):
-    """Provision or verify the reference venv; return a status line."""
+def install(venv, base_python, versions, runner=_run, check_only=False,
+            fresh_only=False, origin="reference-versions.json",
+            kind="reference", provision_hint="`mise run reference`"):
+    """Provision or verify a reference venv; return a status line.
+
+    ``fresh_only`` (candidate mode) never repairs in place: a
+    non-matching environment is rebuilt in staging and swapped in
+    only after verification, so a failed install leaves the previous
+    environment untouched.
+    """
     venv = Path(venv)
     if venv.is_dir() and (venv / "pyvenv.cfg").is_file():
         info = probe(venv_python(venv), runner)
         problems = mismatches(info, venv, versions) + \
             entry_point_problems(venv)
         if not problems:
-            return _describe(venv, info, versions) + " (reused)"
+            return _describe(venv, info, versions, kind) + " (reused)"
         if check_only:
             raise ReferenceInstallError(
-                f"reference environment {venv} does not match "
-                f"reference-versions.json: " + "; ".join(problems))
+                f"{kind} environment {venv} does not match "
+                f"{origin}: " + "; ".join(problems))
         prefix_ok = not any("prefix" in problem for problem in problems)
-        if _python_matches(info, versions) and prefix_ok:
+        if not fresh_only and _python_matches(info, versions) \
+                and prefix_ok:
             # Right interpreter, partial or wrong distributions (for
             # example an interrupted install) or broken console
             # scripts: repair in place.
@@ -363,21 +426,289 @@ def install(venv, base_python, versions, runner=_run, check_only=False):
                 for name, pin in versions.pins.items())
             _pip_install(venv, versions, runner,
                          force_reinstall=distributions_ok)
-            info = _verify(venv, versions, runner)
-            return _describe(venv, info, versions) + " (repaired)"
+            info = _verify(venv, versions, runner, origin, kind)
+            return _describe(venv, info, versions, kind) + " (repaired)"
         # Wrong Python or broken interpreter: rebuild, but never
         # destroy unrelated files that happen to live there.
         _refuse_unrelated(venv)
     elif check_only:
         raise ReferenceInstallError(
-            f"reference environment {venv} does not exist or is not "
-            f"a virtual environment; run `mise run reference` "
+            f"{kind} environment {venv} does not exist or is not "
+            f"a virtual environment; run {provision_hint} "
             f"(online) to provision it")
     else:
         _refuse_unrelated(venv)
     check_base_python(base_python, versions, runner)
-    info = _build_fresh(venv, base_python, versions, runner)
-    return _describe(venv, info, versions) + " (created)"
+    info = _build_fresh(venv, base_python, versions, runner,
+                        origin, kind)
+    return _describe(venv, info, versions, kind) + " (created)"
+
+
+def candidate_versions(accepted, oci_cli, sdk):
+    """Validated candidate pins on the accepted Python; never mutates
+    or replaces the accepted record."""
+    for field, value in (("oci-cli", oci_cli), ("sdk", sdk)):
+        if not isinstance(value, str) or \
+                not _CANDIDATE_VERSION.match(value):
+            raise ReferenceInstallError(
+                f"candidate {field} version must be an exact X.Y.Z "
+                f"pin (no ranges, prefixes or pre-releases), "
+                f"got {value!r}")
+    if oci_cli == accepted.oci_cli and sdk == accepted.sdk:
+        raise ReferenceInstallError(
+            f"candidate oci-cli {oci_cli} with sdk {sdk} is the "
+            f"accepted reference pair; select a different candidate "
+            f"or use the accepted environment")
+    return ReferenceVersions(python=accepted.python, oci_cli=oci_cli,
+                             sdk=sdk)
+
+
+def candidate_venv_path(versions, root=None):
+    """Default candidate storage, keyed by interpreter and packages."""
+    base = Path(root) / "target" / "reference-candidates" \
+        if root is not None else DEFAULT_CANDIDATE_ROOT
+    return base / (f"py{versions.python}-oci-cli-{versions.oci_cli}"
+                   f"-sdk-{versions.sdk}")
+
+
+def candidate_metadata_path(venv):
+    """Metadata file recorded beside a candidate venv."""
+    venv = Path(venv)
+    return venv.parent / f"{venv.name}.candidate.json"
+
+
+def _overlaps(first, second):
+    first, second = Path(first).resolve(), Path(second).resolve()
+    return first == second or first in second.parents or \
+        second in first.parents
+
+
+def _versions_dict(versions):
+    return {"python": versions.python, "oci_cli": versions.oci_cli,
+            "sdk": versions.sdk}
+
+
+def _actual_dict(info):
+    if info is None:
+        return None
+    return {
+        "python": ".".join(str(part) for part in info["python"][:3]),
+        "distributions": dict(info.get("distributions", {})),
+        "dependencies": info.get("installed", []),
+    }
+
+
+def _verify_candidate_cli(venv, versions, runner):
+    """Run only ``--version``/``--help`` on the explicit entry point."""
+    cli = venv_cli(venv)
+    verification = {}
+    for flag in ("--version", "--help"):
+        try:
+            code, stdout, stderr = runner([str(cli), flag],
+                                          capture=True)
+        except OSError as error:
+            raise ReferenceInstallError(
+                f"candidate CLI {cli} {flag} could not run: {error}"
+            ) from error
+        if code != 0:
+            raise ReferenceInstallError(
+                f"candidate CLI {cli} {flag} failed (exit {code}); "
+                f"the candidate was not accepted for comparison")
+        if flag == "--version":
+            output = (stdout or stderr).strip()
+            if versions.oci_cli not in output:
+                raise ReferenceInstallError(
+                    f"candidate CLI {cli} --version reported "
+                    f"{output!r}, expected oci-cli "
+                    f"{versions.oci_cli}; the candidate was not "
+                    f"accepted for comparison")
+            verification["version"] = {"exit_code": code,
+                                       "output": output}
+        else:
+            data = stdout.encode("utf-8", "replace")
+            verification["help"] = {
+                "exit_code": code, "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest()}
+    return verification
+
+
+def _candidate_metadata(venv, accepted, versions, outcome, info=None,
+                        verification=None, error=None):
+    return {
+        "schema_version": CANDIDATE_METADATA_SCHEMA,
+        "kind": "candidate-reference",
+        "setup_outcome": outcome,
+        "requested": _versions_dict(versions),
+        "accepted": _versions_dict(accepted),
+        "venv": str(Path(venv).resolve()),
+        "interpreter": str(venv_python(venv)),
+        "cli": str(venv_cli(venv)),
+        "actual": _actual_dict(info),
+        "verification": verification,
+        "error": error,
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _write_candidate_metadata(venv, metadata):
+    path = candidate_metadata_path(venv)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staging = path.parent / f".{path.name}.tmp-{os.getpid()}"
+    staging.write_text(json.dumps(metadata, indent=2, sort_keys=True)
+                       + "\n", encoding="utf-8")
+    os.replace(staging, path)
+    return path
+
+
+def load_candidate_metadata(venv):
+    """Read recorded candidate metadata; raise if absent/malformed."""
+    path = candidate_metadata_path(venv)
+    try:
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ReferenceInstallError(
+            f"candidate metadata {path} is unavailable ({error}); "
+            f"provision the candidate before comparing") from error
+    except json.JSONDecodeError as error:
+        raise ReferenceInstallError(
+            f"candidate metadata {path} is not valid JSON: {error}; "
+            f"re-provision the candidate before comparing") from error
+    if not isinstance(metadata, dict) or \
+            metadata.get("schema_version") != \
+            CANDIDATE_METADATA_SCHEMA or \
+            metadata.get("kind") != "candidate-reference":
+        raise ReferenceInstallError(
+            f"candidate metadata {path} has an unsupported schema; "
+            f"re-provision the candidate before comparing")
+    return metadata
+
+
+def require_candidate_ready(venv, versions=None, runner=_run):
+    """Gate for comparisons: recorded success plus a live re-probe.
+
+    Returns the metadata only when setup was recorded ``ready``, the
+    requested versions match ``versions`` (when given), and the
+    explicitly resolved interpreter and CLI still report exactly the
+    recorded Python, distributions and dependency list.
+    """
+    venv = Path(venv)
+    metadata = load_candidate_metadata(venv)
+    path = candidate_metadata_path(venv)
+    if metadata.get("setup_outcome") != "ready":
+        raise ReferenceInstallError(
+            f"candidate {venv} is not ready for comparison: "
+            f"{path} records setup_outcome "
+            f"{metadata.get('setup_outcome')!r}"
+            + (f" ({metadata['error']})" if metadata.get("error")
+               else "")
+            + "; re-provision it before comparing")
+    requested = metadata.get("requested") or {}
+    try:
+        recorded = ReferenceVersions(
+            python=requested["python"], oci_cli=requested["oci_cli"],
+            sdk=requested["sdk"])
+    except (KeyError, TypeError) as error:
+        raise ReferenceInstallError(
+            f"candidate metadata {path} lacks requested versions; "
+            f"re-provision the candidate before comparing") from error
+    if versions is not None and recorded != versions:
+        raise ReferenceInstallError(
+            f"candidate metadata {path} records "
+            f"{recorded.describe()}, not the requested "
+            f"{versions.describe()}; provision that candidate first")
+    if metadata.get("venv") != str(venv.resolve()):
+        raise ReferenceInstallError(
+            f"candidate metadata {path} was recorded for "
+            f"{metadata.get('venv')}, not {venv.resolve()}; "
+            f"re-provision the candidate before comparing")
+    info = probe(venv_python(venv), runner)
+    problems = mismatches(info, venv, recorded) + \
+        entry_point_problems(venv)
+    if problems:
+        raise ReferenceInstallError(
+            f"candidate environment {venv} no longer matches its "
+            f"metadata: " + "; ".join(problems)
+            + "; re-provision it before comparing")
+    if _actual_dict(info) != metadata.get("actual"):
+        raise ReferenceInstallError(
+            f"candidate environment {venv} has drifted from the "
+            f"actual versions and dependencies recorded in {path}; "
+            f"re-provision it before comparing")
+    _verify_candidate_cli(venv, recorded, runner)
+    return metadata
+
+
+def install_candidate(venv, base_python, accepted, oci_cli, sdk,
+                      runner=_run, check_only=False):
+    """Provision or verify an isolated candidate; return status line.
+
+    ``venv=None`` selects the keyed default under
+    ``target/reference-candidates/``. A failed (non-check) setup is
+    recorded as ``failed`` in the candidate metadata; ``--check``
+    writes nothing and gates on ``require_candidate_ready``.
+    """
+    versions = candidate_versions(accepted, oci_cli, sdk)
+    venv = Path(venv) if venv is not None \
+        else candidate_venv_path(versions)
+    if _overlaps(venv, DEFAULT_VENV):
+        raise ReferenceInstallError(
+            f"candidate environment {venv} overlaps the accepted "
+            f"reference {DEFAULT_VENV}; candidates are stored "
+            f"separately (default: {candidate_venv_path(versions)}) "
+            f"and never replace the accepted pins")
+    hint = (f"`python3 scripts/reference_install.py "
+            f"--candidate-oci-cli {oci_cli} --candidate-sdk {sdk}`")
+    if check_only:
+        install(venv, base_python, versions, runner=runner,
+                check_only=True, fresh_only=True,
+                origin="the requested candidate versions",
+                kind="candidate reference", provision_hint=hint)
+        require_candidate_ready(venv, versions, runner)
+        info = probe(venv_python(venv), runner)
+        return _describe(venv, info, versions,
+                         "candidate reference") + \
+            f" (checked; metadata {candidate_metadata_path(venv)})"
+    try:
+        status = install(venv, base_python, versions, runner=runner,
+                         fresh_only=True,
+                         origin="the requested candidate versions",
+                         kind="candidate reference",
+                         provision_hint=hint)
+        info = probe(venv_python(venv), runner)
+        problems = mismatches(info, venv, versions)
+        dependencies = {(entry.get("name"), entry.get("version"))
+                        for entry in (info or {}).get("installed", [])
+                        if isinstance(entry, dict)}
+        for name, pin in versions.pins.items():
+            if (name, pin) not in dependencies:
+                problems.append(
+                    f"dependency record does not include {name} {pin}")
+        if problems:
+            raise ReferenceInstallError(
+                f"candidate environment {venv} does not match the "
+                f"requested candidate versions: "
+                + "; ".join(problems)
+                + "; it was not accepted for comparison")
+        verification = _verify_candidate_cli(venv, versions, runner)
+    except BaseException as error:
+        # Record the failure beside the candidate (ignored storage);
+        # the accepted environment and pins are never touched here.
+        info = probe(venv_python(venv), runner) \
+            if venv.is_dir() else None
+        try:
+            _write_candidate_metadata(venv, _candidate_metadata(
+                venv, accepted, versions, "failed", info=info,
+                error=str(error) or type(error).__name__))
+        except OSError:
+            pass  # the original setup error is the one to report
+        raise
+    metadata_path = _write_candidate_metadata(
+        venv, _candidate_metadata(venv, accepted, versions, "ready",
+                                  info=info,
+                                  verification=verification))
+    return status + (f"; interpreter {venv_python(venv)}; "
+                     f"cli {venv_cli(venv)}; "
+                     f"metadata {metadata_path}")
 
 
 def main(argv=None):
@@ -386,22 +717,45 @@ def main(argv=None):
                     "reference environment (online; recorded replay "
                     "needs no Python)")
     parser.add_argument(
-        "--venv", type=Path, default=DEFAULT_VENV,
-        help="virtual environment directory (default: target/reference)")
+        "--venv", type=Path, default=None,
+        help="virtual environment directory (default: "
+             "target/reference, or the keyed "
+             "target/reference-candidates/py<python>-oci-cli-<cli>"
+             "-sdk-<sdk> for a candidate)")
     parser.add_argument(
         "--python", default=sys.executable,
         help="configured Python interpreter used to create the venv "
              "(default: the interpreter running this script, which "
              "mise resolves to the pinned Python)")
     parser.add_argument(
+        "--candidate-oci-cli", metavar="X.Y.Z", default=None,
+        help="explicit candidate OCI CLI version to provision in "
+             "isolation; requires --candidate-sdk and never changes "
+             "the accepted pins")
+    parser.add_argument(
+        "--candidate-sdk", metavar="X.Y.Z", default=None,
+        help="explicit candidate OCI SDK (oci) version paired with "
+             "--candidate-oci-cli; pip's resolver rejects an "
+             "incompatible pair")
+    parser.add_argument(
         "--check", action="store_true",
         help="verify the existing environment only; install nothing "
-             "and use no network")
+             "and use no network (for a candidate, also require its "
+             "recorded ready metadata)")
     args = parser.parse_args(argv)
+    if (args.candidate_oci_cli is None) != (args.candidate_sdk is None):
+        parser.error("--candidate-oci-cli and --candidate-sdk must "
+                     "be given together")
     try:
         versions = load_reference_versions()
-        print(install(args.venv, args.python, versions,
-                      check_only=args.check))
+        if args.candidate_oci_cli is not None:
+            print(install_candidate(
+                args.venv, args.python, versions,
+                args.candidate_oci_cli, args.candidate_sdk,
+                check_only=args.check))
+        else:
+            print(install(args.venv or DEFAULT_VENV, args.python,
+                          versions, check_only=args.check))
     except (ReferenceVersionError, ReferenceInstallError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
