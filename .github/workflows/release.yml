@@ -66,11 +66,13 @@ jobs:
         env:
           ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
         run: |
-          docker run --rm -v "$PWD/dist:/dist:ro" alpine:3.22 sh -ec '
-            cd /tmp
-            tar -xzf "/dist/roci-$1.tar.gz"
-            ./roci --version
-          ' _ "$ROCI_RELEASE_PLATFORM"
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "roci") | .version')
+          # The container runs natively for the runner architecture
+          # (ubuntu-22.04 / ubuntu-22.04-arm); no emulation is used.
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/scripts:/scripts:ro" \
+            alpine:3.22 sh /scripts/alpine-smoke.sh \
+            "/dist/roci-$ROCI_RELEASE_PLATFORM.tar.gz" \
+            "$ROCI_RELEASE_PLATFORM" "$version"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: roci-${{ matrix.platform }}
