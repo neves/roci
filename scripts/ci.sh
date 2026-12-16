@@ -16,16 +16,24 @@ scripts/offline.sh bash -ec '
   cargo build --locked --release
 '
 
-# Test with the fast profile (no ThinLTO relink); the release build
-# above still verifies the distributed ThinLTO binary compiles. The
-# replay writes its JSON report inside the isolated environment; a
-# replay failure must not prevent rendering, and rendering must not
-# mask the replay status.
+# Optimized execution check with the fast profile (no ThinLTO relink):
+# signed loopback requests through the optimized binary. The full
+# parity corpus runs once, instrumented, in the coverage phase below;
+# it previously ran twice (fast, then coverage) with identical cases
+# and assertions. The release build above still verifies the
+# distributed ThinLTO binary compiles.
+scripts/offline.sh \
+  cargo test --locked --profile fast --test iam_smoke -- --nocapture
+
+# Coverage runs the whole workspace test suite, including the full
+# parity corpus, on instrumented code. That replay writes the JSON
+# compatibility report; a coverage failure must not prevent
+# rendering, and rendering must not mask the coverage status.
 status=0
 scripts/offline.sh env \
   ROCI_PARITY_REPORT="$compat_dir/parity-report.json" \
   ROCI_TESTED_REVISION="${ROCI_TESTED_REVISION:-}" \
-  cargo test --locked --profile fast --test parity --test iam_smoke -- --nocapture \
+  bash scripts/coverage.sh \
   || status=$?
 
 if [[ -f "$compat_dir/parity-report.json" ]]; then
@@ -43,8 +51,4 @@ else
   echo "warning: parity replay produced no compatibility report" >&2
 fi
 
-if [[ $status -ne 0 ]]; then
-  exit "$status"
-fi
-
-scripts/offline.sh bash -ec 'bash scripts/coverage.sh'
+exit "$status"

@@ -139,3 +139,30 @@ worth <30s of lint latency. A warning planted in a member test
 target (`crates/database/tests`) fails the identical command with
 exit 101 and the expected diagnostics, so scope is unchanged in
 either layout; local CI entry point untouched.
+
+## Parity duplication (ticket 31, 2026-12-16)
+
+Inventory: `scripts/ci.sh` ran the full parity corpus twice — fast
+profile (`--test parity --test iam_smoke`, optimized, compatibility
+report) and again inside coverage (`cargo llvm-cov --workspace`,
+instrumented debug, all tests). Identical cases and assertions; the
+distinct artifacts were the optimized binary and the instrumented
+one. The release build only compiles (ThinLTO) and runs nothing.
+
+Change: the corpus now runs once, instrumented, in coverage, and
+that replay writes the compatibility report (rendered afterwards,
+status preserved). Optimized execution confidence is retained via
+fast-profile `iam_smoke` (signed loopback requests, startup) plus
+the release build. No noninstrumented binary substitutes for covered
+execution.
+
+Evidence (local VM, warm): before, fast parity+iam_smoke 97.5s,
+9,575/9,575 cases, report totals 9,247 verified / 148 missing.
+After, full `scripts/ci.sh` exit 0 in 10m07s, coverage 100.00%
+(19,156 regions / 1,663 functions / 16,221 lines, 0 missed), and
+the coverage-generated report entries are byte-identical to the
+fast-generated ones. The removed phase is ~95s of replay locally;
+hosted saving not yet observed. Intentional failures in a
+disposable worktree: corrupted case stdout fails `manifest_status`
+under llvm-cov (exit 101, named case), and an uncovered function
+fails the zero-uncovered report gate (exit 1).
