@@ -10,12 +10,7 @@ use std::{
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
-pub fn valid_profile(name: &str) -> bool {
-    !matches!(name, "" | "." | "..")
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
-}
+pub use roci_cli_engine::config::valid_profile;
 
 fn without_profile(source: &str, profile: &str) -> String {
     let mut keep = true;

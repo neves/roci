@@ -5,20 +5,10 @@ pub mod store;
 
 pub use roci_oci_core::session::session_key;
 
-type Prompt<'a> = dyn FnMut(&str) -> Option<String> + 'a;
+pub use roci_cli_engine::input::Prompt;
 
 pub fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result<bool, String> {
-    let mut prefix = "";
-    let choices = if default { "Y/n" } else { "y/N" };
-    loop {
-        let input = prompt(&format!("{prefix}{question} [{choices}]: ")).ok_or("Abort: ")?;
-        match input.trim().to_ascii_lowercase().as_str() {
-            "" => return Ok(default),
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => prefix = "Error: invalid input\n",
-        }
-    }
+    roci_cli_engine::input::confirm_prompt(question, default, prompt)
 }
 
 /// A refusal cancels the operation. EOF aborts without selecting a region.
@@ -43,41 +33,7 @@ pub fn prompt_region(
     prompt: &mut Prompt<'_>,
     external: impl Fn(&str) -> bool,
 ) -> Result<String, String> {
-    let mut regions: Vec<_> = roci_oci_core::regions::canonical_names().collect();
-    regions.sort_unstable();
-    let numbered = regions
-        .iter()
-        .enumerate()
-        .map(|(n, r)| format!("{}: {r}", n + 1))
-        .collect::<Vec<_>>();
-    let rows = numbered
-        .chunks(5)
-        .map(|chunk| chunk.join(", "))
-        .collect::<Vec<_>>()
-        .join(",\n");
-    let question = format!("Enter a region by index or name(e.g.\n{rows}): ");
-    loop {
-        let region = prompt(&question).ok_or("Abort: ")?;
-        if region.is_empty() {
-            continue;
-        }
-        if let Some(n) = region
-            .parse::<usize>()
-            .ok()
-            .and_then(|n| n.checked_sub(1))
-            .and_then(|n| regions.get(n))
-        {
-            return Ok((*n).to_owned());
-        }
-        let lower = region.to_ascii_lowercase();
-        if regions.contains(&lower.as_str()) || external(&lower) {
-            return Ok(region);
-        }
-        let warning=format!("Unrecognized region: {region}. Please enter a number between 1 to {}, or valid regions can be found here: https://docs.cloud.oracle.com/Content/General/Concepts/regions.htm\nContinue with unrecognized region? (Enter 'n' to re-enter region)",regions.len());
-        if confirm(&warning, false, prompt)? {
-            return Ok(region);
-        }
-    }
+    roci_cli_engine::input::prompt_region(prompt, external)
 }
 
 #[cfg(test)]

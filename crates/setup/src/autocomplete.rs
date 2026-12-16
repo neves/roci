@@ -19,12 +19,12 @@ pub fn complete() -> bool {
         return true;
     }
     let prefix = words.get(cursor).copied().unwrap_or_default();
-    let options = include_str!("../../data/global-options.txt");
+    let options = include_str!("../../../data/global-options.txt");
     let globals = || options.lines().filter_map(|row| row.split_once(' '));
     let mut previous = words[1..cursor].iter().copied();
     let mut path = Vec::new();
     let mut leaf = false;
-    let mut local = Vec::<crate::parameters::Param>::new();
+    let mut local = Vec::<roci_cli_engine::parameters::Param>::new();
     while let Some(word) = previous.next() {
         let flag = word.split('=').next().unwrap();
         if let Some((_, kind)) = globals().find(|(name, _)| *name == flag) {
@@ -42,9 +42,9 @@ pub fn complete() -> bool {
             }
         } else if !word.starts_with('-') {
             path.push(word);
-            if let Some(command) = crate::index::lookup(&path.join(" ")) {
+            if let Some(command) = roci_cli_engine::index::lookup(&path.join(" ")) {
                 leaf = true;
-                local = crate::parameters::for_leaf(command);
+                local = roci_cli_engine::parameters::for_leaf(command);
             }
         }
     }
@@ -61,7 +61,7 @@ pub fn complete() -> bool {
         } else {
             format!("{} ", path.join(" "))
         };
-        let children: BTreeSet<_> = include_str!("../../data/commands.txt")
+        let children: BTreeSet<_> = include_str!("../../../data/commands.txt")
             .lines()
             .filter_map(|command| command.strip_prefix(&parent)?.split_whitespace().next())
             .filter(|child| child.starts_with(prefix))

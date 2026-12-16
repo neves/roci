@@ -67,7 +67,7 @@ fn auth_type(values: Option<&Map<String, Value>>) -> &'static str {
 }
 
 pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
-    let (path, defaults, sections) = match crate::profile_list::load_config(global) {
+    let (path, defaults, sections) = match roci_cli_engine::profile_list::load_config(global) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("ClickException: {error}");
@@ -86,7 +86,7 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
     let values = if name == "DEFAULT" {
         (!defaults.is_empty()).then(|| defaults.clone())
     } else {
-        own.map(|own| crate::profile_list::merged(&defaults, own))
+        own.map(|own| roci_cli_engine::profile_list::merged(&defaults, own))
     };
     let label = format!("Profile '{name}'");
     let region = values.as_ref().and_then(|v| str_value(v, "region"));
@@ -252,9 +252,9 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
         "tenancy": values.get("tenancy").cloned().unwrap_or(Value::Null),
         "user": values.get("user").cloned().unwrap_or(Value::Null),
         "fingerprint": values.get("fingerprint").cloned().unwrap_or(Value::Null),
-        "key-file-status": crate::profile_list::status(values, "key_file"),
-        "security-token-file-status": crate::profile_list::status(values, "security_token_file"),
-        "delegation-token-file-status": crate::profile_list::status(values, "delegation_token_file")
+        "key-file-status": roci_cli_engine::profile_list::status(values, "key_file"),
+        "security-token-file-status": roci_cli_engine::profile_list::status(values, "security_token_file"),
+        "delegation-token-file-status": roci_cli_engine::profile_list::status(values, "delegation_token_file")
     }));
     let mut document = json!({
         "status": status,
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn diagnose_auth_findings_and_config_errors() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         assert_eq!(run_config("[Lab]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n", Some("Lab"), &[]), ExitCode::SUCCESS);
         assert_eq!(
             run_config(
@@ -349,8 +349,8 @@ mod tests {
 
     #[test]
     fn diagnose_helper_branches() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
-        let env = crate::ProfileEnvGuard::new(&["HOME"]);
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = roci_cli_engine::env_guard::ProfileEnvGuard::new(&["HOME"]);
         let basic = finding("info", "code", "message".into(), None, None);
         assert!(basic.get("field").is_none());
         let detailed = finding("error", "code", "message".into(), Some("key"), Some("path"));
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn diagnose_environment_fallbacks_and_overrides() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         let fallback = home.path().join(".oraclebmc/config");
         std::fs::create_dir_all(fallback.parent().unwrap()).unwrap();
@@ -388,7 +388,7 @@ mod tests {
             "[Lab]\nregion=us-phoenix-1\nuser=u\ntenancy=t\nfingerprint=f\nkey_file=Cargo.toml\n",
         )
         .unwrap();
-        let env = crate::ProfileEnvGuard::new(&[
+        let env = roci_cli_engine::env_guard::ProfileEnvGuard::new(&[
             "HOME",
             "OCI_CLI_CONFIG_FILE",
             "OCI_CONFIG_FILE",
@@ -410,8 +410,8 @@ mod tests {
 
     #[test]
     fn diagnose_defaults_to_default_profile() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
-        let env = crate::ProfileEnvGuard::new(&["OCI_CLI_PROFILE"]);
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = roci_cli_engine::env_guard::ProfileEnvGuard::new(&["OCI_CLI_PROFILE"]);
         env.remove("OCI_CLI_PROFILE");
         assert_eq!(
             run_config(

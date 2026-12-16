@@ -950,6 +950,7 @@ dependencies = [
  "roci-database",
  "roci-object-storage",
  "roci-oci-core",
+ "roci-setup",
  "rpassword",
  "rsa",
  "serde",
@@ -1059,6 +1060,27 @@ dependencies = [
  "ureq",
  "url",
  "x509-cert",
+ "zeroize",
+]
+
+[[package]]
+name = "roci-setup"
+version = "0.1.0"
+dependencies = [
+ "httpdate",
+ "md-5",
+ "pkcs8",
+ "rand",
+ "ring",
+ "roci-cli-engine",
+ "roci-oci-core",
+ "rsa",
+ "serde_json",
+ "tempfile",
+ "tiny_http",
+ "ureq",
+ "url",
+ "uuid",
  "zeroize",
 ]
 

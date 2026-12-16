@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn current_profiles_and_errors() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
         fs::write(
@@ -163,8 +163,8 @@ mod tests {
 
     #[test]
     fn current_option_path_and_status_helpers() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
-        let env = crate::ProfileEnvGuard::new(&["HOME"]);
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
+        let env = roci_cli_engine::env_guard::ProfileEnvGuard::new(&["HOME"]);
         assert_eq!(
             option(
                 &["--x".into(), "first".into(), "--x".into(), "last".into()],
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn current_reads_config_profile_and_auth_from_environment() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = roci_cli_engine::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
         fs::write(
@@ -192,7 +192,7 @@ mod tests {
             "[DEFAULT]\nregion=us-phoenix-1\n[Lab]\nsecurity_token_file=token\n",
         )
         .unwrap();
-        let env = crate::ProfileEnvGuard::new(&[
+        let env = roci_cli_engine::env_guard::ProfileEnvGuard::new(&[
             "HOME",
             "OCI_CLI_CONFIG_FILE",
             "OCI_CLI_PROFILE",

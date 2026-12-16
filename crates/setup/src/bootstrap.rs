@@ -1,11 +1,8 @@
 use super::{Config, ConfigUpdate, SigningKey, DEFAULT_KEY};
-use crate::{
-    client, endpoint, global_options::Options, output::StdoutError, parameters::Values, rc::RcFile,
-    service_error, signer, transport, Result,
-};
-use roci::session::{
-    self,
-    login::{Login, Session},
+use crate::Result;
+use roci_cli_engine::{
+    client, endpoint, global_options::Options, output::StdoutError, parameters::Values,
+    profile_list, rc::RcFile, request_id, service_error, signer, transport,
 };
 use rsa::pkcs8::EncodePrivateKey;
 use serde_json::{json, Value};
@@ -18,6 +15,36 @@ use zeroize::Zeroizing;
 
 const IDENTITY: &str = "identity.{region}.oci.{domain}";
 const CONTENT_TYPE: &str = "application/json";
+
+/// Browser-session credentials handed to bootstrap by the executable's
+/// login provider (the Session group owns login; setup never imports it).
+pub struct BootstrapSession {
+    pub region: String,
+    pub key: rsa::RsaPrivateKey,
+    pub tenant: String,
+    pub user: String,
+    pub token: Zeroizing<String>,
+}
+
+/// Why starting browser login failed, preserving bootstrap's reporting:
+/// invalid region and other start failures are stdout diagnostics,
+/// completion failures propagate as-is.
+pub enum LoginFailure {
+    InvalidRegion,
+    Stdout(String),
+    Other(Box<dyn std::error::Error>),
+}
+
+/// A started browser login, completed after bootstrap has built its
+/// transport (preserving the original validation order).
+pub trait PendingLogin {
+    fn finish(self: Box<Self>) -> Result<BootstrapSession>;
+}
+
+/// Injected by the executable; implemented over the Session group.
+pub trait LoginProvider {
+    fn start(&self, region: &str) -> std::result::Result<Box<dyn PendingLogin>, LoginFailure>;
+}
 
 #[derive(Debug)]
 struct KeyLimit;
@@ -40,7 +67,7 @@ struct Identity {
 
 impl Identity {
     fn for_session(
-        session: &Session,
+        session: &BootstrapSession,
         explicit: Option<&str>,
         agent: ureq::Agent,
         attempts: i64,
@@ -69,7 +96,7 @@ impl Identity {
             .extend(segments);
         let host = &url[Position::BeforeHost..Position::AfterPort];
         let retry_token = body.map(|_| uuid::Uuid::new_v4().to_string());
-        let request_id = crate::request_id::fresh();
+        let request_id = request_id::fresh();
         let start = Instant::now();
         let mut attempt = 0;
         loop {
@@ -195,13 +222,13 @@ fn bootstrap_profile(home: &Path, values: &Values) -> Result<Config> {
     };
     let existing = super::read_config(&path)?;
     if let Some(text) = &existing {
-        crate::profile_list::parse(text)?;
+        profile_list::parse(text)?;
     }
     let profile = match super::option(values, "profile_name").filter(|value| !value.is_empty()) {
         Some(profile) => profile.to_owned(),
         None if default.is_file() => {
             let source = super::read_config(&default)?.unwrap_or_default();
-            let (defaults, sections) = crate::profile_list::parse(&source)?;
+            let (defaults, sections) = profile_list::parse(&source)?;
             let mut names: Vec<_> = sections
                 .iter()
                 .map(|(name, _)| name.to_ascii_uppercase())
@@ -284,18 +311,24 @@ fn session_signer(key: &rsa::RsaPrivateKey) -> Result<ring::signature::RsaKeyPai
         .map_err(|_| "Could not load browser session key".into())
 }
 
-pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> Result<()> {
+pub fn run(
+    values: &Values,
+    global: Vec<String>,
+    rc: &RcFile,
+    display: &str,
+    login_provider: &dyn LoginProvider,
+) -> Result<()> {
     let mut opts = Options::parse(global.into_iter())?;
     opts.apply_defaults(rc, display);
     let home = super::absolute(&super::oci_home()?)?;
     let config = bootstrap_profile(&home, values)?;
     let region = match opts.region.as_deref().filter(|value| !value.is_empty()) {
         Some(region) => region.to_owned(),
-        None => session::prompt_region(&mut super::line, super::external_region)?,
+        None => roci_cli_engine::input::prompt_region(&mut super::line, super::external_region)?,
     };
-    let login = match Login::start(&region, 8181) {
+    let login = match login_provider.start(&region) {
         Ok(login) => login,
-        Err(error) if error.contains("not a valid region") => {
+        Err(LoginFailure::InvalidRegion) => {
             let valid = roci_oci_core::regions::canonical_names()
                 .map(|name| format!("'{name}'"))
                 .collect::<Vec<_>>()
@@ -305,7 +338,8 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
             ))
             .into());
         }
-        Err(error) => return Err(StdoutError(error).into()),
+        Err(LoginFailure::Stdout(error)) => return Err(StdoutError(error).into()),
+        Err(LoginFailure::Other(error)) => return Err(error),
     };
     let explicit = opts.endpoint.as_deref();
     let timeouts = client::durations(opts.connect, opts.read)?;
@@ -322,7 +356,7 @@ pub fn run(values: &Values, global: Vec<String>, rc: &RcFile, display: &str) -> 
     } else {
         opts.max_retries
     };
-    let (session, mut client) = crate::renew::complete_login(login).and_then(|session| {
+    let (session, mut client) = login.finish().and_then(|session| {
         Identity::for_session(&session, explicit, agent, attempts).map(|client| (session, client))
     })?;
     let subscriptions = decode(client.request(
@@ -425,9 +459,9 @@ mod tests {
 
     #[test]
     fn identity_rejects_an_unsupported_browser_session_key() {
-        let session = Session {
+        let session = BootstrapSession {
             region: "us-ashburn-1".into(),
-            key: session::session_key(1024).unwrap(),
+            key: roci_oci_core::session::session_key(1024).unwrap(),
             tenant: "fixture-tenant".into(),
             user: "fixture-user".into(),
             token: Zeroizing::new("fixture-token".into()),
@@ -459,7 +493,7 @@ mod tests {
 
     #[test]
     fn unsupported_session_key_is_rejected_by_the_signer() {
-        let key = session::session_key(1024).unwrap();
+        let key = roci_oci_core::session::session_key(1024).unwrap();
         assert_eq!(
             session_signer(&key).err().unwrap().to_string(),
             "Could not load browser session key"
@@ -491,7 +525,7 @@ mod tests {
         let client = Identity {
             base,
             agent: ureq::AgentBuilder::new().build(),
-            key: session_signer(&session::session_key(2048).unwrap()).unwrap(),
+            key: session_signer(&roci_oci_core::session::session_key(2048).unwrap()).unwrap(),
             key_id: Zeroizing::new("bad\rkey".into()),
             attempts: 1,
         };
@@ -514,7 +548,7 @@ mod tests {
             agent: ureq::AgentBuilder::new()
                 .timeout_read(Duration::from_secs(4))
                 .build(),
-            key: session_signer(&session::session_key(2048).unwrap()).unwrap(),
+            key: session_signer(&roci_oci_core::session::session_key(2048).unwrap()).unwrap(),
             key_id: Zeroizing::new("ST$fixture".into()),
             attempts: 2,
         };

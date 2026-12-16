@@ -129,6 +129,14 @@ pub fn warn_permissions(path: &std::path::Path) {
     let _ = path;
 }
 
+/// Profile names accepted in config files and session directories.
+pub fn valid_profile(name: &str) -> bool {
+    !matches!(name, "" | "." | "..")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

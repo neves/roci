@@ -5,8 +5,6 @@
 //! as its command group migrates (tickets 11-15); when the last hook
 //! moves, this file goes away.
 
-pub use roci_cli_engine::client::{backoff, can_retry, durations};
-
 use roci_cli_engine::client::{
     CopyStart, ExecutionHooks, Identity, ListingAdvance, NamespaceBind, TransferContext,
 };

@@ -8,7 +8,6 @@ mod endpoint;
 mod firewall;
 mod functions;
 mod global_options;
-mod index;
 mod input;
 mod instance;
 mod oke;
@@ -19,60 +18,18 @@ mod parser;
 mod pkcs11;
 mod profile_current;
 mod profile_diagnose;
-mod profile_list;
 mod rc;
 mod resource;
 mod rover;
-mod service_error;
-mod setup;
 mod signer;
 mod template;
 mod transport;
 mod update;
 mod waiter;
 
-#[cfg(test)]
-pub(crate) static PROFILE_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-#[cfg(test)]
-pub(crate) struct ProfileEnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
-
-#[cfg(test)]
-impl ProfileEnvGuard {
-    pub(crate) fn new(names: &[&'static str]) -> Self {
-        Self(
-            names
-                .iter()
-                .map(|name| (*name, std::env::var_os(name)))
-                .collect(),
-        )
-    }
-
-    pub(crate) fn set(&self, name: &'static str, value: impl AsRef<std::ffi::OsStr>) {
-        unsafe { std::env::set_var(name, value) };
-    }
-
-    pub(crate) fn remove(&self, name: &'static str) {
-        unsafe { std::env::remove_var(name) };
-    }
-}
-
-#[cfg(test)]
-impl Drop for ProfileEnvGuard {
-    fn drop(&mut self) {
-        for (name, value) in &self.0 {
-            if let Some(value) = value {
-                unsafe { std::env::set_var(name, value) };
-            } else {
-                unsafe { std::env::remove_var(name) };
-            }
-        }
-    }
-}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod release;
 mod renew;
-mod request_id;
 
 use std::{env, process::ExitCode};
 
@@ -161,8 +118,49 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ComputeHandler {
     }
 }
 
+/// Browser login for setup bootstrap, over the Session group; setup
+/// itself never imports it (ticket 14).
+struct BootstrapLogin;
+
+struct PendingBootstrapLogin(roci::session::login::Login);
+
+impl roci_setup::bootstrap::PendingLogin for PendingBootstrapLogin {
+    fn finish(self: Box<Self>) -> roci_setup::Result<roci_setup::bootstrap::BootstrapSession> {
+        renew::complete_login(self.0).map(|session| roci_setup::bootstrap::BootstrapSession {
+            region: session.region,
+            key: session.key,
+            tenant: session.tenant,
+            user: session.user,
+            token: session.token,
+        })
+    }
+}
+
+impl roci_setup::bootstrap::LoginProvider for BootstrapLogin {
+    fn start(
+        &self,
+        region: &str,
+    ) -> std::result::Result<
+        Box<dyn roci_setup::bootstrap::PendingLogin>,
+        roci_setup::bootstrap::LoginFailure,
+    > {
+        roci::session::login::Login::start(region, 8181)
+            .map(|login| {
+                Box::new(PendingBootstrapLogin(login))
+                    as Box<dyn roci_setup::bootstrap::PendingLogin>
+            })
+            .map_err(|error| {
+                if error.contains("not a valid region") {
+                    roci_setup::bootstrap::LoginFailure::InvalidRegion
+                } else {
+                    roci_setup::bootstrap::LoginFailure::Stdout(error)
+                }
+            })
+    }
+}
+
 fn main() -> ExitCode {
-    if setup::autocomplete::complete() {
+    if roci_setup::autocomplete::complete() {
         return ExitCode::SUCCESS;
     }
     let mut args = env::args().skip(1).peekable();
@@ -251,24 +249,27 @@ fn main() -> ExitCode {
         return profile_current::run(&invocation.global, invocation.profile.as_deref());
     }
     if path == "profile list" {
-        return profile_list::run(&invocation.global, invocation.profile.as_deref());
+        return roci_cli_engine::profile_list::run(
+            &invocation.global,
+            invocation.profile.as_deref(),
+        );
     }
     if path == "profile diagnose" {
         return profile_diagnose::run(&invocation.global, invocation.profile.as_deref());
     }
     if path == "setup config" {
-        return setup::run(display, setup::configure());
+        return roci_setup::run(display, roci_setup::configure());
     }
     if path == "setup keys" {
-        return setup::run(display, setup::keys(&values));
+        return roci_setup::run(display, roci_setup::keys(&values));
     }
     if path == "setup autocomplete" {
-        return setup::run(display, setup::autocomplete::install());
+        return roci_setup::run(display, roci_setup::autocomplete::install());
     }
     if path == "setup bootstrap" {
-        return setup::run(
+        return roci_setup::run(
             display,
-            setup::bootstrap::run(&values, invocation.global, &rc, display),
+            roci_setup::bootstrap::run(&values, invocation.global, &rc, display, &BootstrapLogin),
         );
     }
     let resolved = leaf.and_then(|known| {
@@ -594,6 +595,6 @@ fn main() -> ExitCode {
 fn every_enabled_operation_has_an_index_entry() {
     let registry = operation::registry();
     for name in registry.keys() {
-        assert_eq!(index::lookup(name), Some(*name));
+        assert_eq!(roci_cli_engine::index::lookup(name), Some(*name));
     }
 }

@@ -66,7 +66,7 @@ pub fn load_config(global: &[String]) -> Result<(String, Values, Sections), Stri
     Ok((display_path, defaults, sections))
 }
 
-pub(crate) fn parse(text: &str) -> Result<(Values, Sections), String> {
+pub fn parse(text: &str) -> Result<(Values, Sections), String> {
     let mut defaults = Map::new();
     let mut sections: Vec<(String, Map<String, Value>)> = Vec::new();
     let mut current: Option<String> = None;
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn list_profiles_auth_status_and_output_modes() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = crate::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
         fs::write(
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn parser_and_path_helpers_cover_valid_and_invalid_configs() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = crate::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         assert_eq!(
             option(&["--x".into(), "a".into(), "--x".into(), "b".into()], "--x").as_deref(),
             Some("b")
@@ -292,14 +292,18 @@ mod tests {
 
     #[test]
     fn config_path_supports_environment_and_legacy_fallbacks() {
-        let _lock = crate::PROFILE_ENV_LOCK.lock().unwrap();
+        let _lock = crate::env_guard::PROFILE_ENV_LOCK.lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         let alternate = home.path().join("alternate-config");
         fs::write(&alternate, "[Lab]\nregion=us-phoenix-1\n").unwrap();
         let fallback = home.path().join(".oraclebmc/config");
         fs::create_dir_all(fallback.parent().unwrap()).unwrap();
         fs::write(&fallback, "[Lab]\nregion=us-phoenix-1\n").unwrap();
-        let env = crate::ProfileEnvGuard::new(&["HOME", "OCI_CLI_CONFIG_FILE", "OCI_CONFIG_FILE"]);
+        let env = crate::env_guard::ProfileEnvGuard::new(&[
+            "HOME",
+            "OCI_CLI_CONFIG_FILE",
+            "OCI_CONFIG_FILE",
+        ]);
         env.set("HOME", home.path());
         env.set("OCI_CLI_CONFIG_FILE", &alternate);
         env.remove("OCI_CONFIG_FILE");

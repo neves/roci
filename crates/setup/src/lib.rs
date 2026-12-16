@@ -1,13 +1,20 @@
+//! Setup commands: profile configuration, key setup, bootstrap and
+//! autocomplete, independently buildable and testable. Depends on the
+//! CLI engine and OCI core, never on sibling groups; browser login is
+//! injected by the executable through `bootstrap::LoginProvider`.
+
 pub mod autocomplete;
 pub mod bootstrap;
 mod key_persistence;
 
-use crate::{parameters::Values, Result};
+use roci_cli_engine::parameters::Values;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 use key_persistence::{
     fingerprint, key_exists, private_file, private_pem, public_key_material, publish_file,
     stage_file, write_key_pair, KEY_LABEL,
 };
-use roci::session::{self, store::valid_profile};
+use roci_cli_engine::config::valid_profile;
 use rsa::{pkcs1::DecodeRsaPublicKey, pkcs8::EncodePublicKey, RsaPublicKey};
 use std::{
     env, fs,
@@ -71,17 +78,18 @@ pub fn run(display: &str, result: Result<()>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             if let Some(usage) = error.downcast_ref::<OptionUsage>() {
-                crate::parameters::Failure::Usage(format!(
+                roci_cli_engine::parameters::Failure::Usage(format!(
                     "Usage: oci {display} [OPTIONS]\n\nError: {usage}"
                 ))
                 .report()
             } else if let Some(usage) = error.downcast_ref::<Usage>() {
                 eprintln!(
                     "Usage: oci {display} [OPTIONS]\n\nError: {usage}\n\n{}\n",
-                    crate::parameters::TIP
+                    roci_cli_engine::parameters::TIP
                 );
                 ExitCode::from(2)
-            } else if let Some(error) = error.downcast_ref::<crate::output::StdoutError>() {
+            } else if let Some(error) = error.downcast_ref::<roci_cli_engine::output::StdoutError>()
+            {
                 println!("{error}");
                 ExitCode::FAILURE
             } else {
@@ -117,7 +125,7 @@ fn prompt(question: &str, default: Option<&str>) -> Result<String> {
 }
 
 fn confirm(question: &str, default: bool) -> Result<bool> {
-    session::confirm(question, default, &mut line).map_err(|_| ABORT.into())
+    roci_cli_engine::input::confirm_prompt(question, default, &mut line).map_err(|_| ABORT.into())
 }
 
 fn hidden(text: &'static str) -> std::result::Result<Zeroizing<String>, &'static str> {
@@ -126,7 +134,7 @@ fn hidden(text: &'static str) -> std::result::Result<Zeroizing<String>, &'static
         if !terminal {
             eprintln!("Warning: Password input may be echoed.");
         }
-        let result = crate::input::secret(text).map(Zeroizing::new);
+        let result = roci_cli_engine::input::secret(text).map(Zeroizing::new);
         match result {
             Ok(value) => {
                 if !terminal {
@@ -274,7 +282,7 @@ fn config_location(home: &Path) -> Result<Option<Config>> {
     };
     let existing = read_config(&path)?;
     if let Some(source) = &existing {
-        if let Ok((defaults, sections)) = crate::profile_list::parse(source) {
+        if let Ok((defaults, sections)) = roci_cli_engine::profile_list::parse(source) {
             if confirm(&format!("Config file: {} already exists. Do you want add a profile here? (If no, you will be prompted to overwrite the file)", path.display()), true)? {
                 let mut names: Vec<_> = sections.iter().map(|(name, _)| name.to_ascii_uppercase()).collect();
                 if !defaults.is_empty() {
@@ -367,7 +375,7 @@ fn generate_config_key(home: &Path) -> Result<Option<SigningKey>> {
     let name = prompt("Enter a name for your key", Some(DEFAULT_KEY))?;
     let public_path = dir.join(format!("{name}_public.pem"));
     let path = dir.join(format!("{name}.pem"));
-    let key = session::session_key(2048)?;
+    let key = roci_oci_core::session::session_key(2048)?;
     create_directory(&dir)?;
     let public_exists = key_exists(&public_path)?;
     let private_exists = key_exists(&path)?;
@@ -409,7 +417,7 @@ fn existing_key(home: &Path) -> Result<SigningKey> {
             || clean.lines().nth(1) == Some("Proc-Type: 4,ENCRYPTED");
         let key = if encrypted {
             None
-        } else if let Ok(key) = crate::signer::parse(&pem, Some("")) {
+        } else if let Ok(key) = roci_cli_engine::signer::parse(&pem, Some("")) {
             Some(key)
         } else {
             println!(
@@ -427,7 +435,7 @@ fn existing_key(home: &Path) -> Result<SigningKey> {
             None => loop {
                 let pass = hidden("Enter the passphrase for your private key: ")?;
                 if pass.is_ascii() {
-                    if let Ok(key) = crate::signer::parse(&pem, Some(&pass)) {
+                    if let Ok(key) = roci_cli_engine::signer::parse(&pem, Some(&pass)) {
                         break (key, Some(pass));
                     }
                 }
@@ -519,7 +527,8 @@ pub fn configure() -> Result<()> {
     };
     let user = ocid("Enter a user OCID")?;
     let tenancy = ocid("Enter a tenancy OCID")?;
-    let region = session::prompt_region(&mut line, external_region).map_err(|_| ABORT)?;
+    let region =
+        roci_cli_engine::input::prompt_region(&mut line, external_region).map_err(|_| ABORT)?;
     let key = if confirm("Do you want to generate a new API Signing RSA key pair? (If you decline you will be asked to supply the path to an existing key.)", true)? {
         let Some(key) = generate_config_key(&home)? else {
             println!("{CANCELED}");
@@ -619,7 +628,8 @@ pub fn keys(values: &Values) -> Result<()> {
         create_directory(&dir)?;
     }
     let name = option(values, "key_name").unwrap_or(DEFAULT_KEY);
-    let overwrite = option(values, "overwrite").is_some_and(crate::global_options::truthy);
+    let overwrite =
+        option(values, "overwrite").is_some_and(roci_cli_engine::global_options::truthy);
     let public = dir.join(format!("{name}_public.pem"));
     let private = dir.join(format!("{name}.pem"));
     let public_exists = key_exists(&public)?;
@@ -629,7 +639,7 @@ pub fn keys(values: &Values) -> Result<()> {
     {
         return Ok(());
     }
-    let key = session::session_key(2048)?;
+    let key = roci_oci_core::session::session_key(2048)?;
     let fingerprint = write_key_pair(
         &public,
         &private,
