@@ -13,13 +13,13 @@ fn command(args: &str) -> Command {
 }
 
 #[test]
-fn put_resolves_an_empty_namespace_and_uploads_binary_with_the_basename() {
+fn put_resolves_a_missing_namespace_and_uploads_binary_with_the_basename() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("test.bin");
     let bytes = &[0, 255, 65, 10];
     std::fs::write(&file, bytes).unwrap();
     let mut command = command("os object put -bn demo --force --file");
-    command.arg(&file).args(["--namespace", ""]);
+    command.arg(&file);
     let exchange = serde_json::from_value(json!({
         "namespaces": ["store"],
         "path": "/n/store/b/demo/o/test.bin",

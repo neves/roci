@@ -121,17 +121,18 @@ fn valid_scalar_options_pass_conversion() {
 }
 
 #[test]
-fn bulk_delete_does_not_fall_through_to_single_delete() {
+fn bucket_empty_prompts_before_loading_credentials() {
     let result = Command::new(env!("CARGO_BIN_EXE_roci"))
         .env_clear()
         .envs(std::env::vars().filter(|(k, _)| k == "LLVM_PROFILE_FILE"))
-        .args("os bucket delete -ns store -bn test --empty --force".split_whitespace())
+        .args("os bucket delete -ns store -bn test --empty".split_whitespace())
         .output()
         .unwrap();
-    assert_eq!(result.status.code(), Some(3));
-    assert!(String::from_utf8(result.stderr)
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8(result.stdout)
         .unwrap()
-        .contains("bulk bucket deletion"));
+        .contains("delete the bucket as well as all replication policies"));
+    assert_eq!(result.stderr, b"Abort: \n");
 }
 
 #[test]

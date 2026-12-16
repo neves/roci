@@ -28,6 +28,9 @@ fn cell(value: &Value, nested: bool) -> String {
 }
 
 pub fn render(data: &Value) -> String {
+    if data.as_array().is_some_and(Vec::is_empty) {
+        return String::new();
+    }
     let records = data
         .as_array()
         .map(Vec::as_slice)

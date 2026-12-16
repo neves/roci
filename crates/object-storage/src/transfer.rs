@@ -1,6 +1,7 @@
 //! Object Storage transfers: the signed transfer client, namespace
 //! resolution, and dispatch for upload, resume, bulk and sync leaves.
 
+pub mod bucket;
 pub mod bulk;
 pub mod multipart;
 pub mod upload;
@@ -18,6 +19,8 @@ use std::{
 };
 use url::{Position, Url};
 
+pub use bucket::PROMPT as BUCKET_EMPTY_PROMPT;
+
 /// Transfer leaves owned by this group.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TransferKind {
@@ -25,6 +28,7 @@ pub enum TransferKind {
     ResumePut,
     BulkDelete,
     BulkDeleteVersions,
+    BucketEmpty,
     BulkUpload,
     BulkDownload,
     Sync,
@@ -48,6 +52,21 @@ impl TransferKind {
 /// Whether the leaf is an Object Storage transfer.
 pub fn is_transfer(command: &str) -> bool {
     TransferKind::from_command(command).is_some()
+}
+
+/// Whether this invocation empties a bucket before deleting it. The
+/// ordinary `os bucket delete` leaf is not a transfer.
+pub fn is_bucket_empty(command: &str, values: &Values) -> bool {
+    command == "os bucket delete" && flag(values, "empty")
+}
+
+/// The transfer kind for an invocation, including bucket-empty.
+pub fn kind_for(command: &str, values: &Values) -> Option<TransferKind> {
+    if is_bucket_empty(command, values) {
+        Some(TransferKind::BucketEmpty)
+    } else {
+        TransferKind::from_command(command)
+    }
 }
 
 /// Transfers resolve credentials and namespace through `os ns get`.
@@ -121,6 +140,9 @@ pub struct TransferClient<'a> {
     pub request_id: Option<&'a str>,
     pub debug: bool,
     pub retry_limit: i64,
+    /// Retry transient mutation failures, as the bucket-empty
+    /// delete pools do. Other transfers never repeat a mutation.
+    pub retry_mutations: bool,
 }
 
 impl TransferClient<'_> {
@@ -227,7 +249,9 @@ impl TransferClient<'_> {
                         &id,
                     );
                     if !transient
-                        || !(matches!(method, "HEAD" | "GET") || operation == "upload_part")
+                        || !(matches!(method, "HEAD" | "GET")
+                            || operation == "upload_part"
+                            || self.retry_mutations)
                         || !roci_cli_engine::client::can_retry(
                             attempt,
                             self.retry_limit,
@@ -262,7 +286,10 @@ pub fn resolve_bucket(
     region: Option<&str>,
     routing: roci_cli_engine::endpoint::Routing,
 ) -> Result<String> {
-    let namespace = match get(args, "namespace").filter(|name| !name.is_empty()) {
+    let namespace = match get(args, "namespace")
+        .or_else(|| get(args, "namespace_name"))
+        .filter(|name| !name.is_empty())
+    {
         Some(name) => name.to_owned(),
         None => {
             let lookup = client
@@ -275,12 +302,37 @@ pub fn resolve_bucket(
                     Body::Empty,
                     None,
                 )
-                .and_then(|response| roci_cli_engine::namespace::decode(response.into_string()?));
+                .and_then(|response| Ok(response.into_string()?));
+            // A JSON string or bare text is the namespace; any other
+            // JSON value, or text the namespace validation rejects,
+            // stops the command like a failed lookup.
             let name = lookup
                 .ok()
-                .and_then(|value| value.as_str().map(str::to_owned))
-                .filter(|name| !name.is_empty())
-                .ok_or_else(|| roci_cli_engine::namespace::lookup_error(command, "namespace").0)?;
+                .and_then(
+                    |text| match serde_json::from_str::<serde_json::Value>(&text) {
+                        Ok(serde_json::Value::String(name)) => Some(name),
+                        Ok(_) => None,
+                        Err(_) => Some(text),
+                    },
+                )
+                .filter(|name| {
+                    !name.is_empty()
+                        && name.trim() == name
+                        && name
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_-./".contains(&c))
+                })
+                .ok_or_else(|| {
+                    roci_cli_engine::namespace::lookup_error(
+                        command,
+                        if command == "os bucket delete" {
+                            "namespace_name"
+                        } else {
+                            "namespace"
+                        },
+                    )
+                    .0
+                })?;
             client.url = roci_cli_engine::endpoint::for_namespace(
                 client.url.clone(),
                 "objectstorage.{region}.{domain}",
@@ -309,8 +361,14 @@ pub fn transfer(
     region: Option<&str>,
     routing: roci_cli_engine::endpoint::Routing,
 ) -> Result<()> {
+    let namespace_supplied = get(args, "namespace")
+        .or_else(|| get(args, "namespace_name"))
+        .is_some_and(|name| !name.is_empty());
     let bucket = resolve_bucket(client, command, args, region, routing)?;
     match kind {
+        TransferKind::BucketEmpty => {
+            bucket::empty(client, &bucket, args, format, namespace_supplied)
+        }
         TransferKind::Put => upload::put(client, &bucket, args, format),
         TransferKind::ResumePut => multipart::resume_put(client, &bucket, args, format),
         TransferKind::BulkDelete => bulk::delete(client, &bucket, args, format, false),
@@ -424,6 +482,7 @@ mod tests {
             request_id: None,
             debug: false,
             retry_limit: 0,
+            retry_mutations: false,
         }
     }
 
@@ -602,6 +661,38 @@ mod tests {
     }
 
     #[test]
+    fn bucket_empty_retries_a_transient_mutation() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
+        client.retry_limit = 2;
+        client.retry_mutations = true;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for status in [503, 204] {
+                    let request = server
+                        .recv_timeout(std::time::Duration::from_secs(4))
+                        .unwrap()
+                        .expect("delete");
+                    assert_eq!(request.method().as_str(), "DELETE");
+                    request.respond(tiny_http::Response::empty(status)).unwrap();
+                }
+            });
+            let response = client
+                .send(
+                    "DELETE",
+                    "delete_object",
+                    "/object",
+                    &Headers::new(),
+                    None,
+                    Body::Empty,
+                    None,
+                )
+                .unwrap();
+            assert_eq!(response.status(), 204);
+        });
+    }
+
+    #[test]
     fn authentication_failure_propagates_an_error_from_refresh() {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let mut client = client(format!("http://{}", server.server_addr()).parse().unwrap());
@@ -738,6 +829,18 @@ mod tests {
         assert!(is_transfer("os object sync"));
         assert!(!is_transfer("os bucket list"));
         assert!(!is_transfer("os object delete"));
+        let empty = Values::from([("empty".into(), vec!["true".into()])]);
+        assert!(is_bucket_empty("os bucket delete", &empty));
+        assert_eq!(
+            kind_for("os bucket delete", &empty),
+            Some(TransferKind::BucketEmpty)
+        );
+        assert!(!is_bucket_empty("os bucket delete", &Values::new()));
+        assert_eq!(kind_for("os bucket delete", &Values::new()), None);
+        assert_eq!(
+            kind_for("os object sync", &Values::new()),
+            Some(TransferKind::Sync)
+        );
         assert_eq!(transfer_operation("os object put"), "os ns get");
         assert_eq!(transfer_operation("os bucket list"), "os bucket list");
     }

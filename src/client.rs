@@ -77,8 +77,9 @@ impl ExecutionHooks for Hooks {
             })
             .map_err(Into::into)
     }
-    fn is_transfer(&self, canonical: &str) -> bool {
+    fn is_transfer(&self, canonical: &str, args: &Values) -> bool {
         roci_object_storage::transfer::is_transfer(canonical)
+            || roci_object_storage::transfer::is_bucket_empty(canonical, args)
     }
     fn transfer(&self, context: TransferContext<'_>) -> Result<()> {
         let mut client = roci_object_storage::transfer::TransferClient {
@@ -90,8 +91,9 @@ impl ExecutionHooks for Hooks {
             request_id: context.request_id,
             debug: context.debug,
             retry_limit: context.retry_limit,
+            retry_mutations: false,
         };
-        let kind = roci_object_storage::transfer::TransferKind::from_command(context.canonical)
+        let kind = roci_object_storage::transfer::kind_for(context.canonical, context.args)
             .expect("engine only calls transfer for transfer commands");
         roci_object_storage::transfer::transfer(
             &mut client,

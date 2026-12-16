@@ -113,5 +113,2963 @@
     "exitCode": 1,
     "stdout": "",
     "stderr": "UsageError: The option --dry-run is applicable only when the --empty option is specified\n"
+  },
+  {
+    "id": "os-bucket-delete-empty-cancel-n",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty"
+    ],
+    "exitCode": 1,
+    "stdout": "This command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: ",
+    "stderr": "Abort: \n",
+    "stdin": "n\n"
+  },
+  {
+    "id": "os-bucket-delete-empty-cancel-invalid",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty"
+    ],
+    "exitCode": 1,
+    "stdout": "This command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: Error: invalid input\nThis command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: ",
+    "stderr": "Abort: \n",
+    "stdin": "what\nn\n"
+  },
+  {
+    "id": "os-bucket-delete-empty-yes-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "This command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: {\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "stdin": "yes\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-force-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-force-empty-ifmatch",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--if-match",
+      "etag"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204,
+          "headers": {
+            "if-match": "etag"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-dry-populated",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"up-a\"\n    ]\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"par-a\"\n    ]\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy-a\"\n    ]\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-dry-populated-table",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run",
+      "--output",
+      "table"
+    ],
+    "exitCode": 0,
+    "stdout": "+---------+----------+--------------------+\n| action  | name     | type               |\n+---------+----------+--------------------+\n| Dry Run | policy-a | replication-policy |\n| Dry Run | par-a    | preauth-request    |\n| Dry Run | a.txt    | object             |\n| Dry Run | up-a     | multipart-upload   |\n+---------+----------+--------------------+\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-populated",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"up-a\"\n    ]\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\",\n      \"dir/b.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"par-a\"\n    ]\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy-a\"\n    ]\n  }\n}\n",
+    "stderr": "Deleted replication-policy policy-a\nDeleted preauth-request par-a\nDeleted object a.txt\nDeleted object dir/b.txt\nDeleted multipart-upload up-a\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p/par1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              },
+              {
+                "name": "dir/b.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/dir%2Fb.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/u/up-a?uploadId=upl1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-populated-table",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1",
+      "--output",
+      "table"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n\n+---------+----------+--------------------+\n| action  | name     | type               |\n+---------+----------+--------------------+\n| Deleted | policy-a | replication-policy |\n| Deleted | par-a    | preauth-request    |\n| Deleted | a.txt    | object             |\n| Deleted | up-a     | multipart-upload   |\n+---------+----------+--------------------+\n",
+    "stderr": "Deleted replication-policy policy-a\nDeleted preauth-request par-a\nDeleted object a.txt\nDeleted multipart-upload up-a\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p/par1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/u/up-a?uploadId=upl1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-populated-query",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1",
+      "--query",
+      "object"
+    ],
+    "exitCode": 0,
+    "stdout": "\n{\n  \"delete-failures\": {},\n  \"deleted-objects\": [\n    \"a.txt\"\n  ]\n}\n",
+    "stderr": "Deleted object a.txt\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-versioning-Enabled",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt,v1\",\n      \"a.txt,v2\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt,v1\nDeleted object a.txt,v2\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Enabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "a.txt",
+                "versionId": "v1"
+              },
+              {
+                "name": "a.txt",
+                "versionId": "v2"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-versioning-disabled",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt,v1\",\n      \"a.txt,v2\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt,v1\nDeleted object a.txt,v2\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "a.txt",
+                "versionId": "v1"
+              },
+              {
+                "name": "a.txt",
+                "versionId": "v2"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-versioning-missing",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "AttributeError: 'NoneType' object has no attribute 'lower'\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-get-bucket-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"BucketNotFound\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"no bucket\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"get_bucket\",\n    \"request_endpoint\": \"GET {url}/n/store/b/demo\",\n    \"status\": 404,\n    \"target_service\": \"object_storage\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "code": "BucketNotFound",
+        "message": "no bucket"
+      },
+      "status": 404
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-list-rep-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"Denied\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied by fixture\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_replication_policies\",\n    \"request_endpoint\": \"GET {url}/n/store/b/demo/replicationPolicies\",\n    \"status\": 403,\n    \"target_service\": \"object_storage\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": {
+            "code": "Denied",
+            "message": "denied by fixture"
+          },
+          "status": 403
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-list-par-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 1,
+    "stdout": "\n",
+    "stderr": "Deleted replication-policy policy-a\nServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"Denied\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied by fixture\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_preauthenticated_requests\",\n    \"request_endpoint\": \"GET {url}/n/store/b/demo/p\",\n    \"status\": 403,\n    \"target_service\": \"object_storage\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": {
+            "code": "Denied",
+            "message": "denied by fixture"
+          },
+          "status": 403
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-list-objects-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"Denied\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied by fixture\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_objects\",\n    \"request_endpoint\": \"GET {url}/n/store/b/demo/o\",\n    \"status\": 403,\n    \"target_service\": \"object_storage\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "code": "Denied",
+            "message": "denied by fixture"
+          },
+          "status": 403
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-list-uploads-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 1,
+    "stdout": "\n",
+    "stderr": "Deleted object a.txt\nServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"Denied\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"denied by fixture\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_multipart_uploads\",\n    \"request_endpoint\": \"GET {url}/n/store/b/demo/u\",\n    \"status\": 403,\n    \"target_service\": \"object_storage\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": {
+            "code": "Denied",
+            "message": "denied by fixture"
+          },
+          "status": 403
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-rep",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy-a\",\n      \"policy-b\"\n    ]\n  }\n}\n",
+    "stderr": "Deleted replication-policy policy-a\nDeleted replication-policy policy-b\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies?page=tok1&limit=999",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep2",
+              "name": "policy-b"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-objects",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\",\n      \"b.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt\nDeleted object b.txt\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ],
+            "nextStartWith": "b.txt"
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "b.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/b.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-versions",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt,v1\",\n      \"b.txt,v2\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt,v1\nDeleted object b.txt,v2\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Enabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "a.txt",
+                "versionId": "v1"
+              }
+            ]
+          },
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "b.txt",
+                "versionId": "v2"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/b.txt?versionId=v2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-par",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"par-a\",\n      \"par-b\"\n    ]\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted preauth-request par-a\nDeleted preauth-request par-b\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=999&page=tok1",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par2",
+              "name": "par-b"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p/par1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p/par2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-uploads",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"up-a\",\n      \"up-b\"\n    ]\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted multipart-upload up-a\nDeleted multipart-upload up-b\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=999&page=tok1",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-b",
+              "uploadId": "upl2"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/u/up-a?uploadId=upl1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u/up-b?uploadId=upl2",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-rep-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy-a\",\n      \"policy-b\"\n    ]\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies?page=tok1&limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep2",
+              "name": "policy-b"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-objects-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\",\n      \"b.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ],
+            "nextStartWith": "b.txt"
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o?start=b.txt&limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "b.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-versions-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt,v1\",\n      \"b.txt,v2\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Enabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "a.txt",
+                "versionId": "v1"
+              }
+            ]
+          },
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name&page=tok1",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "b.txt",
+                "versionId": "v2"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-uploads-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"up-a\",\n      \"up-b\"\n    ]\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-a",
+              "uploadId": "upl1"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000&page=tok1",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up-b",
+              "uploadId": "upl2"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-paginate-par-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"par-a\",\n      \"par-b\"\n    ]\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par1",
+              "name": "par-a"
+            }
+          ],
+          "next": "tok1"
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000&page=tok1",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par2",
+              "name": "par-b"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-empty-token-rep",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy-a\"\n    ]\n  }\n}\n",
+    "stderr": "Deleted replication-policy policy-a\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep1",
+              "name": "policy-a"
+            }
+          ],
+          "next": ""
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-empty-next-objects",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ],
+            "nextStartWith": ""
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-empty-token-versions",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt,v1\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt,v1\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Enabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": [
+              {
+                "name": "a.txt",
+                "versionId": "v1"
+              }
+            ]
+          },
+          "next": ""
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt?versionId=v1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/objectversions?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "items": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-no-namespace-cancel",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-bn",
+      "demo",
+      "--empty"
+    ],
+    "exitCode": 1,
+    "stdout": "This command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: ",
+    "stderr": "Abort: \n",
+    "stdin": "n\n",
+    "request": {
+      "path": "/n",
+      "method": "GET",
+      "reply": "store"
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-no-namespace-force",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n",
+      "method": "GET",
+      "reply": "store",
+      "pages": [
+        {
+          "path": "/n/store/b/demo",
+          "method": "GET",
+          "reply": {
+            "name": "demo",
+            "namespace": "store",
+            "versioning": "Disabled"
+          }
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-namespace-fail",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "Usage: oci os bucket delete [OPTIONS]\n\nError: Unable to retrieve namespace internally. Please provide the namespace using the option \"--['namespace-name']\".\n",
+    "request": {
+      "path": "/n",
+      "method": "GET",
+      "reply": {
+        "code": "Denied",
+        "message": "denied by fixture"
+      },
+      "status": 403
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-empty-namespace",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 2,
+    "stdout": "Usage: oci os bucket delete [OPTIONS]\n\nError: Invalid value for '--namespace-name' / '--namespace' / '-ns': must contain only letters, digits, underscores, hyphens, forward slashes and periods\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": ""
+  },
+  {
+    "id": "os-bucket-delete-empty-blank-bucket-yes",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "  ",
+      "--empty"
+    ],
+    "exitCode": 1,
+    "stdout": "This command will delete the bucket as well as all replication policies, pre-authenticated requests, objects and uncommitted multipart uploads associated with it. Are you sure you wish to continue? [y/N]: ",
+    "stderr": "ValueError: Parameter bucketName cannot be None, whitespace or empty string\n",
+    "stdin": "y\n",
+    "request": {
+      "path": "/unused",
+      "reply": {},
+      "expectedRequests": 0
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-parallel-zero",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "0"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ValueError: Number of processes must be at least 1\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-parallel-negative",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "-1"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "ValueError: semaphore initial value must be >= 0\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      }
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-parallel-noempty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "DELETE",
+      "reply": {},
+      "status": 204
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-table-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--output",
+      "table"
+    ],
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-query-scalar",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--query",
+      "length(object.\"deleted-objects\")"
+    ],
+    "exitCode": 0,
+    "stdout": "0\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-retry-delete-object-503",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object a.txt\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {
+            "code": "InternalError",
+            "message": "try again"
+          },
+          "status": 503
+        },
+        {
+          "path": "/n/store/b/demo/o/a.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-retry-list-503",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": {
+            "code": "InternalError",
+            "message": "try again"
+          },
+          "status": 503
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-retry-bucket-delete-503",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {
+            "code": "InternalError",
+            "message": "try again"
+          },
+          "status": 503
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-long-name",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n      \"dir/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object item\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "name": "dir/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/dir%2Fbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-duplicate-names",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"same.txt\",\n      \"same.txt\",\n      \"other.txt\",\n      \"same.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "Deleted object same.txt\nDeleted object other.txt\nDeleted object same.txt\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "same.txt"
+              },
+              {
+                "name": "same.txt"
+              },
+              {
+                "name": "other.txt"
+              },
+              {
+                "name": "same.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/same.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/same.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/other.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o/same.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-special-names",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "1"
+    ],
+    "exitCode": 0,
+    "stdout": "\n\n\n\n{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"up a/b\"\n    ]\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"a b+c?.txt\"\n    ]\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"par a\"\n    ]\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": [\n      \"policy a\"\n    ]\n  }\n}\n",
+    "stderr": "Deleted replication-policy policy a\nDeleted preauth-request par a\nDeleted object a b+c?.txt\nDeleted multipart-upload up a/b\n",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "rep/1 x",
+              "name": "policy a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/replicationPolicies/rep%2F1%20x",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "id": "par+1",
+              "name": "par a"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/p/par%2B1",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": [
+              {
+                "name": "a b+c?.txt"
+              }
+            ]
+          }
+        },
+        {
+          "path": "/n/store/b/demo/o/a%20b%2Bc%3F.txt",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": [
+            {
+              "object": "up a/b",
+              "uploadId": "upl/1 x"
+            }
+          ]
+        },
+        {
+          "path": "/n/store/b/demo/u/up%20a%2Fb?uploadId=upl%2F1+x",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        },
+        {
+          "path": "/n/store/b/demo",
+          "method": "DELETE",
+          "reply": {},
+          "status": 204
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-force-and-dry",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--force",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "os-bucket-delete-empty-dry-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "-ns",
+      "store",
+      "-bn",
+      "demo",
+      "--empty",
+      "--dry-run"
+    ],
+    "exitCode": 0,
+    "stdout": "{\n  \"multipart-upload\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"object\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"preauth-request\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  },\n  \"replication-policy\": {\n    \"delete-failures\": {},\n    \"deleted-objects\": []\n  }\n}\n",
+    "stderr": "",
+    "request": {
+      "path": "/n/store/b/demo",
+      "method": "GET",
+      "reply": {
+        "name": "demo",
+        "namespace": "store",
+        "versioning": "Disabled"
+      },
+      "pages": [
+        {
+          "path": "/n/store/b/demo/replicationPolicies?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/p?limit=1000",
+          "method": "GET",
+          "reply": []
+        },
+        {
+          "path": "/n/store/b/demo/o?limit=1000&fields=name",
+          "method": "GET",
+          "reply": {
+            "objects": []
+          }
+        },
+        {
+          "path": "/n/store/b/demo/u?limit=1000",
+          "method": "GET",
+          "reply": []
+        }
+      ]
+    }
   }
 ]

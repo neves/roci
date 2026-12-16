@@ -516,16 +516,25 @@ fn main() -> ExitCode {
         }
     }
     if op.method == "DELETE" {
-        if values.contains_key("empty") || values.contains_key("parallel_operations_count") {
-            eprintln!("roci: bulk bucket deletion is not implemented yet");
-            return ExitCode::from(3);
-        }
-        if values.contains_key("dry_run") {
+        let flag = |name: &str| values.get(name).is_some_and(|value| value[0] == "true");
+        let empty_bucket = path == "os bucket delete" && flag("empty");
+        if flag("dry_run") && !flag("empty") {
             eprintln!("UsageError: The option --dry-run is applicable only when the --empty option is specified");
             return ExitCode::FAILURE;
         }
-        if !values.contains_key("force")
-            && !input::confirm(if op.name == "delete_bucket" {
+        // Bucket-empty prompts here when the namespace was supplied,
+        // before credentials load. Without one, the reference resolves
+        // the namespace first and prompts in the transfer path.
+        let namespace_supplied = values
+            .get("namespace_name")
+            .or_else(|| values.get("namespace"))
+            .is_some_and(|value| !value[0].is_empty());
+        if !flag("force")
+            && !flag("dry_run")
+            && (!empty_bucket || namespace_supplied)
+            && !input::confirm(if empty_bucket {
+                roci_object_storage::transfer::BUCKET_EMPTY_PROMPT
+            } else if op.name == "delete_bucket" {
                 "Are you sure you want to delete this bucket?"
             } else {
                 "Are you sure you want to delete this resource?"

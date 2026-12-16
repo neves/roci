@@ -143,7 +143,7 @@ pub trait ExecutionHooks: Sync {
         data: &serde_json::Value,
         command: &str,
     ) -> Result<NamespaceBind>;
-    fn is_transfer(&self, canonical: &str) -> bool;
+    fn is_transfer(&self, canonical: &str, args: &crate::parameters::Values) -> bool;
     fn transfer(&self, context: TransferContext<'_>) -> Result<()>;
     fn restore_status(
         &self,
@@ -431,7 +431,7 @@ pub fn execute<H: ExecutionHooks>(
         .or_else(|| args.get("namespace"))
         .and_then(|values| values.first())
         .map(String::as_str)
-        .filter(|name| !name.is_empty() || !hooks.is_transfer(canonical));
+        .filter(|name| !name.is_empty());
     let function_mutation = op.service == "functions_management"
         && matches!(op.name, "update_function" | "delete_function");
     let mut invoke_cache = if function_mutation {
@@ -569,7 +569,7 @@ pub fn execute<H: ExecutionHooks>(
         None => agent.clone(),
     };
     let propagated = crate::request_id::propagated(opts.propagation.as_deref(), opts.request_id);
-    if hooks.is_transfer(canonical) {
+    if hooks.is_transfer(canonical, args) {
         return hooks.transfer(TransferContext {
             agent: service,
             url,

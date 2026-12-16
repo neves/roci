@@ -339,7 +339,18 @@ pub fn run_with_server(
                         .iter()
                         .find(|h| h.field.equiv(name))
                         .map(|h| h.value.as_str());
-                    if actual != exchange.headers.get(name).map(String::as_str) {
+                    // A page may carry its own expected headers (for
+                    // example if-match only on the final request);
+                    // other pages expect none of these headers.
+                    let expected = match exchange
+                        .pages
+                        .get(index.saturating_sub(1 + exchange.prior.len()))
+                        .filter(|_| index > exchange.prior.len())
+                    {
+                        Some(page) => page.headers.get(name).map(String::as_str),
+                        None => exchange.headers.get(name).map(String::as_str),
+                    };
+                    if actual != expected {
                         observed.push(Err(format!("unexpected {name}")));
                     }
                 }
