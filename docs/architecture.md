@@ -172,8 +172,13 @@ resolution, parsing, output, operation resolution, request execution,
 and dispatch. Until command groups land, the executable keeps narrow
 adapters, each retired when its final caller moves:
 
-- One-line re-export shims in `src/` for engine modules; deleted as
-  callers import the engine directly (tickets 08-16).
+- One-line re-export shims in `src/` for engine modules still used by
+  unmigrated root leaf modules (`auth`, `body`, `config`, `endpoint`,
+  `input`, `operation`, `output`, `parameters`, `signer`, `transport`);
+  the `command`, `global_options`, `parser`, `rc`, `template`, and
+  `waiter` shims were deleted in ticket 16 once `main` imported the
+  engine directly. Remaining shims go when their root callers migrate
+  or import the engine.
 - `crates/object-storage` (package `roci-object-storage`) owns Object
   Storage copy preparation, HEAD metadata, restore/restore-status
   behavior (ticket 08), uploads/multipart with the transfer client
@@ -209,3 +214,33 @@ an Object Storage edit vs ~3.8s with `fast`; see
 `.scratch/command-crates/benchmark-baseline.md`). Distributed
 binaries keep ThinLTO under `--release` until benchmarks establish
 whether it is worthwhile.
+
+## Developing one command group
+
+Build and test a group without the executable or sibling groups
+(use `--profile fast` for optimized cycles without ThinLTO relink):
+
+```sh
+cargo test -p roci-object-storage
+cargo test -p roci-compute
+cargo test -p roci-database
+cargo test -p roci-setup
+cargo test -p roci-session
+cargo test -p roci-cli-engine
+cargo build --profile fast && cargo test --profile fast
+```
+
+To add a handler: implement the engine `Handler` trait in the group
+crate (validation, preparation, and side effects stay in the group;
+signing, execution, and rendering go through engine services),
+register it for its canonical path in the executable's composition in
+`main` (duplicate registration is a startup error — one owner per
+invocation), and remove any legacy route for the same path in the
+same change. Generated commands need no handler; the engine executes
+them from command data.
+
+Run focused group tests for group-only changes. Run the full parity
+replay (`cargo test --locked --release --test parity manifest_status
+-- --nocapture`, or `--profile fast` during development) whenever
+shared execution, command data, dispatch, or output changes, and the
+full CI (`scripts/ci.sh` in the offline namespace) before merging.

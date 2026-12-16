@@ -40,4 +40,18 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 | [13 — Extract Database commands](issues/13-database.md) | 11 | — [Answer](issues/13-database.md#answer)
 | [14 — Extract Setup commands](issues/14-setup.md) | 11 | — [Answer](issues/14-setup.md#answer)
 | [15 — Extract Session commands](issues/15-session.md) | 11 | — [Answer](issues/15-session.md#answer)
-| [16 — Verify workspace architecture and parity](issues/16-verify.md) | 12, 13, 14, 15 |
+| [16 — Verify workspace architecture and parity](issues/16-verify.md) | 12, 13, 14, 15 | — [Answer](issues/16-verify.md#answer)
+
+## Results and limitations
+
+- [Benchmark baseline and final numbers](benchmark-baseline.md):
+  isolation is structural (group edit rebuilds only that group plus
+  the executable), but release edit-to-executable time did not
+  improve (~78–95s ThinLTO relink per edit) and clean builds
+  regressed ~4% dev / ~6% release vs the pre-extraction baseline.
+  Expansion proceeded for independent group build/test.
+- `[profile.fast]` (no ThinLTO, incremental) cuts group edit cycles
+  to ~1s and is the development/CI-testing profile; distributed
+  release binaries keep ThinLTO until benchmarks justify a change.
+- Remaining adapters and their removal conditions are documented in
+  [docs/architecture.md](../../docs/architecture.md).

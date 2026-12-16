@@ -6,6 +6,8 @@ scripts/offline.sh bash -ec '
   cargo fmt --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
   cargo build --locked --release
-  cargo test --locked --release --test parity --test iam_smoke -- --nocapture
+  # Test with the fast profile (no ThinLTO relink); the release build
+  # above still verifies the distributed ThinLTO binary compiles.
+  cargo test --locked --profile fast --test parity --test iam_smoke -- --nocapture
   bash scripts/coverage.sh
 '

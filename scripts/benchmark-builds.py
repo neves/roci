@@ -39,7 +39,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EDITS = {
     "object-storage": "crates/object-storage/src/copy.rs",
-    "compute": "src/compute/volume_attachment_list.rs",
+    "compute": "crates/compute/src/volume_attachment_list.rs",
+    "database": "crates/database/src/listing.rs",
+    "setup": "crates/setup/src/bootstrap.rs",
+    "session": "crates/session/src/login.rs",
     "shared": "crates/cli-engine/src/client/attempt.rs",
 }
 MARKER = "\n// benchmark edit (reverted by scripts/benchmark-builds.py)\n"
@@ -55,6 +58,8 @@ def build(profile: str, target_dir: Path) -> dict:
     cmd = ["cargo", "build", "--locked", "--offline", "--message-format=json"]
     if profile == "release":
         cmd.append("--release")
+    elif profile != "dev":
+        cmd += ["--profile", profile]
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
     elapsed = time.monotonic() - start
@@ -77,6 +82,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--profiles", default="dev,release")
+    parser.add_argument("--skip-clean", action="store_true", help="reuse existing target/benchmark/<profile>")
     args = parser.parse_args()
 
     status = subprocess.run(
@@ -98,9 +104,10 @@ def main() -> None:
             results.append(row)
             print(json.dumps(row), flush=True)
 
-        for rep in range(1, args.reps + 1):
-            shutil.rmtree(target_dir, ignore_errors=True)
-            record("clean", rep)
+        if not args.skip_clean:
+            for rep in range(1, args.reps + 1):
+                shutil.rmtree(target_dir, ignore_errors=True)
+                record("clean", rep)
         for rep in range(1, args.reps + 1):
             record("warm", rep)
         names = list(EDITS)
@@ -122,6 +129,8 @@ def main() -> None:
                 r for r in results
                 if r["profile"] == profile and r["scenario"] == scenario
             ]
+            if not rows:
+                continue
             times = [r["seconds"] for r in rows]
             rebuilt = rows[0]["rebuilt"]
             shown = rebuilt if len(rebuilt) <= 6 else f"{len(rebuilt)} targets"

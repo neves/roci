@@ -1,35 +1,30 @@
 mod auth;
 mod body;
 mod client;
-mod command;
 mod config;
 mod data_flow;
 mod endpoint;
 mod firewall;
 mod functions;
-mod global_options;
 mod input;
 mod instance;
 mod oke;
 mod operation;
 mod output;
 mod parameters;
-mod parser;
 mod pkcs11;
 mod profile_current;
 mod profile_diagnose;
-mod rc;
 mod resource;
 mod rover;
 mod signer;
-mod template;
 mod transport;
 mod update;
-mod waiter;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod release;
 
+use roci_cli_engine::{command, global_options, parser, rc, template, waiter};
 use std::{env, process::ExitCode};
 
 const REFERENCE_VERSION: &str = "3.98.0";

@@ -157,3 +157,33 @@ Rebuilt on edit: `roci_object_storage`, `roci(lib)`, `roci(bin)` —
 engine, OCI core, and command data stayed fresh. Removing ThinLTO
 from the edit cycle cuts the release-profile edit cost by ~23x,
 which is the relink cost crate extraction alone could not remove.
+
+## Final verification (ticket 16, 2026-12-16)
+
+All groups extracted. `scripts/benchmark-builds.py --reps 1
+--profiles dev,fast,release --skip-clean` (edit targets updated to
+the migrated paths; clean timings from tickets 01/11 and the fast
+section above; warm fast/release rows rebuilt the workspace crates
+because documentation edits landed between the warm-up builds and
+the measured run, so they are not unchanged-warm numbers — dev warm
+0.947s rebuilt nothing):
+
+| Edit | dev | fast | release | Rebuilt |
+|---|---:|---:|---:|---|
+| object-storage | 1.638 | 1.131 | 84.131 | group + roci lib/bin |
+| compute | 4.070 | 1.054 | 77.847 | group + roci lib/bin |
+| database | 3.190 | 0.927 | 77.505 | group + roci lib/bin |
+| setup | 2.287 | 1.018 | 82.917 | group + roci lib/bin |
+| session | 1.798 | 0.913 | 82.277 | group + roci lib/bin |
+| shared (engine) | 3.046 | 2.007 | 95.464 | engine + all groups + roci lib/bin |
+
+Single rep per scenario on the shared-CPU machine; treat small
+dev/fast differences as noise. Conclusions: every group edit is
+isolated (only that group plus the executable rebuild; engine, OCI
+core, command data, and sibling groups stay fresh); a shared engine
+edit invalidates all groups, as the dependency direction requires;
+release edits still pay ~78–95s ThinLTO relink regardless of group,
+while `fast` edits cost ~1s. Clean-build regression vs baseline
+remains ~4% dev / ~6% release (ticket 11). CI therefore tests with
+`--profile fast` and keeps the `--release` build step; distributed
+binaries keep ThinLTO until benchmarks justify changing it.
