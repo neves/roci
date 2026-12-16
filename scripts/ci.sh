@@ -11,6 +11,7 @@ python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
 python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_schedule.py'
+python3 -m unittest discover -s scripts -p 'test_inventory_diff.py'
 
 # Compatibility evidence from the single Linux replay below. The report
 # directory is cleared first so an older file can never be reused.
