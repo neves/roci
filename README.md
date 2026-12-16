@@ -211,4 +211,34 @@ Already-extracted inventories can be compared without running
 either environment via `--accepted-inventory` /
 `--candidate-inventory` (plus optional metadata sidecars).
 
+Compare the option/parameter contract of the commands both
+references share (aliases, requiredness, types, defaults, allowed
+values and repeatability, with help-text-only edits reported
+separately and values that cannot be compared reliably flagged
+incomparable) with:
+
+```sh
+python3 scripts/option_diff.py --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z>
+```
+
+It gates both environments the same way, extracts comparable
+parameter records under each explicit `bin/python` into isolated
+outputs under `target/option-diff/<accepted>-vs-<candidate>/`
+(including the root global options as `(root)`), and prints a
+stable JSON diff (`schema_version` 1: version metadata, reconciled
+totals, and each affected command exactly once with complete
+per-field semantic differences, help-only changes and incomparable
+values; `--format text`, `--output PATH` to write it atomically).
+Parameter or flag reordering is not a semantic change, and an
+absent default is distinguished from an explicit `false`, `0` or
+`""`. Commands present on only one side are listed separately;
+their addition or removal is the inventory diff's subject. Exit 0
+means a comparison was produced, empty or not; a failed extraction
+exits 2 as incomplete analysis and emits no diff, so it cannot be
+read as mass option removal. Nothing under `data/` is written, no
+fixture is regenerated, and the candidate is never accepted
+automatically. Already-extracted parameter inventories can be
+compared without running either environment via
+`--accepted-parameters` / `--candidate-parameters`.
+
 Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header, and its `network vcn create` exchange is recorded as a body regression. The recorded exchanges now run in the Rust parity suite. Omit `--command` to sample the GET corpus (seeded sampling is unchanged) plus the body operation, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--record`, the report also carries the normalized requests and results of every invocation, so a fixed seed can be run twice and the reports compared byte for byte. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`; staging is never automatic promotion. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI. String response fields beyond the recorded reply are not synthesized, because they may be enums whose allowed values the modeled data does not carry.

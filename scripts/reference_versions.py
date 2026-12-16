@@ -220,6 +220,7 @@ _CONSUMERS = (
     "scripts/generate.py",
     "scripts/inventory.py",
     "scripts/inventory_diff.py",
+    "scripts/option_diff.py",
     "scripts/operations.py",
     "scripts/fuzz.py",
     "scripts/compatibility_report.py",
