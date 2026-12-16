@@ -200,3 +200,24 @@ Local warm: consolidated 5.7s vs four invocations 6.3s — no warm
 regression; the benefit is cold/cache-warm compilation overlap,
 not yet observed on hosted runners. A renamed filter fails the
 script (exit 1) instead of passing as zero tests.
+
+## CI cancellation verification (ticket 34, 2026-12-16)
+
+`check.yml` concurrency group is `${{ github.workflow }}-${{
+github.ref }}` with `cancel-in-progress: true` (af48644): branch
+pushes key on `refs/heads/<branch>`, pull requests on
+`refs/pull/<n>/merge`, so only same-ref Rust checks cancel each
+other. Tags do not trigger Rust checks (branch/PR triggers only);
+`release.yml` triggers on `v*` tags with group `release-<ref>` and
+no `cancel-in-progress`, so release runs queue rather than cancel
+(existing evidence: run 49375296451, tag v0.0.1, success).
+
+Disposable-branch experiment (branches deleted afterwards): two
+rapid pushes to `ci-cancel-test-34` — run 49892603078 (b828ba9)
+cancelled, run 49892680580 (8158876) completed success. A control
+branch pushed during the newest run (run 49892767982) stayed
+in_progress unaffected; it was then cancelled manually for cleanup.
+Historical corroboration: the 2026-12-16 snapshot-deletion pushes
+cancelled runs 49779222226…49779588647 on main, newest
+49780396811 succeeded. Pull-request-ref cancellation was not
+exercised live; it follows from the same ref-keyed group.
