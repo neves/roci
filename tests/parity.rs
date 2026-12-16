@@ -3101,7 +3101,8 @@ fn rover_node_add_workload_reads_then_updates_with_bucket_details() {
         .unwrap();
     argv.drain(bucket..=bucket + 1);
     missing_bucket["request"]["pages"] = serde_json::json!([]);
-    missing_bucket["stdout"] =
+    missing_bucket["stdout"] = "".into();
+    missing_bucket["stderr"] =
         "UsageError: Parameter bucket-name cannot be whitespace or empty string\n".into();
     missing_bucket["exitCode"] = 1.into();
     let missing_bucket: Case = serde_json::from_value(missing_bucket).unwrap();
@@ -3115,7 +3116,8 @@ fn rover_node_add_workload_reads_then_updates_with_bucket_details() {
         .unwrap();
     argv[bucket + 1] = "".into();
     blank_bucket["request"]["pages"] = serde_json::json!([]);
-    blank_bucket["stdout"] =
+    blank_bucket["stdout"] = "".into();
+    blank_bucket["stderr"] =
         "UsageError: Parameter bucket-name cannot be whitespace or empty string\n".into();
     blank_bucket["exitCode"] = 1.into();
     let blank_bucket: Case = serde_json::from_value(blank_bucket).unwrap();
@@ -3145,6 +3147,18 @@ fn rover_node_add_workload_reads_then_updates_with_bucket_details() {
 
     let case: Case = serde_json::from_value(record).unwrap();
     check(&case).unwrap();
+}
+
+#[test]
+fn rover_node_add_workload_image_validation_matches_recorded_cases() {
+    // Captured from the pinned reference against loopback fixtures:
+    // IMAGE validation runs after the node read, before any export or
+    // node mutation, and BUCKET cases replay alongside it.
+    let cases: Vec<Case> = serde_json::from_str(include_str!("rover-add-workload.json")).unwrap();
+    assert_eq!(cases.len(), 20);
+    for case in &cases {
+        check(case).unwrap();
+    }
 }
 
 #[test]

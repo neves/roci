@@ -1,0 +1,519 @@
+[
+  {
+    "id": "rover-node-add-workload-image-missing",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-empty",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-blank",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "   ",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-blank-tab",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "\t",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-missing-bucket-present",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--bucket-name",
+      "bkt",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-empty-bucket-empty",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "",
+      "--bucket-name",
+      "",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-blank-bucket-present",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "   ",
+      "--bucket-name",
+      "bkt",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-missing-no-force",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE"
+    ],
+    "stdin": "n\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-missing-node-not-found",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "code": "NotAuthorizedOrNotFound",
+        "message": "nope"
+      },
+      "status": 404
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"NotAuthorizedOrNotFound\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"nope\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"get_rover_node\",\n    \"request_endpoint\": \"GET {url}/20201210/roverNodes/node-1\",\n    \"status\": 404,\n    \"target_service\": \"rover_node\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-missing-no-compartment",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-missing-existing-workloads",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "prior-bucket",
+            "name": "prior-bucket",
+            "compartmentId": "prior-compartment"
+          }
+        ]
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-mixed-case-type",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "Image",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-duplicate-type",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter image-id cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-missing",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter bucket-name cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-empty",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Parameter bucket-name cannot be whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-success",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt",
+      "--prefix",
+      "sample-",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "prior-bucket",
+            "name": "prior-bucket",
+            "compartmentId": "prior-compartment"
+          }
+        ]
+      },
+      "pages": [
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "nodeWorkloads": []
+          },
+          "method": "PUT",
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"BUCKET\", \"id\": \"bkt\", \"name\": \"bkt\", \"compartmentId\": \"example-compartment\", \"prefix\": \"sample-\", \"rangeStart\": null, \"rangeEnd\": null}, {\"name\": \"prior-bucket\", \"compartmentId\": \"prior-compartment\", \"id\": \"prior-bucket\", \"workloadType\": \"BUCKET\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": null,\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": null,\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": null,\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-bucket-success-image-present",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt",
+      "--image-id",
+      "ocid1.image.oc1..example",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "nodeWorkloads": []
+          },
+          "method": "PUT",
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"BUCKET\", \"id\": \"bkt\", \"name\": \"bkt\", \"compartmentId\": \"example-compartment\", \"prefix\": null, \"rangeStart\": null, \"rangeEnd\": null}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": null,\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": null,\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": null,\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-missing-type",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--force"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci rover node add-workload [OPTIONS]\n\nError: Missing option(s) --type.\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-invalid-type",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "FOO",
+      "--force"
+    ],
+    "stdout": "Usage: oci rover node add-workload [OPTIONS]\n\nError: Invalid value for '--type': invalid choice: FOO. (choose from BUCKET, IMAGE)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "rover-node-add-workload-missing-node-id-image-missing",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--type",
+      "IMAGE",
+      "--force"
+    ],
+    "stdout": "",
+    "stderr": "Usage: oci rover node add-workload [OPTIONS]\n\nError: Missing option(s) --node-id.\n",
+    "exitCode": 1
+  }
+]
