@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 from decimal import Decimal, ROUND_HALF_UP
@@ -929,6 +930,941 @@ def render_gap_markdown(inventory):
     return "\n".join(lines).rstrip() + "\n"
 
 
+# --- Gap tickets (ticket 19) ---------------------------------------------
+# Turn *reviewed* gap records (ticket 18 backlog) into local tickets in a
+# separate follow-up tracker, outside the approved 80. Nothing is created
+# per unverified leaf: a record becomes a ticket only when a reviewed
+# selection file names it. Preview is the default; --apply writes new
+# numbered ticket files plus map entries and never rewrites, renumbers,
+# deletes or closes an existing ticket. Changed classifications and
+# removed gaps surface as conflicts for review instead.
+
+SELECTION_SCHEMA_VERSION = 1
+# Snapshot fields compared on regeneration; a change is a review conflict,
+# never a silent ticket edit. Impact is derived, so it is not compared.
+SNAPSHOT_FIELDS = [
+    "report_classification",
+    "classifications",
+    "needs_review",
+    "cause",
+    "implementation_evidence",
+]
+# Concrete approved work whose behavior is not a plain command mention in
+# the ticket text (Rover IMAGE is a workload type on the add-workload
+# leaves). Keyed by ticket filename so fixture trackers behave the same.
+# An option of None is the whole leaf; a non-flag qualifier (IMAGE) is a
+# named behavior inside the leaf; a --flag is an option identity.
+KNOWN_EXISTING_IDENTITIES = {
+    "20-compute-vnics.md": [("compute instance list-vnics", None)],
+    "21-rover-image-validation.md": [
+        ("rover standalone-cluster add-workload", "IMAGE"),
+        ("rover station-cluster add-workload", "IMAGE"),
+    ],
+    "22-rover-image-execution.md": [
+        ("rover standalone-cluster add-workload", "IMAGE"),
+        ("rover station-cluster add-workload", "IMAGE"),
+    ],
+    "23-bucket-empty.md": [("os bucket delete", "--empty")],
+}
+MARKER_RE = re.compile(r"<!-- gap-ticket: (\{.*?\}) -->", re.S)
+ISSUE_FILE_RE = re.compile(r"^(\d+)-(.+)\.md$")
+
+
+def _load_json(path, label):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except OSError as error:
+        raise ReportError(f"cannot read {label} {path}: {error}") from error
+    except json.JSONDecodeError as error:
+        raise ReportError(f"malformed {label} {path}: {error}") from error
+
+
+def load_gap_backlog(path):
+    backlog = _load_json(path, "gap backlog")
+    if not isinstance(backlog, dict):
+        raise ReportError("gap backlog is not a JSON object")
+    if backlog.get("gap_schema_version") != GAP_SCHEMA_VERSION:
+        raise ReportError(
+            f"unsupported gap_schema_version {backlog.get('gap_schema_version')!r}"
+        )
+    records = backlog.get("records")
+    if not isinstance(records, list):
+        raise ReportError("gap backlog records missing")
+    seen = set()
+    for record in records:
+        if not isinstance(record, dict):
+            raise ReportError("gap record is not an object")
+        for field in ("id", "command", "report_classification", "classifications"):
+            if field not in record:
+                raise ReportError(f"gap record missing {field}: {record!r}")
+        if record["id"] in seen:
+            raise ReportError(f"duplicate gap record id {record['id']!r}")
+        seen.add(record["id"])
+        if not isinstance(record["classifications"], list):
+            raise ReportError(f"classifications not a list for {record['id']!r}")
+    return backlog
+
+
+def load_selection(path):
+    """Reviewed-selection input; see docs/compatibility.md for the schema."""
+    if path is None:
+        return {"tickets": [], "acknowledged_changes": []}
+    selection = _load_json(path, "selection")
+    if not isinstance(selection, dict):
+        raise ReportError("selection is not a JSON object")
+    if selection.get("selection_schema_version") != SELECTION_SCHEMA_VERSION:
+        raise ReportError(
+            "unsupported selection_schema_version "
+            f"{selection.get('selection_schema_version')!r}"
+        )
+    tickets = selection.get("tickets", [])
+    acknowledged = selection.get("acknowledged_changes", [])
+    if not isinstance(tickets, list) or not isinstance(acknowledged, list):
+        raise ReportError("selection tickets/acknowledged_changes must be lists")
+    for entry in tickets:
+        if not isinstance(entry, dict) or not isinstance(
+            entry.get("gap_ids"), list
+        ) or not all(isinstance(g, str) for g in entry["gap_ids"]):
+            raise ReportError(f"selection entry without gap_ids list: {entry!r}")
+        for field in ("reason", "title", "overlap_reason"):
+            if entry.get(field) is not None and not isinstance(entry[field], str):
+                raise ReportError(f"selection {field} must be a string")
+        blocked = entry.get("blocked_by_gap_ids", [])
+        if not isinstance(blocked, list) or not all(
+            isinstance(g, str) for g in blocked
+        ):
+            raise ReportError("blocked_by_gap_ids must be a list of gap ids")
+    for entry in acknowledged:
+        if not isinstance(entry, dict) or not isinstance(entry.get("gap_id"), str):
+            raise ReportError(f"acknowledged change without gap_id: {entry!r}")
+    return {"tickets": tickets, "acknowledged_changes": acknowledged}
+
+
+def parse_tracker_issues(directory):
+    """Numbered issue files in a tracker directory (missing dir = none)."""
+    issues = []
+    issues_dir = os.path.join(directory, "issues")
+    if not os.path.isdir(issues_dir):
+        return issues
+    for filename in sorted(os.listdir(issues_dir)):
+        match = ISSUE_FILE_RE.match(filename)
+        if not match:
+            continue
+        path = os.path.join(issues_dir, filename)
+        text = _read_text(path, "ticket")
+        title_match = re.search(r"^# \d+:\s*(.+)$", text, re.M)
+        status_match = re.search(r"^\*\*Status:\*\*\s*(\S+)", text, re.M)
+        marker, marker_error = None, None
+        marker_match = MARKER_RE.search(text)
+        if marker_match:
+            try:
+                marker = json.loads(marker_match.group(1))
+                if not isinstance(marker.get("gap_ids"), list):
+                    raise ValueError("marker gap_ids is not a list")
+            except (ValueError, AttributeError) as error:
+                marker_error = str(error)
+        issues.append(
+            {
+                "number": int(match.group(1)),
+                "filename": filename,
+                "path": path,
+                "title": title_match.group(1).strip() if title_match else filename,
+                "status": status_match.group(1) if status_match else "unknown",
+                "text": text,
+                "marker": marker,
+                "marker_error": marker_error,
+            }
+        )
+    return issues
+
+
+def _identity_match(record, command, option):
+    """'exact', 'partial' (same command, different option) or None."""
+    if record["command"] != command:
+        return None
+    record_option = record.get("option")
+    if record_option == option:
+        return "exact"
+    # A named behavior inside the leaf (Rover IMAGE) covers the leaf gap;
+    # the leaf record is the only identity the backlog can express.
+    if record_option is None and option and not option.startswith("--"):
+        return "exact"
+    return "partial"
+
+
+def _existing_matches(record, existing_issues):
+    """(exact, partial) unresolved/resolved existing tickets for a record.
+
+    Identities come from the curated 20-23 map plus exact command (and
+    option) mentions in an unresolved ticket's title / What-to-build.
+    Generated follow-up tickets are matched by marker, not here.
+    """
+    exact, partial = [], []
+    needle = record["command"] + (
+        f" {record['option']}" if record.get("option") else ""
+    )
+    for issue in existing_issues:
+        if issue["marker"] is not None:
+            continue
+        kinds = [
+            _identity_match(record, command, option)
+            for command, option in KNOWN_EXISTING_IDENTITIES.get(
+                issue["filename"], []
+            )
+        ]
+        if "exact" not in kinds:
+            head = issue["text"].split("## Implementation approach")[0]
+            if record.get("option") and needle in head:
+                kinds.append("exact")
+            else:
+                # Classify each command mention by what follows it: a
+                # leaf mentioned only with a flag is option work (partial
+                # for the leaf), and a bare mention is partial for an
+                # option record.
+                for found in re.finditer(re.escape(record["command"]), head):
+                    following = head[found.end():found.end() + 40]
+                    flag = re.match(r"\s+(--[\w-]+)", following)
+                    if flag:
+                        kinds.append(
+                            "exact" if flag.group(1) == record.get("option")
+                            else "partial"
+                        )
+                    else:
+                        kinds.append(
+                            "exact" if not record.get("option") else "partial"
+                        )
+        if "exact" in kinds:
+            exact.append(issue)
+        elif "partial" in kinds:
+            partial.append(issue)
+    return exact, partial
+
+
+def _snapshot(record):
+    return {field: record.get(field) for field in SNAPSHOT_FIELDS}
+
+
+def _slugify(text):
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug[:60].strip("-") or "gap"
+
+
+def _record_label(record):
+    return record["command"] + (
+        f" {record['option']}" if record.get("option") else ""
+    )
+
+
+def plan_gap_tickets(backlog, selection, tracker_dir, existing_dir):
+    """Preview plan: additions, matches, conflicts. Reads, never writes."""
+    tracker_real = os.path.realpath(tracker_dir)
+    existing_real = os.path.realpath(existing_dir)
+    if tracker_real == existing_real or tracker_real.startswith(
+        existing_real + os.sep
+    ):
+        raise ReportError(
+            "follow-up tracker must be separate from the existing tracker "
+            f"({existing_dir}); generated tickets stay outside the approved set"
+        )
+    if not os.path.isdir(existing_dir):
+        raise ReportError(f"existing tracker {existing_dir} does not exist")
+    records = {record["id"]: record for record in backlog["records"]}
+    generated = parse_tracker_issues(tracker_dir)
+    existing = parse_tracker_issues(existing_dir)
+    plan = {
+        "additions": [],
+        "matches": [],
+        "conflicts": [],
+        "acknowledged": [],
+        "backlog_records": len(records),
+        "selected_gap_ids": [],
+        "unselected_gap_ids": [],
+    }
+    acknowledged = {}
+    for entry in selection["acknowledged_changes"]:
+        if entry["gap_id"] in acknowledged:
+            plan["conflicts"].append(
+                f"{entry['gap_id']}: duplicate acknowledged change"
+            )
+        elif not (entry.get("reason") or "").strip():
+            plan["conflicts"].append(
+                f"{entry['gap_id']}: acknowledged change needs a reviewed reason"
+            )
+        else:
+            acknowledged[entry["gap_id"]] = entry["reason"].strip()
+
+    def surface(gap_id, message):
+        if gap_id in acknowledged:
+            plan["acknowledged"].append(
+                {"gap_id": gap_id, "change": message, "reason": acknowledged[gap_id]}
+            )
+        else:
+            plan["conflicts"].append(message)
+
+    # Generated tickets: duplicate identities, malformed markers, and
+    # drift against the current backlog (changed/removed gaps) surface
+    # for review. Tickets are never edited, deleted or closed here.
+    generated_by_gap = {}
+    numbers = [issue["number"] for issue in generated]
+    if len(numbers) != len(set(numbers)):
+        plan["conflicts"].append(
+            f"duplicate ticket numbers in {tracker_dir}/issues: "
+            f"{sorted(n for n in numbers if numbers.count(n) > 1)}"
+        )
+    for issue in generated:
+        if issue["marker_error"]:
+            plan["conflicts"].append(
+                f"{issue['filename']}: malformed gap-ticket marker "
+                f"({issue['marker_error']})"
+            )
+            continue
+        if issue["marker"] is None:
+            continue
+        for gap_id in issue["marker"]["gap_ids"]:
+            if gap_id in generated_by_gap:
+                plan["conflicts"].append(
+                    f"{gap_id}: covered by both "
+                    f"{generated_by_gap[gap_id]['filename']} and "
+                    f"{issue['filename']}"
+                )
+            generated_by_gap.setdefault(gap_id, issue)
+            record = records.get(gap_id)
+            if record is None:
+                surface(
+                    gap_id,
+                    f"{gap_id}: gap removed from the backlog but "
+                    f"{issue['filename']} (status {issue['status']}) is kept; "
+                    "review before closing or deleting it",
+                )
+                continue
+            before = (issue["marker"].get("snapshot") or {}).get(gap_id) or {}
+            changes = [
+                f"{field} {before.get(field)!r} -> {record.get(field)!r}"
+                for field in SNAPSHOT_FIELDS
+                if before.get(field) != record.get(field)
+            ]
+            if changes:
+                surface(
+                    gap_id,
+                    f"{gap_id}: classification changed since "
+                    f"{issue['filename']} was generated ("
+                    + "; ".join(changes)
+                    + "); ticket left unchanged for review",
+                )
+
+    selected = {}
+    entries = []
+    for entry in selection["tickets"]:
+        gap_ids = entry["gap_ids"]
+        plan["selected_gap_ids"].extend(gap_ids)
+        label = ", ".join(gap_ids) or "(empty selection entry)"
+        problems = []
+        if entry.get("reviewed") is not True:
+            problems.append("not marked reviewed; only reviewed records "
+                            "become tickets")
+        if not gap_ids:
+            problems.append("no gap_ids")
+        if len(set(gap_ids)) != len(gap_ids):
+            problems.append("duplicate gap_ids in one entry")
+        unknown = [g for g in gap_ids if g not in records]
+        if unknown:
+            problems.append(f"unknown gap id(s): {', '.join(unknown)}")
+        duplicates = [g for g in gap_ids if g in selected]
+        if duplicates:
+            problems.append(
+                f"already selected in an earlier entry: {', '.join(duplicates)}"
+            )
+        if len(gap_ids) > 1 and not (entry.get("reason") or "").strip():
+            problems.append(
+                "combines multiple behaviors without a reviewed reason"
+            )
+        unreviewed_classification = [
+            g for g in gap_ids
+            if g in records
+            and records[g].get("needs_review")
+            and entry.get("classification_reviewed") is not True
+        ]
+        if unreviewed_classification:
+            problems.append(
+                "needs_review classification not acknowledged "
+                "(set classification_reviewed): "
+                + ", ".join(unreviewed_classification)
+            )
+        for gap_id in gap_ids:
+            selected.setdefault(gap_id, entry)
+        if problems:
+            plan["conflicts"].extend(f"{label}: {p}" for p in problems)
+            continue
+        entries.append(entry)
+
+    # Blockers must resolve to selected, generated or existing work, and
+    # the entry graph must be acyclic, before any numbering is assigned.
+    entry_index = {}
+    for index, entry in enumerate(entries):
+        for gap_id in entry["gap_ids"]:
+            entry_index[gap_id] = index
+    blocked_entries = set()
+    for index, entry in enumerate(entries):
+        for blocker in entry.get("blocked_by_gap_ids", []):
+            if blocker in entry["gap_ids"]:
+                plan["conflicts"].append(
+                    f"{', '.join(entry['gap_ids'])}: blocked by itself ({blocker})"
+                )
+                blocked_entries.add(index)
+            elif blocker in entry_index or blocker in generated_by_gap:
+                continue
+            elif blocker in records and _existing_matches(
+                records[blocker], existing
+            )[0]:
+                continue
+            else:
+                plan["conflicts"].append(
+                    f"{', '.join(entry['gap_ids'])}: blocker {blocker} is not "
+                    "selected, generated or existing work"
+                )
+                blocked_entries.add(index)
+    visiting, visited = set(), set()
+
+    def visit(index):
+        if index in visited:
+            return False
+        if index in visiting:
+            return True
+        visiting.add(index)
+        for blocker in entries[index].get("blocked_by_gap_ids", []):
+            other = entry_index.get(blocker)
+            if other is not None and other != index and visit(other):
+                return True
+        visiting.discard(index)
+        visited.add(index)
+        return False
+
+    for index in range(len(entries)):
+        if visit(index):
+            plan["conflicts"].append("selection has a blocker cycle")
+            blocked_entries.update(range(len(entries)))
+            break
+
+    map_numbers = []
+    map_path = os.path.join(tracker_dir, "map.md")
+    if os.path.isfile(map_path):
+        map_numbers = [
+            int(n)
+            for n in re.findall(r"issues/(\d+)-", _read_text(map_path, "map"))
+        ]
+    next_number = max(numbers + map_numbers, default=0) + 1
+
+    for index, entry in enumerate(entries):
+        if index in blocked_entries:
+            continue
+        gap_ids = entry["gap_ids"]
+        entry_records = [records[g] for g in gap_ids]
+        covered = {g: generated_by_gap[g] for g in gap_ids if g in generated_by_gap}
+        if covered and len(covered) < len(gap_ids):
+            plan["conflicts"].append(
+                f"{', '.join(gap_ids)}: grouping changed; "
+                f"{', '.join(sorted(covered))} already generated in "
+                f"{covered[sorted(covered)[0]]['filename']}, the rest are not"
+            )
+            continue
+        if covered:
+            issue = covered[gap_ids[0]]
+            if set(issue["marker"]["gap_ids"]) != set(gap_ids):
+                plan["conflicts"].append(
+                    f"{', '.join(gap_ids)}: grouping changed; "
+                    f"{issue['filename']} covers "
+                    f"{', '.join(issue['marker']['gap_ids'])}"
+                )
+                continue
+            plan["matches"].append(
+                {
+                    "gap_ids": gap_ids,
+                    "kind": "generated",
+                    "tickets": [_ticket_ref(issue)],
+                    "note": "already generated; left unchanged",
+                }
+            )
+            continue
+        exact_by_gap, partial_by_gap, resolved_by_gap = {}, {}, {}
+        for record in entry_records:
+            exact, partial = _existing_matches(record, existing)
+            unresolved = [i for i in exact if i["status"] != "resolved"]
+            resolved = [i for i in exact if i["status"] == "resolved"]
+            if unresolved:
+                exact_by_gap[record["id"]] = unresolved
+            if resolved:
+                resolved_by_gap[record["id"]] = resolved
+            if partial:
+                partial_by_gap[record["id"]] = partial
+        overlap_reason = (entry.get("overlap_reason") or "").strip()
+        if exact_by_gap and len(exact_by_gap) == len(gap_ids) and not overlap_reason:
+            tickets = {}
+            for issues in exact_by_gap.values():
+                for issue in issues:
+                    tickets[issue["path"]] = _ticket_ref(issue)
+            plan["matches"].append(
+                {
+                    "gap_ids": gap_ids,
+                    "kind": "existing",
+                    "tickets": [tickets[p] for p in sorted(tickets)],
+                    "note": "already covered by existing work; no duplicate created",
+                }
+            )
+            continue
+        problems = []
+        if exact_by_gap and not overlap_reason:
+            problems.append(
+                "partially covered by existing work ("
+                + ", ".join(sorted(exact_by_gap))
+                + "); revise the selection to the remainder or record an "
+                "overlap_reason"
+            )
+        if resolved_by_gap and not overlap_reason:
+            problems.append(
+                "existing ticket resolved but the gap remains ("
+                + ", ".join(
+                    f"{g}: {resolved_by_gap[g][0]['filename']}"
+                    for g in sorted(resolved_by_gap)
+                )
+                + "); review or record an overlap_reason"
+            )
+        if partial_by_gap and not overlap_reason:
+            problems.append(
+                "partial overlap with existing work ("
+                + ", ".join(
+                    f"{g}: {partial_by_gap[g][0]['filename']}"
+                    for g in sorted(partial_by_gap)
+                )
+                + "); record an overlap_reason to create a separate ticket"
+            )
+        if problems:
+            plan["conflicts"].extend(
+                f"{', '.join(gap_ids)}: {p}" for p in problems
+            )
+            continue
+        title = (entry.get("title") or "").strip() or _default_title(entry_records)
+        slug_source = (
+            title if entry.get("title") else _record_label(entry_records[0])
+        )
+        number = next_number
+        next_number += 1
+        plan["additions"].append(
+            {
+                "number": number,
+                "filename": f"{number:02d}-{_slugify(slug_source)}.md",
+                "title": title,
+                "gap_ids": gap_ids,
+                "records": entry_records,
+                "reason": (entry.get("reason") or "").strip(),
+                "overlap_reason": overlap_reason,
+                "blocked_by_gap_ids": entry.get("blocked_by_gap_ids", []),
+            }
+        )
+
+    # Resolve blocker links now that addition numbers are known.
+    addition_by_gap = {}
+    for addition in plan["additions"]:
+        for gap_id in addition["gap_ids"]:
+            addition_by_gap[gap_id] = addition
+    issues_dir = os.path.join(tracker_dir, "issues")
+    for addition in plan["additions"]:
+        blockers = []
+        for blocker in addition["blocked_by_gap_ids"]:
+            if blocker in addition_by_gap:
+                other = addition_by_gap[blocker]
+                target = os.path.join(issues_dir, other["filename"])
+                label = f"{other['number']:02d} — {other['title']}"
+            elif blocker in generated_by_gap:
+                issue = generated_by_gap[blocker]
+                target, label = issue["path"], (
+                    f"{issue['number']:02d} — {issue['title']}"
+                )
+            else:
+                issue = _existing_matches(records[blocker], existing)[0][0]
+                target, label = issue["path"], (
+                    f"{issue['number']:02d} — {issue['title']}"
+                )
+            blockers.append(
+                {"gap_id": blocker, "label": label,
+                 "link": os.path.relpath(target, issues_dir)}
+            )
+        addition["blocked_by"] = blockers
+
+    plan["unselected_gap_ids"] = sorted(
+        set(records) - set(plan["selected_gap_ids"])
+    )
+    plan["reference"] = backlog.get("reference")
+    plan["tested_revision"] = backlog.get("tested_revision")
+    return plan
+
+
+def _ticket_ref(issue):
+    return {
+        "number": issue["number"],
+        "filename": issue["filename"],
+        "path": issue["path"],
+        "title": issue["title"],
+        "status": issue["status"],
+    }
+
+
+def _default_title(entry_records):
+    first = _record_label(entry_records[0])
+    if len(entry_records) == 1:
+        return f"Implement {first}"
+    return f"Implement {first} and {len(entry_records) - 1} related gap(s)"
+
+
+
+def render_gap_ticket(addition, reference=None, tested_revision=None):
+    """One generated ticket in the existing tracker format."""
+    records = addition["records"]
+    marker = {
+        "gap_ids": addition["gap_ids"],
+        "identities": [[r["command"], r.get("option")] for r in records],
+        "snapshot": {r["id"]: _snapshot(r) for r in records},
+    }
+    if addition["reason"]:
+        marker["selection_reason"] = addition["reason"]
+    if addition["overlap_reason"]:
+        marker["overlap_reason"] = addition["overlap_reason"]
+    reference = reference or {}
+    ref_label = (
+        f"Oracle OCI CLI {reference.get('oci_cli', '3.98.0')} on Python "
+        f"{reference.get('python', '3.12')}"
+    )
+    lines = [
+        f"# {addition['number']:02d}: {addition['title']}",
+        "",
+        f"<!-- gap-ticket: {json.dumps(marker, sort_keys=True)} -->",
+        "",
+    ]
+    builds = []
+    for record in records:
+        label = f"`{_record_label(record)}`"
+        if record.get("option"):
+            builds.append(
+                f"Support {label} with reference-compatible behavior; the "
+                "command is otherwise verified and the option is documented "
+                "unsupported."
+            )
+        elif record["report_classification"] in {"missing", "untested"}:
+            builds.append(
+                f"Verify {label} against the pinned reference and implement "
+                "whatever is missing. A missing manifest entry means "
+                "unverified, not necessarily unimplemented."
+            )
+        else:
+            builds.append(
+                f"Close the recorded {record['report_classification']} gap "
+                f"for {label} so it matches the pinned reference."
+            )
+    lines += ["**What to build:** " + " ".join(builds), ""]
+    if addition["blocked_by"]:
+        blockers = ", ".join(
+            f"[{b['label']}]({b['link']})" for b in addition["blocked_by"]
+        )
+    else:
+        blockers = "None (can start immediately)"
+    impact = max((r.get("impact") or 0) for r in records)
+    lines += [
+        f"**Blocked by:** {blockers}",
+        "",
+        "**Status:** ready-for-agent",
+        "",
+        "**Type:** Compatibility",
+        "",
+        f"**Workstream:** Compatibility gaps (follow-up) · impact {impact}",
+        "",
+        "## Gap evidence",
+        "",
+        f"From the ticket-18 gap backlog at tested revision "
+        f"`{tested_revision or 'unknown'}` (reference {ref_label}). One "
+        "behavior per ticket unless a reviewed combining reason is recorded "
+        "below.",
+        "",
+        "| Gap ID | Command | Option | Classification | Tags | Cause | "
+        "Implementation evidence | Needs review |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for record in records:
+        lines.append(
+            f"| `{escape_markdown(record['id'])}` "
+            f"| `{escape_markdown(record['command'])}` "
+            f"| {escape_markdown(record.get('option') or '')} "
+            f"| {record['report_classification']} "
+            f"| {escape_markdown(', '.join(record['classifications']))} "
+            f"| {escape_markdown(record.get('cause') or 'unknown')} "
+            f"| {escape_markdown(record.get('implementation_evidence') or '')} "
+            f"| {'yes' if record.get('needs_review') else ''} |"
+        )
+    lines.append("")
+    for record in records:
+        for row in record.get("known_differences") or []:
+            lines.append(
+                f"- Known difference ({escape_markdown(row['area'])}): "
+                f"{row['behavior']}"
+            )
+        if record.get("case_ids"):
+            lines.append(
+                f"- Recorded cases for `{escape_markdown(record['command'])}`: "
+                + ", ".join(f"`{c}`" for c in record["case_ids"])
+            )
+        for reason in record.get("uncertain_reasons") or []:
+            lines.append(
+                f"- Classification uncertainty reviewed at selection: {reason}"
+            )
+    if addition["reason"]:
+        lines.append(f"- Reviewed combining reason: {addition['reason']}")
+    if addition["overlap_reason"]:
+        lines.append(
+            f"- Reviewed overlap with existing work: {addition['overlap_reason']}"
+        )
+    tags = {tag for record in records for tag in record["classifications"]}
+    failure_cases = [
+        "Missing, blank, conflicting and malformed inputs, including two "
+        "invalid inputs combined to prove error precedence and validation "
+        "order.",
+        "An intermediate lookup or request failure: assert the reference's "
+        "first error and that no later request or side effect occurs after "
+        "a terminal failure.",
+    ]
+    if "prompt" in tags:
+        failure_cases.append(
+            "Prompt cancellation and EOF: no mutation or local change may "
+            "start after a declined confirmation."
+        )
+    if "local-effect" in tags:
+        failure_cases.append(
+            "Local file errors (missing, unreadable, unwritable) and partial "
+            "transfers: preserve the reference's files and cleanup behavior."
+        )
+    if "mutation" in tags:
+        failure_cases.append(
+            "Partial mutation failure: match the reference's retry and "
+            "short-circuit behavior; never retry beyond what it does."
+        )
+    if "read-only" in tags:
+        failure_cases.append(
+            "Empty results, not-found identifiers and pagination boundaries "
+            "where the reference supports them."
+        )
+    if tags & {"shared-implementation", "multi-client"}:
+        failure_cases.append(
+            "Each delegated operation failing in turn: signed request "
+            "sequence, ordering and identifier resolution must match."
+        )
+    lines += [
+        "",
+        "## Implementation approach",
+        "",
+        f"1. Reference capture: record the pinned {ref_label} against "
+        "temporary loopback fixtures and temporary credentials, capturing "
+        "expectations independently of roci. Include at least one "
+        "successful and one failing case where the reference supports both; "
+        "never send fixture operations to a real account.",
+        "2. Implement only the behavior above, reusing the shared engine "
+        "and the owning command group. Preserve exit status, stdout, "
+        "stderr, signed requests, and ordering of validation and side "
+        "effects.",
+        "",
+        "## Scope boundaries",
+        "",
+        "This follow-up lives outside the approved 80 tickets in "
+        "`.scratch/roci-improvements/`; do not renumber them. Cover only "
+        "the gap record(s) above"
+        + (
+            " as combined for the reviewed reason recorded in Gap evidence."
+            if len(records) > 1
+            else "; related commands need their own reviewed selection."
+        ),
+        "",
+        "## Acceptance criteria and verification",
+        "",
+        "- [ ] Replay the captured successful and failing reference cases. "
+        "Compare exit status, stdout, stderr, signed requests, files, "
+        "validation order and side effects.",
+    ]
+    lines += [f"- [ ] Failure case: {case}" for case in failure_cases]
+    lines += [
+        "- [ ] Follow the shared verification rules in "
+        "`.scratch/roci-improvements/spec.md#verification` for this change. "
+        "Record the revision, exact checks, observed results and "
+        "limitations in the answer, then update the [map](../map.md).",
+        "",
+        "## Comments",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+TRACKER_SPEC = """# Compatibility gaps
+
+[Ticket map](map.md) · [Tracker conventions](../../docs/agents/issue-tracker.md) ·
+[Compatibility](../../docs/compatibility.md)
+
+Reviewed follow-up tickets generated from the ticket-18 gap backlog by
+`scripts/compatibility_report.py gap-tickets`. This tracker is separate
+from the approved 80 tickets in `.scratch/roci-improvements/`; do not
+renumber those, and do not publish these to an external tracker.
+
+Only records named as reviewed in a selection file become tickets (one
+behavior per ticket; combining needs a reviewed reason). Regeneration is
+preview-only by default and, with `--apply`, only adds new numbered
+tickets and map rows: existing tickets keep their numbering, claims,
+comments and answers. A changed classification or a removed gap is
+reported as a conflict for review; tickets are never edited, deleted or
+closed automatically. Acknowledge a reviewed change in the selection
+file's `acknowledged_changes` (with a reason) to proceed while keeping
+the ticket as-is.
+"""
+
+TRACKER_MAP_HEADER = """# Compatibility gaps
+
+[Scope and regeneration rules](spec.md)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+"""
+
+
+def _map_row(number, filename, title, blocked_by="None"):
+    return (
+        f"| [{number:02d} — {title}](issues/{filename}) | Compatibility "
+        f"| {blocked_by} | — | — |"
+    )
+
+
+def apply_gap_tickets(plan, tracker_dir):
+    """Write additions only. Returns created paths; refuses on conflicts."""
+    if plan["conflicts"]:
+        raise ReportError(
+            "refusing to apply with unresolved conflicts; nothing written"
+        )
+    if not plan["additions"]:
+        return []
+    issues_dir = os.path.join(tracker_dir, "issues")
+    targets = [
+        os.path.join(issues_dir, addition["filename"])
+        for addition in plan["additions"]
+    ]
+    for target in targets:
+        if os.path.exists(target):
+            raise ReportError(f"ticket file already exists: {target}")
+    os.makedirs(issues_dir, exist_ok=True)
+    created = []
+    spec_path = os.path.join(tracker_dir, "spec.md")
+    if not os.path.exists(spec_path):
+        with open(spec_path, "w", encoding="utf-8") as handle:
+            handle.write(TRACKER_SPEC)
+        created.append(spec_path)
+    for addition, target in zip(plan["additions"], targets):
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write(
+                render_gap_ticket(
+                    addition, plan.get("reference"), plan.get("tested_revision")
+                )
+            )
+        created.append(target)
+    map_path = os.path.join(tracker_dir, "map.md")
+    rows = []
+    for addition in plan["additions"]:
+        blocked = (
+            ", ".join(b["label"].split(" — ")[0] for b in addition["blocked_by"])
+            or "None"
+        )
+        rows.append(
+            _map_row(
+                addition["number"], addition["filename"],
+                addition["title"], blocked,
+            )
+        )
+    if os.path.exists(map_path):
+        # Append only: existing rows (claims, answers) are preserved.
+        existing_text = _read_text(map_path, "map")
+        new_rows = [
+            row for row, addition in zip(rows, plan["additions"])
+            if f"issues/{addition['filename']}" not in existing_text
+        ]
+        if new_rows:
+            with open(map_path, "a", encoding="utf-8") as handle:
+                if not existing_text.endswith("\n"):
+                    handle.write("\n")
+                handle.write("\n".join(new_rows) + "\n")
+            created.append(map_path)
+    else:
+        with open(map_path, "w", encoding="utf-8") as handle:
+            handle.write(TRACKER_MAP_HEADER + "\n".join(rows) + "\n")
+        created.append(map_path)
+    return created
+
+
+def render_gap_ticket_plan(plan, applied=False, created=()):
+    lines = [
+        "Gap ticket plan (apply refused; nothing written)"
+        if applied and plan["conflicts"]
+        else "Gap ticket plan (applied)" if applied
+        else "Gap ticket preview (no writes; pass --apply to create)",
+        f"Backlog records: {plan['backlog_records']}; "
+        f"selected: {len(set(plan['selected_gap_ids']))}; "
+        f"unselected (no ticket): {len(plan['unselected_gap_ids'])}",
+        "",
+        f"Additions ({len(plan['additions'])}):",
+    ]
+    for addition in plan["additions"]:
+        lines.append(
+            f"- {addition['filename']}: {addition['title']} "
+            f"[{', '.join(addition['gap_ids'])}]"
+            + (f" (combined: {addition['reason']})" if addition["reason"] else "")
+            + (
+                " blocked by "
+                + ", ".join(b["label"] for b in addition["blocked_by"])
+                if addition["blocked_by"] else ""
+            )
+        )
+    lines += ["", f"Matches ({len(plan['matches'])}):"]
+    for match in plan["matches"]:
+        tickets = ", ".join(
+            f"{t['number']:02d} {t['title']} ({t['path']})"
+            for t in match["tickets"]
+        )
+        lines.append(
+            f"- {', '.join(match['gap_ids'])} -> {match['kind']}: {tickets}; "
+            f"{match['note']}"
+        )
+    lines += ["", f"Acknowledged changes ({len(plan['acknowledged'])}):"]
+    for item in plan["acknowledged"]:
+        lines.append(f"- {item['change']} (acknowledged: {item['reason']})")
+    lines += ["", f"Conflicts ({len(plan['conflicts'])}):"]
+    lines += [f"- {conflict}" for conflict in plan["conflicts"]]
+    if applied:
+        lines += ["", f"Created/updated ({len(created)}):"]
+        lines += [f"- {path}" for path in created]
+    return "\n".join(lines) + "\n"
+
+
+def gap_ticket_plan_json(plan, applied=False, created=()):
+    additions = [
+        {key: value for key, value in addition.items() if key != "records"}
+        for addition in plan["additions"]
+    ]
+    return json.dumps(
+        {
+            "applied": applied,
+            "created": list(created),
+            "backlog_records": plan["backlog_records"],
+            "selected_gap_ids": sorted(set(plan["selected_gap_ids"])),
+            "unselected_gap_ids": plan["unselected_gap_ids"],
+            "additions": additions,
+            "matches": plan["matches"],
+            "acknowledged": plan["acknowledged"],
+            "conflicts": plan["conflicts"],
+        },
+        indent=2,
+    ) + "\n"
+
+
 def ci_summary(directory):
     """Short job-summary Markdown. A missing or malformed report is a
     visible diagnostic, never a reused older file, and this function
@@ -995,7 +1931,63 @@ def main(argv=None):
     gaps.add_argument("--custom-routes", default="data/custom-routes.txt")
     gaps.add_argument("--custom-queue", default="data/custom.tsv")
     gaps.add_argument("--known-differences", default="docs/compatibility.md")
+    gap_tickets = sub.add_parser(
+        "gap-tickets",
+        help="preview (default) or create tickets for reviewed gap records",
+    )
+    gap_tickets.add_argument("backlog", help="gap backlog JSON from `gaps`")
+    gap_tickets.add_argument(
+        "--selection",
+        help="reviewed-selection JSON; without it nothing is selected",
+    )
+    gap_tickets.add_argument(
+        "--tracker", default=".scratch/compatibility-gaps",
+        help="follow-up tracker directory (default %(default)s)",
+    )
+    gap_tickets.add_argument(
+        "--existing-tracker", default=".scratch/roci-improvements",
+        help="approved tracker matched against (default %(default)s)",
+    )
+    gap_tickets.add_argument(
+        "--apply", action="store_true",
+        help="create the previewed additions (requires --selection)",
+    )
+    gap_tickets.add_argument("--format", choices=["text", "json"], default="text")
     args = parser.parse_args(argv)
+    if args.command == "gap-tickets":
+        try:
+            if args.apply and not args.selection:
+                raise ReportError(
+                    "--apply requires --selection naming reviewed records; "
+                    "unreviewed gaps never become tickets automatically"
+                )
+            plan = plan_gap_tickets(
+                load_gap_backlog(args.backlog),
+                load_selection(args.selection),
+                args.tracker,
+                args.existing_tracker,
+            )
+            created = []
+            if args.apply and not plan["conflicts"]:
+                created = apply_gap_tickets(plan, args.tracker)
+        except ReportError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+        if args.format == "json":
+            sys.stdout.write(
+                gap_ticket_plan_json(plan, applied=args.apply, created=created)
+            )
+        else:
+            sys.stdout.write(
+                render_gap_ticket_plan(plan, applied=args.apply, created=created)
+            )
+        if plan["conflicts"]:
+            if args.apply:
+                print(
+                    "conflicts present; nothing written", file=sys.stderr
+                )
+            return 1
+        return 0
     if args.command == "compare":
         try:
             baseline = load_report(args.baseline)
