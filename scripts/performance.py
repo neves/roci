@@ -574,6 +574,182 @@ def cmd_signed(args):
     }
 
 
+def maxrss_unit():
+    """(raw unit name, bytes per unit) for ru_maxrss, or None if unsupported."""
+    system = platform.system()
+    if system == "Linux":
+        return ("KiB", 1024)
+    if system == "Darwin":
+        return ("bytes", 1)
+    return None
+
+
+_peak_helper = None
+
+
+def peak_helper():
+    """Compile scripts/peak-rss.c once per process; return its path."""
+    global _peak_helper
+    if _peak_helper is not None:
+        return _peak_helper
+    source = Path(__file__).with_name("peak-rss.c")
+    if not source.is_file():
+        raise BenchmarkError(f"peak RSS helper source missing: {source}")
+    tmp = tempfile.mkdtemp(prefix="roci-peak-rss-")
+    helper = Path(tmp) / "peak-rss"
+    for compiler in ("cc", "gcc", "clang"):
+        proc = subprocess.run(
+            [compiler, "-O2", "-o", str(helper), str(source)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        if proc.returncode == 0 and helper.is_file():
+            _peak_helper = str(helper)
+            return _peak_helper
+    raise BenchmarkError(
+        "peak RSS collection unsupported: no C compiler (cc/gcc/clang) "
+        "to build scripts/peak-rss.c"
+    )
+
+
+def run_child_peak(argv, env, timeout_s):
+    """Fresh child measured by the native helper; per-child peak RSS."""
+    unit = maxrss_unit()
+    if unit is None:
+        raise BenchmarkError(
+            f"peak RSS collection unsupported on {platform.system()}"
+        )
+    unit_name, bytes_per_unit = unit
+    helper = peak_helper()
+    with tempfile.TemporaryDirectory(prefix="roci-peak-out-") as tmp:
+        peak_file = Path(tmp) / "peak.txt"
+        try:
+            proc = subprocess.run(
+                [helper, str(peak_file), *argv],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired:
+            raise BenchmarkError(f"sample timed out after {timeout_s}s: {argv}")
+        except OSError as exc:
+            raise BenchmarkError(f"cannot execute {argv[0]}: {exc}")
+        try:
+            raw = int(peak_file.read_text().strip())
+        except (OSError, ValueError):
+            raw = 0
+    if not raw or raw <= 0:
+        raise BenchmarkError(
+            f"missing peak RSS measurement for {argv} (ru_maxrss={raw})"
+        )
+    return {
+        "exit_code": proc.returncode,
+        "stdout": proc.stdout,
+        "stderr": proc.stderr,
+        "peak_raw": raw,
+        "peak_unit": unit_name,
+        "peak_bytes": raw * bytes_per_unit,
+    }
+
+
+def memory_scenarios():
+    large_regions = [
+        {"key": f"R{i}", "name": f"region-{i}-1"} for i in range(5000)
+    ]
+    return [
+        {
+            "case": "startup --version",
+            "argv": ["--version"],
+            "pages": None,
+            "expected_names": None,
+        },
+        {
+            "case": "representative list iam region list (45 rows)",
+            "argv": ["iam", "region", "list"],
+            "pages": [("/20160918/regions", REGIONS, None)],
+            "expected_names": [row["name"] for row in REGIONS],
+        },
+        {
+            "case": "larger response iam region list (5000 rows)",
+            "argv": ["iam", "region", "list"],
+            "pages": [("/20160918/regions", large_regions, None)],
+            "expected_names": [row["name"] for row in large_regions],
+        },
+    ]
+
+
+def cmd_memory(args):
+    if maxrss_unit() is None:
+        raise BenchmarkError(
+            f"peak RSS collection unsupported on {platform.system()}; "
+            "no measurement recorded"
+        )
+    scenarios = memory_scenarios()
+    if args.reverse:
+        scenarios = list(reversed(scenarios))
+    results = []
+    with tempfile.TemporaryDirectory(prefix="roci-bench-home-") as home:
+        prepare_signed_home(home)
+        env = isolated_env(home)
+        with FixtureServer() as server:
+            for scenario in scenarios:
+                server.pages = scenario["pages"] or []
+                peaks = []
+                for _ in range(args.samples):
+                    server.requests = []
+                    argv = [args.binary, *scenario["argv"]]
+                    if scenario["pages"] is not None:
+                        argv += ["--endpoint", server.endpoint]
+                    result = run_child_peak(argv, env, args.timeout)
+                    if result["exit_code"] != 0 or result["stderr"]:
+                        raise BenchmarkError(
+                            f"{scenario['case']}: exit {result['exit_code']} "
+                            f"stderr {result['stderr']!r}; failed processes "
+                            "are not stored as measurements"
+                        )
+                    if scenario["expected_names"] is not None:
+                        names = [
+                            row.get("name")
+                            for row in json.loads(result["stdout"])["data"]
+                        ]
+                        if names != scenario["expected_names"]:
+                            raise BenchmarkError(
+                                f"{scenario['case']}: wrong rendered rows"
+                            )
+                        targets = [t for t, _ in server.requests]
+                        if targets != [p[0] for p in scenario["pages"]]:
+                            raise BenchmarkError(
+                                f"{scenario['case']}: request targets {targets}"
+                            )
+                    peaks.append(result["peak_bytes"])
+                results.append({
+                    "case": scenario["case"],
+                    "argv": scenario["argv"],
+                    "samples_peak_bytes": peaks,
+                    "median_peak_bytes": statistics.median(peaks),
+                    "min_peak_bytes": min(peaks),
+                    "max_peak_bytes": max(peaks),
+                })
+    unit_name, bytes_per_unit = maxrss_unit()
+    return {
+        "schema": SCHEMA,
+        "benchmark": "peak-memory",
+        "workload": "peak resident set size per fresh CLI child (wait4 rusage)",
+        "binary": binary_context(args.binary, args.profile, args.revision),
+        "host": host_context(),
+        "method": {
+            "collection": "scripts/peak-rss.c helper, wait4 ru_maxrss per child",
+            "raw_unit": unit_name,
+            "bytes_per_unit": bytes_per_unit,
+            "platform": platform.system(),
+        },
+        "order": "reverse" if args.reverse else "forward",
+        "timeout_s": args.timeout,
+        "cases": results,
+    }
+
+
 def add_common(parser):
     parser.add_argument("--binary", required=True, help="path to the roci executable")
     parser.add_argument("--profile", default="release", help="build profile label")
@@ -612,6 +788,16 @@ def main(argv=None):
         help="rehearsal only: corrupt one expectation; the run must fail",
     )
     signed.set_defaults(func=cmd_signed)
+
+    memory = sub.add_parser(
+        "memory", help="peak resident memory per fresh CLI child"
+    )
+    add_common(memory)
+    memory.add_argument(
+        "--reverse", action="store_true",
+        help="run scenarios in reverse order (cumulative-accounting check)",
+    )
+    memory.set_defaults(func=cmd_memory)
 
     args = parser.parse_args(argv)
     try:

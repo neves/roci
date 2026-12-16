@@ -89,3 +89,35 @@ two runs:
 | one-page `iam region list` (JSON, 45 rows) | 1 | 1,735 | 18.59 ms | 18.20 ms |
 | paginated `iam user list --all` (JSON, 3×20 rows) | 3 | 2,920 | 53.79 ms | 54.88 ms |
 | one-page `iam region list` (table, 45 rows) | 1 | 1,735 | 11.75 ms | 11.96 ms |
+
+## Peak memory
+
+`performance.py memory` reports peak resident set size for startup, a
+representative list and a larger response. Collection is platform
+specific: a tiny native helper (`scripts/peak-rss.c`, compiled on demand
+with cc/gcc/clang) forks the CLI and reads its `ru_maxrss` via `wait4`,
+so each child is measured independently of the fixture server and of
+previous processes. This matters because `ru_maxrss` is a high-water
+mark inherited across fork — measuring from the Python parent reported
+the parent's peak (~17–22 MiB) instead of the child's. Raw units are
+recorded (KiB on Linux, bytes on macOS) with the conversion to bytes;
+unsupported platforms or a missing compiler fail explicitly, and failed
+processes or missing measurements are never stored as zero. No memory
+budget is enforced.
+
+```sh
+python3 scripts/performance.py memory \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 10
+python3 scripts/performance.py memory --binary target/release/roci \
+  --samples 10 --reverse   # cumulative-accounting check
+```
+
+Baseline at revision `768d4ac`, Linux x86_64, 10 samples per case,
+median peak RSS; forward and reverse order agree:
+
+| Case | Forward | Reverse |
+| --- | ---: | ---: |
+| startup `--version` | 3.64 MiB | 3.65 MiB |
+| `iam region list` (45 rows) | 7.36 MiB | 7.39 MiB |
+| `iam region list` (5,000 rows) | 10.00 MiB | 10.04 MiB |

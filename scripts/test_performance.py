@@ -11,7 +11,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from performance import (
     BenchmarkError,
+    maxrss_unit,
     measure,
+    run_child_peak,
     signed_scenarios,
     summarize,
     validate_signed_sample,
@@ -245,6 +247,61 @@ class SignedValidationTests(unittest.TestCase):
                     fault="bad-signature",
                 )
             self.assertIn("signature verification failed", str(ctx.exception))
+
+
+@unittest.skipIf(maxrss_unit() is None, "peak RSS unsupported here")
+class PeakMemoryTests(unittest.TestCase):
+    def test_controlled_allocation_measured(self):
+        allocation = 64 * 1024 * 1024
+        result = run_child_peak(
+            [
+                sys.executable, "-c",
+                f"data = bytearray({allocation});"
+                "[data.__setitem__(i, 1) for i in range(0, len(data), 4096)];"
+                "print(len(data))",
+            ],
+            dict(os.environ),
+            timeout_s=30,
+        )
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["stdout"].strip(), str(allocation).encode())
+        # Peak must cover the touched allocation, without wild inflation.
+        self.assertGreaterEqual(result["peak_bytes"], allocation)
+        self.assertLess(result["peak_bytes"], allocation + 128 * 1024 * 1024)
+        self.assertGreater(result["peak_raw"], 0)
+
+    def test_small_child_peak_below_large_child(self):
+        small = run_child_peak(
+            [sys.executable, "-c", "print('hi')"], dict(os.environ), 30
+        )
+        large = run_child_peak(
+            [
+                sys.executable, "-c",
+                "data = bytearray(96 * 1024 * 1024);"
+                "[data.__setitem__(i, 1) for i in range(0, len(data), 4096)];"
+                "print(len(data))",
+            ],
+            dict(os.environ),
+            30,
+        )
+        # Per-child accounting: the earlier small peak is not inflated by
+        # the later large one, and vice versa (no cumulative maximum).
+        self.assertLess(small["peak_bytes"], large["peak_bytes"])
+        again = run_child_peak(
+            [sys.executable, "-c", "print('hi')"], dict(os.environ), 30
+        )
+        self.assertLess(again["peak_bytes"], large["peak_bytes"])
+
+    def test_failed_child_not_a_measurement(self):
+        result = run_child_peak(
+            [sys.executable, "-c", "raise SystemExit(3)"],
+            dict(os.environ),
+            30,
+        )
+        self.assertEqual(result["exit_code"], 3)
+        # cmd_memory rejects nonzero exits before storing peaks; the raw
+        # helper still reports the exit so callers cannot mistake it.
+        self.assertNotEqual(result["peak_bytes"], 0)
 
 
 if __name__ == "__main__":
