@@ -5,7 +5,6 @@ mod command;
 mod compute;
 mod config;
 mod data_flow;
-mod data_integration;
 mod database;
 mod download;
 mod endpoint;
@@ -76,7 +75,6 @@ impl Drop for ProfileEnvGuard {
     }
 }
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-mod regions;
 mod release;
 mod renew;
 mod request_id;
@@ -166,10 +164,7 @@ fn main() -> ExitCode {
         }
     }
     // These pinned callbacks fail after option parsing and before authentication.
-    let callback_error = include_str!("../data/error-only.tsv")
-        .lines()
-        .map(|line| line.split_once('\t').expect("error-only route and message"))
-        .find_map(|(name, error)| (path == name).then_some(error));
+    let callback_error = operation::error_only(path);
     if let Some(error) = callback_error {
         eprintln!("{error}");
         return ExitCode::FAILURE;
@@ -198,21 +193,22 @@ fn main() -> ExitCode {
             setup::bootstrap::run(&values, invocation.global, &rc, display),
         );
     }
-    let mut operations = operation::registry();
-    if let Some(known) = leaf {
-        if let Some(op) = operation::generated(known) {
-            operations.insert(known, op);
+    let resolved = leaf.and_then(|known| {
+        operation::resolve(
+            known,
+            object_storage::transfer_operation(known),
+            |operations| {
+                compute::volume_attachment_list::register(leaf, operations);
+            },
+        )
+        .map(|(operations, key)| (known, operations, key))
+    });
+    let (operations, key) = match (leaf, resolved) {
+        (Some(_), Some((_, operations, key))) => (operations, key),
+        (Some(known), None) => {
+            eprintln!("roci: {known} is not implemented yet");
+            return ExitCode::from(3);
         }
-    }
-    compute::volume_attachment_list::register(leaf, &mut operations);
-    let op = match leaf {
-        Some(known) => match operations.get(object_storage::transfer_operation(known)) {
-            Some(op) => op,
-            None => {
-                eprintln!("roci: {known} is not implemented yet");
-                return ExitCode::from(3);
-            }
-        },
         _ => {
             let unknown = command.unknown(args.peek());
             eprintln!(
@@ -221,6 +217,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let op = &operations[key.as_str()];
     if matches!(
         path.as_str(),
         "goldengate deployment create" | "goldengate deployment update"
