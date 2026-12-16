@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Introduce mise toolchain configuration](01-mise-toolchain.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Tooling
 
@@ -21,8 +21,23 @@ Do not require Python or install the reference CLI for recorded replay.
 
 ## Acceptance criteria and verification
 
-- [ ] Compare case counts, leaf classifications and exit status with direct isolated replay at the same revision. Confirm the intended test actually executed.
-- [ ] Verify a mismatched fixture fails in a disposable copy. Simulate missing namespace support and confirm the task refuses to run outside isolation.
-- [ ] Follow the [shared verification rules](../spec.md#verification) for this change. Record the revision, exact checks, observed results and limitations in the answer, then update the [map](../map.md).
+- [x] Compare case counts, leaf classifications and exit status with direct isolated replay at the same revision. Confirm the intended test actually executed.
+- [x] Verify a mismatched fixture fails in a disposable copy. Simulate missing namespace support and confirm the task refuses to run outside isolation.
+- [x] Follow the [shared verification rules](../spec.md#verification) for this change. Record the revision, exact checks, observed results and limitations in the answer, then update the [map](../map.md).
 
 ## Comments
+
+## Answer
+
+Added `[tasks.parity]`: loopback-only namespace + scripts/offline.sh +
+`cargo test --locked --profile fast --test parity manifest_status --
+--exact --nocapture`. No Python/reference needed for recorded replay;
+task resolves from nested directories.
+
+Verified at 4f4ea6d + this change:
+- `mise run parity`: exit 0, manifest_status executed (85.45s),
+  9397 pinned leaves, 149 without a manifest entry, 210 PASS lines.
+- Direct isolated replay at same revision: identical counts and exit 0.
+- Corrupted manifest entry in disposable worktree: exit 101,
+  manifest_status FAILED.
+- Simulated missing namespace: exit 1, test never started.

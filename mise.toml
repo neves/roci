@@ -59,3 +59,10 @@ if [ -z "$host" ]; then
 fi
 cargo fetch --locked --target "$host"
 """
+
+[tasks.parity]
+description = "Replay the full recorded parity manifest offline (Linux; fetch dependencies first with mise run fetch)"
+run = """
+mkdir -p target/tmp
+unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked --profile fast --test parity manifest_status -- --exact --nocapture'
+"""
