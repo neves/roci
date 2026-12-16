@@ -21,3 +21,18 @@ run = """
 mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked --workspace'
 """
+
+[tasks.group]
+description = "Test one command group by package suffix, e.g. mise run group object-storage (compiles transitive deps, runs only that package's tests)"
+usage = 'arg "<group>" help="Package suffix after roci-, e.g. compute or object-storage"'
+run = """
+group="${usage_group:-}"
+case "$group" in
+  ''|*[!a-z0-9-]*|-*|*-|*--*)
+    echo "usage: mise run group <suffix>  (lowercase letters, digits, single hyphens; e.g. object-storage)" >&2
+    exit 2
+    ;;
+esac
+mkdir -p target/tmp
+unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked -p "roci-$1"' _ "$group"
+"""

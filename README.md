@@ -63,6 +63,8 @@ The offline test runner disables the wrapper to keep compilation inside the trac
 ```sh
 mise run test   # Linux: every workspace member, offline in a loopback-only namespace
 cargo test --locked --workspace   # direct equivalent without isolation
+mise run group object-storage     # one group only (compute, database, setup, session, cli-engine, ...)
+cargo test --locked -p roci-object-storage
 cargo test --locked --release --test parity manifest_status -- --nocapture
 cargo test --locked --release --test iam_smoke startup_benchmark -- --ignored --nocapture
 ```

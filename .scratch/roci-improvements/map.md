@@ -14,7 +14,7 @@ The 80 tickets below follow the approved dependency order. Ticket files carry th
 | [02 — Add fast development builds](issues/02-fast-build.md) | Tooling | 01 | — [Answer](issues/02-fast-build.md#answer) |
 | [03 — Add release builds](issues/03-release-build.md) | Tooling | 01 | — [Answer](issues/03-release-build.md#answer) |
 | [04 — Add workspace testing](issues/04-workspace-tests.md) | Tooling | 01 | — [Answer](issues/04-workspace-tests.md#answer) |
-| [05 — Add focused command-group testing](issues/05-group-tests.md) | Tooling | 01 | — | — |
+| [05 — Add focused command-group testing](issues/05-group-tests.md) | Tooling | 01 | — [Answer](issues/05-group-tests.md#answer) |
 | [06 — Add formatting and lint tasks](issues/06-lint.md) | Tooling | 01 | — | — |
 | [07 — Add offline dependency preparation](issues/07-fetch.md) | Tooling | 01 | — | — |
 | [08 — Add full offline parity task](issues/08-offline-parity.md) | Tooling | 01 | — | — |
