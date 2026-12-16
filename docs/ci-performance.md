@@ -119,3 +119,23 @@ preparation (ticket 26 medians: ~4s + 15s + 24s before ci.sh even
 starts); the format job needs only checkout and rustfmt. Locally
 the check itself takes 1.7s clean and 0.8s to report a defect.
 Hosted timing not yet observed (no push in this batch).
+
+## Independent Clippy evaluation (ticket 30, 2026-12-16)
+
+Decision: keep Clippy sequential inside the linux job; do not split.
+
+Measurements (local VM, rustc 1.100.1, locked workspace, all
+targets, `-D warnings`): warm clippy 8.8s; fresh-target clippy
+(simulating an independent job's dependency checking) 69.4s.
+Hosted time-to-lint today, from ticket 26 step medians: queue ~4s
++ checkout ~5s + cache restore ~15s + tool preparation ~24s +
+fmt ~2s + clippy — roughly 60–80s, because Clippy is already the
+second command in `scripts/ci.sh`. An independent job would still
+pay queue, checkout, and either cache restore or fresh dependency
+checking, saving at most the ~24s preparation step while adding a
+whole runner job (checkout, restore/save, duplicate dependency
+checking; ~2–3 runner-minutes) to every run. That trade is not
+worth <30s of lint latency. A warning planted in a member test
+target (`crates/database/tests`) fails the identical command with
+exit 101 and the expected diagnostics, so scope is unchanged in
+either layout; local CI entry point untouched.

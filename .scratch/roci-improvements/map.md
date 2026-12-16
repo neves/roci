@@ -49,7 +49,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [27 — Measure dependency-cache effectiveness](issues/27-cache-effectiveness.md) | Benchmark | 26 | — [Answer](issues/27-cache-effectiveness.md#answer) |
 | [28 — Optimize coverage tooling installation](issues/28-coverage-install.md) | CI | 26 | — [Answer](issues/28-coverage-install.md#answer) |
 | [29 — Separate formatting checks](issues/29-format-job.md) | CI | 26 | — [Answer](issues/29-format-job.md#answer) |
-| [30 — Evaluate independent Clippy execution](issues/30-clippy-job.md) | Benchmark | 26 | — | — |
+| [30 — Evaluate independent Clippy execution](issues/30-clippy-job.md) | Benchmark | 26 | — [Answer](issues/30-clippy-job.md#answer) |
 | [31 — Eliminate redundant parity execution](issues/31-parity-duplication.md) | CI | 26 | — | — |
 | [32 — Publish Cargo build timing artifacts](issues/32-cargo-timings.md) | CI | None | — | — |
 | [33 — Optimize platform smoke checks](issues/33-platform-smoke.md) | CI | 26 | — | — |
