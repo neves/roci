@@ -68,6 +68,7 @@ Cargo commands in this section. The mise tasks are thin wrappers:
 | --- | --- |
 | `mise run doctor` | `bash scripts/doctor.sh` |
 | `mise run reference` | `python3 scripts/reference_install.py` |
+| `mise run upstream-check` | `python3 scripts/upstream_check.py` |
 | `mise run fetch` | `cargo fetch --locked --target "$(rustc -vV \| sed -n 's/^host: //p')"` |
 | `mise run build` | `cargo build --locked --profile fast` |
 | `mise run release` | `cargo build --locked --release` |

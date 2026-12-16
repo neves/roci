@@ -88,6 +88,10 @@ unshare -Urn bash -ec 'ip link set lo up; TMPDIR="$PWD/target/tmp" ROCI_TEST_SOF
 description = "Create/verify the private pinned OCI CLI reference venv at target/reference (online install; recorded replay needs no Python)"
 run = "python3 scripts/reference_install.py"
 
+[tasks.upstream-check]
+description = "Read-only check for a newer stable upstream OCI CLI release on PyPI (installs nothing, changes no pins)"
+run = "python3 scripts/upstream_check.py"
+
 [tasks.doctor]
 description = "Read-only developer environment diagnostics (exit 1 if a required capability is missing)"
 run = "bash scripts/doctor.sh"

@@ -61,7 +61,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | --- | --- | --- | --- | --- |
 | [35 — Centralize reference version pins](issues/35-reference-pins.md) | Tooling | None | — [Answer](issues/35-reference-pins.md#answer) |
 | [36 — Automate pinned reference installation](issues/36-reference-install.md) | Tooling | 01, 35 | — [Answer](issues/36-reference-install.md#answer) |
-| [37 — Detect available upstream versions](issues/37-upstream-detection.md) | Tooling | 35 | — | — |
+| [37 — Detect available upstream versions](issues/37-upstream-detection.md) | Tooling | 35 | — [Answer](issues/37-upstream-detection.md#answer) |
 | [38 — Schedule upstream release detection](issues/38-upstream-schedule.md) | CI | 37 | — | — |
 | [39 — Build isolated candidate reference environments](issues/39-candidate-environment.md) | Tooling | 36 | — | — |
 | [40 — Compare command inventories](issues/40-inventory-diff.md) | Reporting | 39 | — | — |

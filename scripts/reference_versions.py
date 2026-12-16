@@ -224,6 +224,7 @@ _CONSUMERS = (
     "scripts/compatibility_report.py",
     "scripts/doctor.sh",
     "scripts/reference_install.py",
+    "scripts/upstream_check.py",
 )
 
 
