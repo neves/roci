@@ -446,3 +446,45 @@ observed run-to-run variation on the actual runner pool (this host's
 startup medians varied ~20% between runs in the baseline above, so
 same-machine repeated runs matter more than the exact threshold), and
 only then consider a blocking gate as a separate, reviewed change.
+
+## Release profile evaluation (ticket 72)
+
+One revision (`1a44b37`), separate target directories, unrelated flags
+held constant via `CARGO_PROFILE_RELEASE_LTO` overrides (strip and
+panic=abort unchanged), rustc 1.100.1, Linux x86_64 shared-CPU VM.
+Candidates: current ThinLTO, LTO disabled, and fat LTO. Clean builds
+are single runs (cache state warms across the sequence, so treat
+small differences as noise); startup is two interleaved rounds of
+30 samples; signed is 20 samples per case; the edit probe is a
+comment appended to `crates/compute/src/lib.rs`, reverted afterwards.
+
+| Metric | ThinLTO (current) | No LTO | Fat LTO |
+| --- | ---: | ---: | ---: |
+| Clean build | 3m16s | 3m05s | 2m57s |
+| Edit rebuild (one group crate) | 83.2s | 14.2s | 67.8s |
+| Executable size | 19,663,232 B | 19,473,256 B | 18,842,680 B |
+| Startup median, rounds 1/2 | 1.58/1.49 ms | 1.65/1.43 ms | 1.43/1.35 ms |
+| Signed one-page median | 5.95 ms | 5.65 ms | 5.38 ms |
+| Signed paginated median | 10.77 ms | 11.05 ms | 10.50 ms |
+| Signed table median | 5.47 ms | 5.62 ms | 5.26 ms |
+
+Startup spread was 1.2–2.2 ms and signed spread up to 14.5 ms on this
+host, so the runtime differences are within noise; no candidate is a
+verified runtime improvement. Behavior was equivalent: `--version`,
+root `--help` and nested help byte-identical across candidates, and
+the `compute volume-attachment list` parity replay (5 cases) passed
+against each candidate binary via `ROCI_TEST_BIN`. Normal release
+artifacts and `Cargo.toml` settings were not overwritten (separate
+`target/prof-*` directories, since removed).
+
+Recommendation: retain ThinLTO for distribution. Fat LTO is the
+interesting candidate — 4.2% smaller, no measured runtime or
+clean-build penalty, faster edit rebuild than ThinLTO — but this is
+one target on one noisy host; link memory and time on the full
+release matrix (musl, macOS, Windows) are unmeasured, and the
+runtime gain is not established. Adopting it needs its own reviewed
+change with matrix evidence. No-LTO's 14s edit rebuild is already
+available to developers through `profile.fast` without changing the
+distributed binary. Rollback for any future profile change is the
+single `lto` line in `[profile.release]`, followed by a release
+rebuild and the usual parity/coverage gates.
