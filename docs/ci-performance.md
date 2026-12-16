@@ -48,3 +48,43 @@ wall, and summed runner minutes separately.
 
 Excluded examples kept in the data: attempt 2 of 49679442578
 (queue would read 537s), failed 49798434616, cancelled 49779588647.
+
+## Dependency cache effectiveness (ticket 27, 2026-12-16)
+
+Controlled pair: run 49679442578 at 980fcf7, attempt 1 cold
+("No cache found" on all three jobs, confirmed in logs) vs attempt 2
+warm (exact "Cache hit" on the keys attempt 1 saved). Same revision,
+same workflow, queue excluded. No caches were evicted or modified;
+this only reads existing history.
+
+| Job | Cold | Warm | Net | Restore (warm) | Save (cold) | Archive |
+|---|---:|---:|---:|---:|---:|---:|
+| linux | 486s | 305s | -181s (-37%) | 4s | 11s | 383 MB |
+| macos-15 | 146s | 102s | -44s (-30%) | 5s | 11s | 160 MB |
+| windows-2022 | 250s | 153s | -97s (-39%) | 9s | 8s | 181 MB |
+
+Where the linux saving lands: tool preparation 67s → 12s (the
+`cargo install cargo-llvm-cov` is served from the restored cache)
+and the verify/coverage step 400s → 284s (dependency compilation
+reused; workspace crates still rebuild). Platform smoke savings are
+almost entirely the first release test build (macos 94s → 47s,
+windows 151s → 62s); later steps are unchanged within noise.
+Restore+save overhead (≤15s combined) is an order of magnitude
+below the saving on every platform.
+
+Later exact hits confirm the pattern at a newer key
+(run 49781292253, af48644): linux archive 513 MB restored in ~9s of
+log time, macos 160 MB, windows 181 MB, all "Cache hit", no partial
+restores observed. Keys embed job, OS, arch, and a lockfile-derived
+hash (`v0-rust-<job>-<os>-<arch>-<hash>-<hash>`), so compiled
+objects are never shared across platforms. Total cache footprint
+observed via the caches API: ~1.45 GB across six entries (two
+generations), well under the 10 GB repository limit; the older
+generation was last accessed the same day, so no eviction pressure
+is evident.
+
+Caveat: one controlled pair plus era medians from ticket 26; runner
+variance between attempts is included in these numbers, not removed.
+The direction and rough magnitude agree across all three platforms
+and with the era medians, so the cache is clearly net-positive and
+no key change is warranted by this evidence.
