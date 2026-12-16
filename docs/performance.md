@@ -258,3 +258,68 @@ against its `SHA256SUMS`):
 The musl targets are in the current release matrix but were not part of
 the `v0.0.1` release, hence `absent`. For comparison, a locally built
 release executable at revision `d191b0f` is 19,645,624 bytes.
+
+## Compilation
+
+`scripts/benchmark-builds.py` (the JSON benchmark from the command-crate
+tickets, extended) measures clean, unchanged-warm and single-comment-edit
+builds across the dev, fast and release profiles. Builds run in a
+disposable source copy with per-profile target directories under
+`target/benchmark-compilation/`; the developer's sources, `target/`
+artifacts and caches are never edited, unrelated local changes are copied
+as-is and recorded, and original digests, git status and existing
+artifacts are verified unchanged afterwards, including on failure or
+interruption. The first JSON record carries the context needed to
+reproduce the run: compiler, machine, jobs, inherited/effective
+`RUSTC_WRAPPER` state (the wrapper is disabled by default so sccache
+cannot mask recompilation; `--keep-wrapper` measures with it), profile
+definitions and target directories. Each build record lists rebuilt vs
+fresh artifacts from Cargo's JSON messages, verified exactly: a group
+edit rebuilds only that group plus `roci(lib)`/`roci(bin)`, a
+shared-engine edit rebuilds the engine, every group and
+`roci(lib)`/`roci(bin)`, and a warm build rebuilds nothing. Cargo
+freshness is not a compiler-cache hit: `fresh == true` only means the
+artifact was up to date in that target directory. The timed interval is
+the whole `cargo build` invocation, so the final `roci(bin)` artifact
+includes linking (and ThinLTO in release); Cargo does not split link
+time out separately. Release optimization is unchanged.
+
+```sh
+export PATH="$HOME/.cargo/bin:$PATH"
+mkdir -p target/tmp
+TMPDIR="$PWD/target/tmp" python3 scripts/benchmark-builds.py \
+  --reps 2 --profiles dev,fast,release \
+  --edits object-storage,compute,shared
+# Rehearsals: both must fail, report no summary, leave originals untouched
+python3 scripts/benchmark-builds.py --reps 1 --profiles dev --skip-clean \
+  --inject-fault edit-failure
+python3 scripts/benchmark-builds.py --reps 1 --profiles dev --skip-clean \
+  --inject-fault interrupt-after-edit
+```
+
+Baseline at revision `1cd444d` plus the benchmark script changes, same
+host as above (Linux x86_64 VM, AMD EPYC 9D25, 4 visible CPUs ~1.5
+shared, 7.8 GiB RAM, rustc/cargo 1.100.1, Cargo default jobs, wrapper
+disabled with inherited `RUSTC_WRAPPER=sccache` recorded and sccache not
+installed), 2 repetitions per scenario, run with an unrelated local
+change present. Medians in seconds, spread (max-min) in parentheses.
+Clean rebuilds 186 targets in dev and 191 in fast/release, with zero
+fresh artifacts; warm rebuilds none (first warm repetition
+1.16–1.37 s from first-touch filesystem effects, second 0.20–0.23 s).
+
+| Scenario | dev | fast | release | Rebuilt |
+| --- | ---: | ---: | ---: | --- |
+| clean | 91.960 (3.442) | 196.178 (2.285) | 193.177 (1.669) | all targets |
+| warm unchanged | 0.677 (0.962) | 0.784 (1.146) | 0.803 (1.138) | none |
+| edit object-storage | 2.804 (1.207) | 1.244 (0.037) | 87.188 (3.508) | group + `roci(lib)`/`roci(bin)` |
+| edit compute | 2.307 (0.182) | 1.062 (0.357) | 83.055 (5.357) | group + `roci(lib)`/`roci(bin)` |
+| edit shared engine | 3.983 (2.208) | 2.727 (1.412) | 96.933 (1.341) | engine + all groups + `roci(lib)`/`roci(bin)` |
+
+Comment-only edits measure crate recompilation plus the final link, not
+codegen changes from real edits. With 2 repetitions on a shared-CPU
+host, small dev/fast differences are noise; the release edit cost is the
+ThinLTO relink of `roci(bin)` regardless of edit location, while `fast`
+keeps the edit cycle near a second. The disposable work directory
+(~1.9 GiB after this run) is kept for inspection and `--skip-clean`
+reuse; delete `target/benchmark-compilation/` to reclaim disk, or pass
+`--remove-work-after`.

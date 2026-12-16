@@ -81,7 +81,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [49 — Track release executable size](issues/49-binary-size.md) | Benchmark | None | — [Answer](issues/49-binary-size.md#answer) |
 | [50 — Benchmark Object Storage uploads](issues/50-upload-throughput.md) | Benchmark | None | — [Answer](issues/50-upload-throughput.md#answer) |
 | [51 — Benchmark Object Storage downloads](issues/51-download-throughput.md) | Benchmark | None | — [Answer](issues/51-download-throughput.md#answer) |
-| [52 — Automate existing compilation benchmarks](issues/52-compilation.md) | Benchmark | None | — | — |
+| [52 — Automate existing compilation benchmarks](issues/52-compilation.md) | Benchmark | None | — [Answer](issues/52-compilation.md#answer) |
 | [53 — Store historical performance results](issues/53-performance-history.md) | Reporting | 45 | — | — |
 | [54 — Detect significant performance regressions](issues/54-performance-regressions.md) | Reporting | 53 | — | — |
 
