@@ -11,6 +11,7 @@ from performance_history import (
     HistoryError,
     load_import_file,
     records_from_benchmark,
+    regression_report,
     series_groups,
     summarize_values,
     validate_record,
@@ -355,6 +356,229 @@ class CliTests(unittest.TestCase):
             for path in Path(tmp).rglob("runs/*.json"):
                 path.chmod(0o644)
 
+
+
+def history_record(metric, unit, direction, revision, values,
+                   workload="case", environment=None, profile="release",
+                   timestamp="2026-12-16T10:00:00Z"):
+    return validate_record({
+        "schema": 1, "kind": "performance-run", "metric": metric,
+        "unit": unit, "direction": direction, "workload": workload,
+        "revision": revision, "timestamp": timestamp,
+        "environment": environment or {"system": "Linux",
+                                       "machine": "x86_64"},
+        "profile": profile, "values": values,
+    })
+
+
+def around(center, spread=0.2, count=12):
+    return [center + spread * ((i % 5) - 2) / 2 for i in range(count)]
+
+
+class RegressionTests(unittest.TestCase):
+    def report(self, baseline_values, candidate_values, metric="startup.latency",
+               unit="ms", direction="lower-is-better", **kwargs):
+        records = [
+            history_record(metric, unit, direction, "base", baseline_values),
+            history_record(metric, unit, direction, "cand", candidate_values,
+                           timestamp="2026-12-16T11:00:00Z"),
+        ]
+        report = regression_report(
+            records, baseline_revision="base", candidate_revision="cand",
+            **kwargs)
+        self.assertEqual(len(report["entries"]), 1)
+        return report["entries"][0]
+
+    def test_latency_stable_noisy_improved_and_worse(self):
+        stable = self.report(around(10), around(10.3))
+        self.assertEqual(stable["classification"], "stable")
+        self.assertFalse(stable["warning"])
+
+        worse = self.report(around(10), around(13))
+        self.assertEqual(worse["classification"], "regression")
+        self.assertTrue(worse["warning"])
+        self.assertAlmostEqual(worse["effect"]["relative_worsening"], 0.3, places=2)
+        self.assertEqual(worse["baseline"]["samples"], 12)
+        self.assertEqual(worse["candidate"]["samples"], 12)
+        self.assertIn("MAD", worse["uncertainty"]["spread_measure"])
+        self.assertIn("beyond", worse["reason"])
+
+        improved = self.report(around(10), around(8))
+        self.assertEqual(improved["classification"], "improved")
+        self.assertFalse(improved["warning"])
+
+        # Median up 30% but spread is enormous and only ~58% of samples
+        # are worse than the baseline median: not a sustained regression.
+        noisy = self.report(around(10),
+                            [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24])
+        self.assertEqual(noisy["classification"], "inconclusive")
+        self.assertFalse(noisy["warning"])
+
+    def test_throughput_higher_is_better(self):
+        metric, unit, direction = ("upload.throughput", "bytes_per_second",
+                                   "higher-is-better")
+        base = around(100_000_000, spread=2_000_000)
+        stable = self.report(base, around(98_000_000, spread=2_000_000),
+                             metric, unit, direction)
+        self.assertEqual(stable["classification"], "stable")
+        worse = self.report(base, around(80_000_000, spread=2_000_000),
+                            metric, unit, direction)
+        self.assertEqual(worse["classification"], "regression")
+        self.assertTrue(worse["warning"])
+        self.assertAlmostEqual(worse["effect"]["relative_worsening"], 0.2, places=2)
+        improved = self.report(base, around(120_000_000, spread=2_000_000),
+                               metric, unit, direction)
+        self.assertEqual(improved["classification"], "improved")
+        noisy = self.report(
+            base, [20e6, 40e6, 60e6, 80e6, 100e6, 120e6, 140e6, 160e6,
+                   180e6, 200e6, 220e6, 240e6], metric, unit, direction)
+        self.assertNotEqual(noisy["classification"], "regression")
+        self.assertFalse(noisy["warning"])
+
+    def test_single_outlier_is_not_a_sustained_regression(self):
+        candidate = around(10, count=11) + [1000.0]
+        entry = self.report(around(10), candidate)
+        self.assertEqual(entry["classification"], "stable")
+        self.assertFalse(entry["warning"])
+        # And a single fast outlier cannot fake an improvement either.
+        candidate = around(10, count=11) + [0.01]
+        entry = self.report(around(10), candidate)
+        self.assertEqual(entry["classification"], "stable")
+
+    def test_insufficient_evidence_too_few_samples(self):
+        entry = self.report(around(10), around(20, count=5))
+        self.assertEqual(entry["classification"], "insufficient-evidence")
+        self.assertIn("at least 10 samples", entry["reason"])
+        entry = self.report(around(10, count=3), around(20))
+        self.assertEqual(entry["classification"], "insufficient-evidence")
+        # Lowering the requirement makes the same data decidable.
+        entry = self.report(around(10), around(20, count=5), min_samples=5)
+        self.assertEqual(entry["classification"], "regression")
+
+    def test_new_environment_has_no_baseline(self):
+        records = [
+            history_record("startup.latency", "ms", "lower-is-better",
+                           "base", around(10)),
+            history_record("startup.latency", "ms", "lower-is-better",
+                           "cand", around(20),
+                           environment={"system": "Darwin",
+                                        "machine": "arm64"},
+                           timestamp="2026-12-16T11:00:00Z"),
+        ]
+        report = regression_report(records, baseline_revision="base",
+                                   candidate_revision="cand")
+        self.assertEqual(len(report["entries"]), 1)
+        entry = report["entries"][0]
+        self.assertEqual(entry["classification"], "insufficient-evidence")
+        self.assertEqual(entry["environment"], "Darwin/arm64")
+        self.assertIn("new environment", entry["reason"])
+        self.assertEqual(report["warnings"], 0)
+        self.assertFalse(report["blocking"])
+
+    def test_absolute_and_relative_tolerances_both_required(self):
+        # +25% relative but only +0.5 ms: within the 1 ms absolute default.
+        entry = self.report(around(2), around(2.5))
+        self.assertEqual(entry["classification"], "stable")
+        entry = self.report(around(2), around(2.5), absolute_tolerance=0.1)
+        self.assertEqual(entry["classification"], "regression")
+        # +5 ms absolute but only +5% relative: within the 10% default.
+        entry = self.report(around(100), around(105))
+        self.assertEqual(entry["classification"], "stable")
+        entry = self.report(around(100), around(105),
+                            relative_tolerance=0.01)
+        self.assertEqual(entry["classification"], "regression")
+
+    def test_all_available_metrics_registered_together(self):
+        records = []
+        for metric, unit, direction, base, cand in (
+            ("startup.latency", "ms", "lower-is-better",
+             around(10), around(13)),
+            ("peak-memory.bytes", "bytes", "lower-is-better",
+             around(4_000_000, spread=100_000),
+             around(4_100_000, spread=100_000)),
+            ("download.throughput", "bytes_per_second", "higher-is-better",
+             around(70_000_000, spread=1_000_000),
+             around(50_000_000, spread=1_000_000)),
+            ("compilation.seconds", "s", "lower-is-better",
+             around(90, spread=2), around(91, spread=2)),
+        ):
+            records.append(history_record(metric, unit, direction,
+                                          "base", base))
+            records.append(history_record(
+                metric, unit, direction, "cand", cand,
+                timestamp="2026-12-16T11:00:00Z"))
+        report = regression_report(records, baseline_revision="base",
+                                   candidate_revision="cand")
+        by_metric = {e["metric"]: e["classification"]
+                     for e in report["entries"]}
+        self.assertEqual(by_metric, {
+            "startup.latency": "regression",
+            "peak-memory.bytes": "stable",
+            "download.throughput": "regression",
+            "compilation.seconds": "stable",
+        })
+        self.assertEqual(report["warnings"], 2)
+
+    def test_runs_of_one_revision_are_pooled_with_run_ids(self):
+        records = [
+            history_record("startup.latency", "ms", "lower-is-better",
+                           "base", around(10, count=6)),
+            history_record("startup.latency", "ms", "lower-is-better",
+                           "base", around(10.1, count=6),
+                           timestamp="2026-12-16T10:30:00Z"),
+            history_record("startup.latency", "ms", "lower-is-better",
+                           "cand", around(13),
+                           timestamp="2026-12-16T11:00:00Z"),
+        ]
+        # Distinct raw values give the two baseline runs distinct ids
+        # once stored; here they are pooled by revision either way.
+        report = regression_report(records, baseline_revision="base",
+                                   candidate_revision="cand")
+        entry = report["entries"][0]
+        self.assertEqual(entry["baseline"]["samples"], 12)
+        self.assertEqual(entry["baseline"]["runs"], 2)
+        self.assertEqual(entry["classification"], "regression")
+
+    def test_cli_warning_exits_zero_and_text_format(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = History(Path(tmp) / "history")
+            history.import_records([
+                history_record("startup.latency", "ms", "lower-is-better",
+                               "base", around(10)),
+                history_record("startup.latency", "ms", "lower-is-better",
+                               "cand", around(13),
+                               timestamp="2026-12-16T11:00:00Z"),
+            ])
+            for fmt in ("json", "text"):
+                proc = subprocess.run(
+                    [sys.executable, str(SCRIPT), "regressions",
+                     "--history", str(history.root),
+                     "--baseline-revision", "base",
+                     "--candidate-revision", "cand",
+                     "--format", fmt],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True)
+                # Non-blocking: warnings never fail ordinary CI.
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn("regression", proc.stdout)
+                if fmt == "json":
+                    report = json.loads(proc.stdout)
+                    self.assertEqual(report["warnings"], 1)
+                    self.assertFalse(report["blocking"])
+                else:
+                    self.assertIn("WARNING", proc.stdout)
+                    self.assertIn("non-blocking", proc.stdout)
+            # Invalid tolerances are a usage error, not a warning.
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "regressions",
+                 "--history", str(history.root),
+                 "--baseline-revision", "base",
+                 "--candidate-revision", "cand",
+                 "--relative-tolerance", "-1"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(proc.returncode, 1)
+            for path in Path(tmp).rglob("runs/*.json"):
+                path.chmod(0o644)
 
 if __name__ == "__main__":
     unittest.main()

@@ -83,7 +83,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [51 — Benchmark Object Storage downloads](issues/51-download-throughput.md) | Benchmark | None | — [Answer](issues/51-download-throughput.md#answer) |
 | [52 — Automate existing compilation benchmarks](issues/52-compilation.md) | Benchmark | None | — [Answer](issues/52-compilation.md#answer) |
 | [53 — Store historical performance results](issues/53-performance-history.md) | Reporting | 45 | — [Answer](issues/53-performance-history.md#answer) |
-| [54 — Detect significant performance regressions](issues/54-performance-regressions.md) | Reporting | 53 | — | — |
+| [54 — Detect significant performance regressions](issues/54-performance-regressions.md) | Reporting | 53 | — [Answer](issues/54-performance-regressions.md#answer) |
 
 ## Security and supply chain (P1)
 

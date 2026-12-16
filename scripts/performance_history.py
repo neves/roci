@@ -35,6 +35,13 @@ same metric, unit, direction, workload and profile, and the same platform
 to distinguish runner pools of the same platform). Incomparable records
 stay stored and retrievable; they are reported as separate series.
 
+The `regressions` command compares a candidate revision against a
+baseline revision over this history and reports evidence-backed warnings.
+It is deliberately non-blocking: a produced report always exits 0, even
+when it contains regression warnings, so ordinary CI can publish the
+report during calibration without failing. Only malformed history or
+invalid arguments exit nonzero.
+
 Retention: the tool never modifies or deletes artifacts. Records are
 small JSON documents; keep the whole history (as a CI artifact, a
 committed directory, or an archived tarball). To prune, delete whole
@@ -725,6 +732,303 @@ def series_groups(records):
     return result
 
 
+
+# --------------------------------------------------------------------------
+# Regression detection (non-blocking warnings with evidence)
+# --------------------------------------------------------------------------
+
+# Default absolute tolerances, in each metric's unit: a median shift must
+# exceed BOTH the absolute and the relative tolerance to warn, so tiny
+# metrics are not flagged on percentage alone and large ones are not
+# flagged on a trivial absolute shift. These are calibration starting
+# points, not gates; override per run with --absolute-tolerance /
+# --relative-tolerance. Throughput has no useful absolute default (its
+# scale depends on payload size), so it relies on the relative tolerance.
+REGRESSION_ABSOLUTE_TOLERANCES = {
+    "startup.latency": 1.0,            # ms
+    "command-resolution.latency": 1.0,  # ms
+    "signed-request.latency": 1.0,     # ms
+    "upload.latency": 1.0,             # ms
+    "download.latency": 1.0,           # ms
+    "peak-memory.bytes": 1024 * 1024,  # 1 MiB
+    "binary-size.executable_bytes": 64 * 1024,
+    "binary-size.archive_bytes": 64 * 1024,
+    "compilation.seconds": 1.0,        # s
+    "upload.throughput": 0.0,
+    "download.throughput": 0.0,
+}
+DEFAULT_RELATIVE_TOLERANCE = 0.10
+DEFAULT_MIN_SAMPLES = 10
+# A warning also requires the median shift to exceed this many combined
+# median standard errors, and at least this share of candidate samples to
+# sit on the worse side of the baseline median (sustained, not one
+# outlier or a bimodal split).
+SIGNIFICANCE_MULTIPLE = 3.0
+CONSISTENCY_SHARE = 0.75
+
+
+def _median_absolute_deviation(values, median):
+    return statistics.median([abs(value - median) for value in values])
+
+
+def _side_summary(revision, runs):
+    values = [value for run in runs for value in run["values"]]
+    median = statistics.median(values) if values else None
+    mad = _median_absolute_deviation(values, median) if values else None
+    return {
+        "revision": revision,
+        "run_ids": [run["run_id"] for run in runs],
+        "runs": len(runs),
+        "samples": len(values),
+        "median": median,
+        "mad": mad,
+        # Robust sigma estimate; MAD is the documented spread measure
+        # because a single outlier must not inflate it (unlike stdev).
+        "robust_sigma": 1.4826 * mad if mad is not None else None,
+        "_values": values,
+    }
+
+
+def classify_regression(baseline, candidate, direction, *,
+                        absolute_tolerance, relative_tolerance,
+                        min_samples):
+    """Classify one compatible baseline/candidate pair, with evidence.
+
+    `baseline`/`candidate` are _side_summary dicts. The effect is the
+    direction-aware worsening of the median (positive = worse for both
+    latency and throughput). A regression warning requires all of: enough
+    samples on both sides, effect beyond both tolerances, effect beyond
+    SIGNIFICANCE_MULTIPLE combined median standard errors (spread via
+    MAD), and a sustained shift (CONSISTENCY_SHARE of candidate samples
+    on the worse side of the baseline median). Anything else is stable,
+    improved, inconclusive (shift seen but evidence weak), or
+    insufficient-evidence.
+    """
+    result = {
+        "baseline": {k: v for k, v in baseline.items() if k != "_values"},
+        "candidate": {k: v for k, v in candidate.items() if k != "_values"},
+        "tolerances": {"absolute": absolute_tolerance,
+                       "relative": relative_tolerance,
+                       "min_samples": min_samples},
+    }
+    if baseline["samples"] < min_samples or candidate["samples"] < min_samples:
+        result.update(
+            classification="insufficient-evidence", warning=False,
+            reason=f"need at least {min_samples} samples per side; "
+                   f"baseline has {baseline['samples']}, "
+                   f"candidate has {candidate['samples']}")
+        return result
+    if not baseline["median"]:
+        result.update(
+            classification="insufficient-evidence", warning=False,
+            reason="baseline median is zero; a relative change is undefined")
+        return result
+
+    if direction == "lower-is-better":
+        worsening = candidate["median"] - baseline["median"]
+        worse_share = (sum(1 for v in candidate["_values"]
+                           if v > baseline["median"])
+                       / candidate["samples"])
+        better_share = (sum(1 for v in candidate["_values"]
+                            if v < baseline["median"])
+                        / candidate["samples"])
+    else:
+        worsening = baseline["median"] - candidate["median"]
+        worse_share = (sum(1 for v in candidate["_values"]
+                           if v < baseline["median"])
+                       / candidate["samples"])
+        better_share = (sum(1 for v in candidate["_values"]
+                            if v > baseline["median"])
+                        / candidate["samples"])
+    relative = worsening / baseline["median"]
+
+    def median_se(side):
+        # Asymptotic standard error of the median, robust-sigma based.
+        return 1.2533 * side["robust_sigma"] / math.sqrt(side["samples"])
+
+    combined_se = math.hypot(median_se(baseline), median_se(candidate))
+    result["effect"] = {
+        "median_worsening": worsening,
+        "relative_worsening": relative,
+        "candidate_worse_share": worse_share,
+        "candidate_better_share": better_share,
+    }
+    result["uncertainty"] = {
+        "spread_measure": "median absolute deviation (MAD), "
+                          "robust sigma = 1.4826 * MAD",
+        "combined_median_standard_error": combined_se,
+        "effect_in_standard_errors":
+            abs(worsening) / combined_se if combined_se else None,
+        "required_standard_errors": SIGNIFICANCE_MULTIPLE,
+        "required_consistency_share": CONSISTENCY_SHARE,
+    }
+
+    def beyond_tolerances(magnitude, rel):
+        return magnitude > absolute_tolerance and rel > relative_tolerance
+
+    def sustained(magnitude, share):
+        return (magnitude > SIGNIFICANCE_MULTIPLE * combined_se
+                and share >= CONSISTENCY_SHARE)
+
+    if beyond_tolerances(worsening, relative):
+        if sustained(worsening, worse_share):
+            result.update(
+                classification="regression", warning=True,
+                reason=f"median worsened by {worsening:.6g} "
+                       f"({relative:.1%}), beyond absolute "
+                       f"{absolute_tolerance:.6g} and relative "
+                       f"{relative_tolerance:.1%} tolerances, beyond "
+                       f"{SIGNIFICANCE_MULTIPLE:g} median standard errors, "
+                       f"with {worse_share:.0%} of candidate samples worse "
+                       "than the baseline median")
+        else:
+            result.update(
+                classification="inconclusive", warning=False,
+                reason=f"median worsened by {worsening:.6g} "
+                       f"({relative:.1%}), beyond tolerances, but the "
+                       "evidence is not sustained/significant: "
+                       f"{worse_share:.0%} of candidate samples are worse "
+                       f"than the baseline median (need "
+                       f"{CONSISTENCY_SHARE:.0%}) and the shift is "
+                       + (f"{abs(worsening) / combined_se:.2f} median "
+                          f"standard errors (need {SIGNIFICANCE_MULTIPLE:g})"
+                          if combined_se else
+                          "against zero measured spread"))
+    elif beyond_tolerances(-worsening, -relative):
+        if sustained(-worsening, better_share):
+            result.update(
+                classification="improved", warning=False,
+                reason=f"median improved by {-worsening:.6g} "
+                       f"({-relative:.1%}), beyond both tolerances with "
+                       f"{better_share:.0%} of candidate samples better "
+                       "than the baseline median")
+        else:
+            result.update(
+                classification="inconclusive", warning=False,
+                reason=f"median improved by {-worsening:.6g} "
+                       f"({-relative:.1%}), beyond tolerances, but not "
+                       "sustained/significant against the measured spread")
+    else:
+        result.update(
+            classification="stable", warning=False,
+            reason=f"median change {worsening:.6g} ({relative:.1%} "
+                   "worsening) is within the absolute "
+                   f"{absolute_tolerance:.6g} / relative "
+                   f"{relative_tolerance:.1%} tolerances")
+    return result
+
+
+def regression_report(records, *, baseline_revision, candidate_revision,
+                      metric=None, workload=None, profile=None,
+                      environment=None, absolute_tolerance=None,
+                      relative_tolerance=DEFAULT_RELATIVE_TOLERANCE,
+                      min_samples=DEFAULT_MIN_SAMPLES):
+    """Compare candidate vs baseline over every compatible series.
+
+    Series are driven by the candidate revision: each candidate series is
+    matched with baseline runs of the identical compatibility key
+    (metric, unit, direction, workload, profile, platform/label). A
+    candidate series with no compatible baseline (e.g. a new environment)
+    is reported as insufficient-evidence, never compared across
+    environments. All registered metrics present in the history are
+    covered; nothing waits on unrelated benchmark families.
+    """
+    if relative_tolerance < 0 or min_samples < 1 or \
+            (absolute_tolerance is not None and absolute_tolerance < 0):
+        raise HistoryError("tolerances must be non-negative and "
+                           "--min-samples at least 1")
+    by_key = {}
+    for record in records:
+        record = assign_run_id(validate_record(record))
+        by_key.setdefault(compatibility_key(record), []).append(record)
+    entries = []
+    for key in sorted(by_key):
+        runs = by_key[key]
+        candidate_runs = [r for r in runs
+                          if r["revision"] == candidate_revision]
+        if not candidate_runs:
+            continue
+        sample = candidate_runs[0]
+        if metric is not None and sample["metric"] != metric:
+            continue
+        if workload is not None and sample["workload"] != workload:
+            continue
+        if profile is not None and sample["profile"] != profile:
+            continue
+        if environment is not None and \
+                environment_key(sample) != environment:
+            continue
+        baseline_runs = [r for r in runs
+                         if r["revision"] == baseline_revision]
+        tolerance = absolute_tolerance if absolute_tolerance is not None \
+            else REGRESSION_ABSOLUTE_TOLERANCES.get(sample["metric"], 0.0)
+        entry = {
+            "metric": sample["metric"], "unit": sample["unit"],
+            "direction": sample["direction"],
+            "workload": sample["workload"], "profile": sample["profile"],
+            "environment": environment_key(sample),
+        }
+        if not baseline_runs:
+            entry.update(
+                classification="insufficient-evidence", warning=False,
+                baseline={k: v for k, v in
+                          _side_summary(baseline_revision, []).items()
+                          if k != "_values"},
+                candidate={k: v for k, v in
+                           _side_summary(candidate_revision,
+                                         candidate_runs).items()
+                           if k != "_values"},
+                tolerances={"absolute": tolerance,
+                            "relative": relative_tolerance,
+                            "min_samples": min_samples},
+                reason=f"no compatible baseline runs for revision "
+                       f"{baseline_revision} in this environment/profile/"
+                       "workload/unit; a new environment has no baseline "
+                       "to regress against")
+        else:
+            entry.update(classify_regression(
+                _side_summary(baseline_revision, baseline_runs),
+                _side_summary(candidate_revision, candidate_runs),
+                sample["direction"],
+                absolute_tolerance=tolerance,
+                relative_tolerance=relative_tolerance,
+                min_samples=min_samples))
+        entries.append(entry)
+    warnings = [e for e in entries if e["warning"]]
+    return {
+        "baseline_revision": baseline_revision,
+        "candidate_revision": candidate_revision,
+        "blocking": False,
+        "warnings": len(warnings),
+        "entries": entries,
+    }
+
+
+def format_regression_text(report):
+    lines = [
+        f"performance regressions: {report['baseline_revision']} -> "
+        f"{report['candidate_revision']} "
+        f"({report['warnings']} warning(s), non-blocking)"
+    ]
+    for entry in report["entries"]:
+        marker = "WARNING" if entry["warning"] else entry["classification"]
+        lines.append(
+            f"[{marker}] {entry['metric']} {entry['workload']!r} "
+            f"profile={entry['profile']} env={entry['environment']} "
+            f"unit={entry['unit']}")
+        baseline, candidate = entry["baseline"], entry["candidate"]
+        lines.append(
+            f"  baseline median={baseline['median']} "
+            f"({baseline['samples']} samples, {baseline['runs']} run(s), "
+            f"MAD={baseline['mad']}); candidate median="
+            f"{candidate['median']} ({candidate['samples']} samples, "
+            f"{candidate['runs']} run(s), MAD={candidate['mad']})")
+        lines.append(f"  {entry['reason']}")
+    if not report["entries"]:
+        lines.append("no candidate series found for that revision")
+    return "\n".join(lines)
+
+
 # --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
@@ -801,6 +1105,25 @@ def cmd_verify(args):
     return {"history": str(history.root), **report}
 
 
+
+def cmd_regressions(args):
+    history = History(args.history)
+    report = regression_report(
+        history.scan_artifacts(),
+        baseline_revision=args.baseline_revision,
+        candidate_revision=args.candidate_revision,
+        metric=args.metric, workload=args.workload, profile=args.profile,
+        environment=args.environment,
+        absolute_tolerance=args.absolute_tolerance,
+        relative_tolerance=args.relative_tolerance,
+        min_samples=args.min_samples)
+    report = {"history": str(history.root), **report}
+    if args.format == "text":
+        print(format_regression_text(report))
+        return None
+    return report
+
+
 def add_history_argument(parser):
     parser.add_argument(
         "--history", default="target/performance-history",
@@ -868,6 +1191,36 @@ def main(argv=None):
     add_history_argument(verify_parser)
     verify_parser.set_defaults(func=cmd_verify)
 
+
+    regressions_parser = sub.add_parser(
+        "regressions",
+        help="warn on significant regressions of a candidate revision "
+             "against a baseline; always exits 0 when a report is "
+             "produced (non-blocking during calibration)")
+    add_history_argument(regressions_parser)
+    regressions_parser.add_argument("--baseline-revision", required=True)
+    regressions_parser.add_argument("--candidate-revision", required=True)
+    regressions_parser.add_argument("--metric", default=None)
+    regressions_parser.add_argument("--workload", default=None)
+    regressions_parser.add_argument("--profile", default=None)
+    regressions_parser.add_argument("--environment", default=None)
+    regressions_parser.add_argument(
+        "--relative-tolerance", type=float,
+        default=DEFAULT_RELATIVE_TOLERANCE,
+        help="relative median worsening that must be exceeded "
+             f"(default {DEFAULT_RELATIVE_TOLERANCE})")
+    regressions_parser.add_argument(
+        "--absolute-tolerance", type=float, default=None,
+        help="absolute median worsening, in the metric unit, that must "
+             "be exceeded (default: per-metric calibration values; "
+             "applies to every metric when given)")
+    regressions_parser.add_argument(
+        "--min-samples", type=int, default=DEFAULT_MIN_SAMPLES,
+        help=f"samples required per side (default {DEFAULT_MIN_SAMPLES})")
+    regressions_parser.add_argument("--format", choices=["json", "text"],
+                                    default="json")
+    regressions_parser.set_defaults(func=cmd_regressions)
+
     args = parser.parse_args(argv)
     try:
         result = args.func(args)
@@ -877,7 +1230,8 @@ def main(argv=None):
     except OSError as exc:
         print(f"performance history failed: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(result, indent=2, sort_keys=True))
+    if result is not None:
+        print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 
 

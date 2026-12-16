@@ -384,5 +384,65 @@ Retention: the tool never modifies or deletes artifacts. Records are
 small JSON documents, so keep the whole history — as a CI artifact, a
 committed directory, or an archived tarball. To prune, delete whole
 artifact files and run `reindex`; never edit an artifact in place.
-No regression thresholds are defined here; detection builds on this
-history separately.
+Detection builds on this history; see "Regression warnings" below.
+
+## Regression warnings
+
+`performance_history.py regressions` compares a candidate revision
+against a baseline revision over the stored history, starting with
+startup and covering every other registered metric already present
+(command-resolution, signed-request, peak-memory, upload/download
+latency and throughput, binary size, compilation) — new families join
+by being imported, without waiting on unrelated benchmarks:
+
+```sh
+python3 scripts/performance_history.py regressions \
+  --baseline-revision <base> --candidate-revision <candidate>
+python3 scripts/performance_history.py regressions \
+  --baseline-revision <base> --candidate-revision <candidate> \
+  --metric startup.latency --format text
+```
+
+Each candidate series is matched only with baseline runs of the
+identical compatibility key (metric, unit, direction, workload, profile,
+platform/environment label); runs of one revision are pooled with their
+run ids reported. A candidate series with no compatible baseline — a
+new environment, say — is `insufficient-evidence`, never compared across
+environments. The effect is the direction-aware worsening of the median
+(positive is worse for both latency and higher-is-better throughput).
+Spread is the median absolute deviation (MAD; robust sigma =
+1.4826 × MAD), chosen so a single outlier cannot inflate the spread or
+move the median into a fake regression. A `regression` warning requires
+all of:
+
+- at least `--min-samples` raw samples per side (default 10);
+- median worsening beyond **both** tolerances: relative
+  `--relative-tolerance` (default 10%) and absolute
+  `--absolute-tolerance` in the metric's unit (default per metric:
+  1 ms for latencies, 1 MiB peak memory, 64 KiB binary/archive size,
+  1 s compilation, 0 for throughput, whose scale depends on payload);
+- worsening beyond 3 combined median standard errors
+  (1.2533 × robust sigma / √n per side);
+- a sustained shift: at least 75% of candidate samples on the worse
+  side of the baseline median.
+
+Anything else is classified `stable` (within tolerances), `improved`
+(symmetric evidence in the better direction), `inconclusive` (beyond
+tolerances but not sustained/significant against the measured spread —
+the noisy case), or `insufficient-evidence` (too few samples, no
+compatible baseline, or a zero baseline median). Every entry reports
+baseline/candidate medians, MAD, sample and run counts, run ids, the
+effect, tolerances, uncertainty and the reason for its classification,
+in JSON (default) or `--format text`.
+
+Warnings are **non-blocking during calibration**: whenever a report is
+produced the command exits 0, even with warnings, so ordinary CI can run
+it after importing benchmark output and publish the report as an
+artifact without failing the build. Only malformed history or invalid
+arguments (e.g. a negative tolerance) exit nonzero. Calibration: review
+the published warnings against known changes for a few weeks, tune the
+per-metric absolute defaults and the 10% relative tolerance to the
+observed run-to-run variation on the actual runner pool (this host's
+startup medians varied ~20% between runs in the baseline above, so
+same-machine repeated runs matter more than the exact threshold), and
+only then consider a blocking gate as a separate, reviewed change.
