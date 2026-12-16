@@ -11,6 +11,7 @@ on:
       - 'build.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'deny.toml'
       - '.cargo/**'
       - 'rust-toolchain'
       - 'rust-toolchain.toml'
@@ -29,6 +30,7 @@ on:
       - 'build.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'deny.toml'
       - '.cargo/**'
       - 'rust-toolchain'
       - 'rust-toolchain.toml'
@@ -53,6 +55,17 @@ jobs:
         run: rustup component add rustfmt
       - name: Check formatting
         run: cargo fmt --all --check
+
+  dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Dependency governance checks
+        run: scripts/dependency-check.sh ci
 
   linux:
     runs-on: ubuntu-latest

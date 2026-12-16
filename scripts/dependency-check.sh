@@ -4,7 +4,7 @@
 # the checks themselves run offline against the locked graph, so a
 # missing or unusable database fails instead of reading as clean.
 #
-# Usage: scripts/dependency-check.sh [advisories|licenses|sources|bans|all]
+# Usage: scripts/dependency-check.sh [advisories|licenses|sources|bans|all|ci]
 #        scripts/dependency-check.sh fetch   # only fetch databases
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -60,6 +60,27 @@ fi
 db_dir="$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/advisory-dbs/advisory-db-* 2>/dev/null | head -1 || true)"
 if [[ -n "$db_dir" ]] && git -C "$db_dir" rev-parse HEAD >/dev/null 2>&1; then
   echo "advisory database revision: $(git -C "$db_dir" rev-parse HEAD)"
+fi
+
+if [[ "$what" == "ci" ]]; then
+  # Each category is labelled and reported independently; a failure in
+  # one never hides or is hidden by the others, and the aggregate
+  # status is preserved across summary generation.
+  status=0
+  for category in advisories licenses sources bans; do
+    echo "::group::dependency check: $category"
+    if "$bin" --offline --locked check "$category"; then
+      result="ok"
+    else
+      result="FAILED"; status=1
+    fi
+    echo "::endgroup::"
+    echo "dependency check $category: $result"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      echo "- dependency check \`$category\`: $result" >> "$GITHUB_STEP_SUMMARY"
+    fi
+  done
+  exit "$status"
 fi
 
 "$bin" --offline --locked check "$what"

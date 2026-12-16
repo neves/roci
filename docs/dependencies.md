@@ -84,3 +84,9 @@ while both copies are maintained, permissively licensed, and free of
 advisories; it becomes blocking when any copy fails those tests or a
 reviewer judges the size/compile cost material. Re-check the list
 whenever the warning output changes.
+
+CI runs these as the dedicated `dependencies` job in
+`.github/workflows/check.yml` (read-only permissions, triggered by
+manifest, lockfile, `deny.toml`, and script changes). Each category
+is labelled and summarized independently; one failure neither hides
+nor is hidden by another, and exception approvals stay outside CI.
