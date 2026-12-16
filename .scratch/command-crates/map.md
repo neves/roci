@@ -21,7 +21,7 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 | [04 — Extract output and error handling](issues/04-output.md) | 02 | — [Answer](issues/04-output.md#answer)
 | [05 — Extract operation resolution](issues/05-operations.md) | 03 | — [Answer](issues/05-operations.md#answer)
 | [06 — Extract request execution](issues/06-execution.md) | 04, 05 | — [Answer](issues/06-execution.md#answer)
-| [07 — Introduce command group dispatch](issues/07-dispatch.md) | 06 |
+| [07 — Introduce command group dispatch](issues/07-dispatch.md) | 06 | — [Answer](issues/07-dispatch.md#answer)
 
 ## Object Storage pilot
 

@@ -162,3 +162,23 @@ options) through the handler interface instead of reaching into
 - One service's validation, preparation, or side effects → that
   service's command group.
 - Composition and exit codes only → executable.
+
+## Engine adapters and their removal
+
+The CLI engine (`crates/cli-engine`, package `roci-cli-engine`) owns
+resolution, parsing, output, operation resolution, request execution,
+and dispatch. Until command groups land, the executable keeps narrow
+adapters, each retired when its final caller moves:
+
+- One-line re-export shims in `src/` for engine modules; deleted as
+  callers import the engine directly (tickets 08-16).
+- `src/client.rs` implements the engine's `ExecutionHooks` for service
+  preflight/response decisions (Object Storage copy/transfer, Database
+  listing/patch, Compute instance lookup, Rover node lookup, Functions
+  cache, principal acquisition, PKCS#11, session renew); each hook
+  moves to its group in tickets 08-15 and the file is deleted with the
+  last hook.
+- The generated/custom handlers registered in `main` dispatch through
+  the engine registry; a group's registration replaces the legacy
+  handler for its paths in the same change that migrates the group,
+  and duplicate registration remains a startup error.

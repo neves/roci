@@ -83,6 +83,51 @@ use std::{env, process::ExitCode};
 
 const REFERENCE_VERSION: &str = "3.98.0";
 
+/// One resolved invocation handed to its registered handler.
+struct Invocation<'a> {
+    op: &'a operation::Operation,
+    operations: &'a std::collections::HashMap<&'static str, operation::Operation>,
+    options: global_options::Options,
+    values: &'a parameters::Values,
+    display: &'a str,
+    path: &'a str,
+}
+
+/// Generated commands execute from command data through the engine.
+/// Retired per group as custom behavior migrates (tickets 08-15).
+struct GeneratedHandler;
+
+impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for GeneratedHandler {
+    fn handle(&self, invocation: Invocation<'_>) -> Result<()> {
+        client::execute(
+            invocation.op,
+            invocation.operations,
+            invocation.options,
+            invocation.values,
+            invocation.display,
+            invocation.path,
+        )
+    }
+}
+
+/// Custom-registered commands (today: Compute volume-attachment list,
+/// whose operation is registered by its owner in ticket 05) dispatch
+/// through the same engine path until the Compute group crate lands.
+struct CustomHandler;
+
+impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for CustomHandler {
+    fn handle(&self, invocation: Invocation<'_>) -> Result<()> {
+        client::execute(
+            invocation.op,
+            invocation.operations,
+            invocation.options,
+            invocation.values,
+            invocation.display,
+            invocation.path,
+        )
+    }
+}
+
 fn main() -> ExitCode {
     if setup::autocomplete::complete() {
         return ExitCode::SUCCESS;
@@ -464,7 +509,31 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    match client::execute(op, &operations, options, &values, display, path) {
+    // One owner per invocation: the executable registers the handler for
+    // the resolved leaf and dispatch invokes it at most once.
+    let canonical = leaf.expect("resolved leaf");
+    let mut registry = roci_cli_engine::dispatch::Registry::new();
+    let handler: Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'_>>> =
+        if canonical == "compute volume-attachment list" {
+            Box::new(CustomHandler)
+        } else {
+            Box::new(GeneratedHandler)
+        };
+    registry
+        .register(canonical, handler)
+        .expect("single handler registration");
+    let dispatched = registry.dispatch(
+        canonical,
+        Invocation {
+            op,
+            operations: &operations,
+            options,
+            values: &values,
+            display,
+            path,
+        },
+    );
+    match dispatched.expect("registered handler") {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) if error.is::<renew::Declined>() || error.is::<output::SilentError>() => {
             ExitCode::FAILURE

@@ -10,6 +10,7 @@ pub mod command;
 pub mod config;
 pub mod data_integration;
 pub mod datetime;
+pub mod dispatch;
 pub mod download;
 pub mod endpoint;
 pub mod global_options;
