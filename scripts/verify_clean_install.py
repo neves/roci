@@ -20,6 +20,7 @@ all state lives in a temporary directory that is removed on exit.
 """
 
 import argparse
+import base64
 import hashlib
 import http.server
 import json
@@ -165,8 +166,63 @@ def generate_disposable_key(directory):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if result.returncode == 0 and key.exists():
             return key
-    raise CleanInstallError(
-        "no ssh-keygen or openssl available to make disposable credentials")
+    # Pure-Python fallback (e.g. Windows runners without ssh-keygen on
+    # PATH): generate a throwaway 2048-bit RSA key and write PKCS#1 PEM.
+    key.write_text(_disposable_rsa_pem())
+    return key
+
+
+def _prime(bits):
+    import secrets
+    small = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
+    while True:
+        n = secrets.randbits(bits) | (1 << (bits - 1)) | 1
+        if any(n % prime == 0 for prime in small):
+            continue
+        d, r = n - 1, 0
+        while d % 2 == 0:
+            d //= 2
+            r += 1
+        for a in small:
+            x = pow(a, d, n)
+            if x in (1, n - 1):
+                continue
+            for _ in range(r - 1):
+                x = x * x % n
+                if x == n - 1:
+                    break
+            else:
+                break
+        else:
+            return n
+
+
+def _der_length(length):
+    if length < 128:
+        return bytes([length])
+    encoded = length.to_bytes((length.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(encoded)]) + encoded
+
+
+def _der_integer(value):
+    encoded = value.to_bytes(max(1, (value.bit_length() + 7) // 8), "big")
+    if encoded[0] & 0x80:
+        encoded = b"\0" + encoded
+    return b"\x02" + _der_length(len(encoded)) + encoded
+
+
+def _disposable_rsa_pem():
+    p, q = _prime(1024), _prime(1024)
+    if p == q:
+        q = _prime(1024)
+    n, phi, e = p * q, (p - 1) * (q - 1), 65537
+    d = pow(e, -1, phi)
+    body = b"".join(_der_integer(value) for value in (
+        0, n, e, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p)))
+    der = b"\x30" + _der_length(len(body)) + body
+    encoded = base64.encodebytes(der).decode()
+    return ("-----BEGIN RSA PRIVATE KEY-----\n" + encoded
+            + "-----END RSA PRIVATE KEY-----\n")
 
 
 class LoopbackHandler(http.server.BaseHTTPRequestHandler):
@@ -294,7 +350,34 @@ def verify(archive, platform_name, expected_version, native=False):
         check(bool(invalid.stderr.strip() or invalid.stdout.strip()),
               "validation failure produced no diagnostic")
 
+        # Missing config: fresh home has no profile; the command must
+        # fail with a config diagnostic, create nothing, and never read
+        # a real profile (HOME/USERPROFILE point at the fresh home).
+        missing = run(binary, ["iam", "region", "list", "--no-retry",
+                               "--endpoint", "http://127.0.0.1:9"],
+                      env, unrelated)
+        check(missing.returncode != 0,
+              "missing-config invocation unexpectedly exited 0")
+        diagnostic = (missing.stdout + missing.stderr).decode(
+            errors="replace").lower()
+        check("config" in diagnostic,
+              "missing-config failure gave no config diagnostic")
+        check(not (home / ".oci" / "config").exists(),
+              "missing-config invocation created a config file")
+
+        # A sentinel beside the working directory must survive every
+        # invocation byte-for-byte (no stray replacement or cleanup).
+        sentinel = unrelated / "sentinel file.txt"
+        sentinel.write_bytes(b"preserve me\n")
+
         request = signed_loopback_request(binary, env, home, unrelated)
+        check(sentinel.read_bytes() == b"preserve me\n",
+              "sentinel file was modified")
+        installed = sorted(
+            str(path.relative_to(install))
+            for path in install.rglob("*") if path.is_file())
+        check(installed == sorted([binary.name, "data/NOTICE"]),
+              f"install directory changed: {installed}")
         evidence = {
             "platform": platform_name,
             "archive_sha256": digest,
@@ -304,6 +387,8 @@ def verify(archive, platform_name, expected_version, native=False):
             "host": f"{host_platform.system()} {host_platform.machine()}",
             "install_path_has_spaces": " " in str(install),
             "signed_loopback_request": request,
+            "missing_config_rejected": True,
+            "sentinel_preserved": True,
         }
     check(not root.exists(), "temporary installation was not cleaned up")
     evidence["temporary_files_cleaned"] = True

@@ -52,7 +52,6 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" = tag ]]; then tag="$GITHUB_REF_NAME"; fi
           bash scripts/package-release.sh "$tag" "$ROCI_RELEASE_PLATFORM"
       - name: Verify clean installation
-        if: ${{ startsWith(matrix.platform, 'linux-') || startsWith(matrix.platform, 'darwin-') }}
         shell: bash
         env:
           ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
