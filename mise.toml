@@ -66,3 +66,11 @@ run = """
 mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked --profile fast --test parity manifest_status -- --exact --nocapture'
 """
+
+[tasks.parity-command]
+description = "Replay one exact command or manifest key offline, e.g. mise run parity-command 'iam region list'"
+usage = 'arg "<command>" help="Exact command path or manifest key"'
+run = """
+mkdir -p target/tmp
+unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" ROCI_PARITY_COMMAND="$1" cargo test --locked --profile fast --test parity replay_command -- --ignored --exact --nocapture' _ "${usage_command:-}"
+"""
