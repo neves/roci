@@ -14,6 +14,14 @@ strip = true
 lto = "thin"
 panic = "abort"
 
+# Fast development/CI profile: release optimizations without ThinLTO,
+# so edit-build cycles skip the expensive final link step. Distributed
+# binaries keep ThinLTO until benchmarks justify changing it.
+[profile.fast]
+inherits = "release"
+lto = false
+incremental = true
+
 [dependencies]
 roci-cli-engine = { path = "crates/cli-engine" }
 roci-compute = { path = "crates/compute" }

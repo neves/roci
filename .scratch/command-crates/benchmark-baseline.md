@@ -137,3 +137,23 @@ clean builds regressed. Proceeding would need a justification other
 than compilation speed (e.g. independent group testing/ownership) or
 a design change that attacks the release relink cost. Ticket 11 is
 left claimed, not resolved as proceed.
+
+## Fast profile (post-migration, 2026-12-16)
+
+`[profile.fast]` inherits `release` with `lto = false` and
+`incremental = true`, added for development and CI testing.
+Distributed release binaries keep ThinLTO until benchmarks establish
+whether it is worthwhile. Measured on the same machine/toolchain,
+sccache disabled, disposable `target/benchmark/fast`, comment edit to
+`crates/object-storage/src/copy.rs` reverted byte-for-byte:
+
+| Scenario | Fast | Comparison |
+|---|---:|---|
+| clean build (1 run) | 207.347s | release clean after extraction 186.055s median; single run, shared-CPU noise, incremental metadata cost |
+| warm unchanged | 2.097s | release warm 0.204s median (includes namespace startup here) |
+| edit object-storage (3 reps) | 4.841 / 3.387 / 3.800s, median 3.800s | dev edit 1.869s, release edit 86.848s (after extraction); baseline release 83.893s |
+
+Rebuilt on edit: `roci_object_storage`, `roci(lib)`, `roci(bin)` —
+engine, OCI core, and command data stayed fresh. Removing ThinLTO
+from the edit cycle cuts the release-profile edit cost by ~23x,
+which is the relink cost crate extraction alone could not remove.

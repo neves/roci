@@ -198,3 +198,14 @@ adapters, each retired when its final caller moves:
   the engine registry; a group's registration replaces the legacy
   handler for its paths in the same change that migrates the group,
   and duplicate registration remains a startup error.
+
+## Build profiles
+
+`[profile.fast]` (inherits `release`, `lto = false`,
+`incremental = true`) is the development and CI-testing profile:
+`cargo build --profile fast` / `cargo test --profile fast` skip the
+ThinLTO relink that dominates release edit cycles (~87s measured for
+an Object Storage edit vs ~3.8s with `fast`; see
+`.scratch/command-crates/benchmark-baseline.md`). Distributed
+binaries keep ThinLTO under `--release` until benchmarks establish
+whether it is worthwhile.

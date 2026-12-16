@@ -56,6 +56,18 @@ cargo test --locked --release --test parity manifest_status -- --nocapture
 cargo test --locked --release --test iam_smoke startup_benchmark -- --ignored --nocapture
 ```
 
+For faster development and CI test cycles use the `fast` profile
+(release optimizations, no ThinLTO, incremental):
+
+```sh
+cargo build --profile fast
+cargo test --profile fast
+```
+
+Distributed release binaries keep ThinLTO (`--release`) until
+benchmarks establish whether it is worthwhile; see
+`.scratch/command-crates/benchmark-baseline.md`.
+
 The workspace includes the `roci` CLI, `roci-oci-core` and
 `roci-command-data`; `--workspace` runs every package's tests, while a
 plain `cargo test` only covers the default `roci` package.
