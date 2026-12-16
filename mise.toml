@@ -6,3 +6,7 @@
 [tools]
 rust = { version = "stable", components = "rustfmt,clippy,llvm-tools-preview" }
 python = "3.12"
+
+[tasks.build]
+description = "Build the CLI with the fast profile (target/fast/roci, or $CARGO_TARGET_DIR/fast/roci)"
+run = "cargo build --locked --profile fast"

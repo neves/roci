@@ -70,9 +70,12 @@ For faster development and CI test cycles use the `fast` profile
 (release optimizations, no ThinLTO, incremental):
 
 ```sh
-cargo build --profile fast
+cargo build --locked --profile fast   # or: mise run build
 cargo test --profile fast
 ```
+
+The executable lands at `target/fast/roci`, or
+`$CARGO_TARGET_DIR/fast/roci` when that variable is set.
 
 Distributed release binaries keep ThinLTO (`--release`) until
 benchmarks establish whether it is worthwhile; see

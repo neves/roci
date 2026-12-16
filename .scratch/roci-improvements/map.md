@@ -11,7 +11,7 @@ The 80 tickets below follow the approved dependency order. Ticket files carry th
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
 | [01 — Introduce mise toolchain configuration](issues/01-mise-toolchain.md) | Tooling | None | — [Answer](issues/01-mise-toolchain.md#answer) |
-| [02 — Add fast development builds](issues/02-fast-build.md) | Tooling | 01 | — | — |
+| [02 — Add fast development builds](issues/02-fast-build.md) | Tooling | 01 | — [Answer](issues/02-fast-build.md#answer) |
 | [03 — Add release builds](issues/03-release-build.md) | Tooling | 01 | — | — |
 | [04 — Add workspace testing](issues/04-workspace-tests.md) | Tooling | 01 | — | — |
 | [05 — Add focused command-group testing](issues/05-group-tests.md) | Tooling | 01 | — | — |
