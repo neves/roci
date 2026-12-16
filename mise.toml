@@ -10,3 +10,7 @@ python = "3.12"
 [tasks.build]
 description = "Build the CLI with the fast profile (target/fast/roci, or $CARGO_TARGET_DIR/fast/roci)"
 run = "cargo build --locked --profile fast"
+
+[tasks.release]
+description = "Build the optimized standalone CLI (target/release/roci, or $CARGO_TARGET_DIR/release/roci); compilation only, no packaging"
+run = "cargo build --locked --release"

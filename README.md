@@ -79,7 +79,11 @@ The executable lands at `target/fast/roci`, or
 
 Distributed release binaries keep ThinLTO (`--release`) until
 benchmarks establish whether it is worthwhile; see
-`.scratch/command-crates/benchmark-baseline.md`.
+`.scratch/command-crates/benchmark-baseline.md`. Build one with
+`cargo build --locked --release` (or `mise run release`); the artifact
+lands at `target/release/roci` (or `$CARGO_TARGET_DIR/release/roci`).
+That is compilation only — packaging and publishing stay with the
+release workflow.
 
 The workspace includes the `roci` CLI, `roci-oci-core` and
 `roci-command-data`; `--workspace` runs every package's tests, while a
