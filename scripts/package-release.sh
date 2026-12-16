@@ -36,3 +36,16 @@ fi
 
 mkdir -p dist
 tar -czf "dist/roci-$platform.tar.gz" -C "$build_dir" "$binary" -C "$PWD" data/NOTICE
+
+case "$platform" in
+    linux-x64) triple=x86_64-unknown-linux-gnu ;;
+    linux-arm64) triple=aarch64-unknown-linux-gnu ;;
+    linux-x64-musl) triple=x86_64-unknown-linux-musl ;;
+    linux-arm64-musl) triple=aarch64-unknown-linux-musl ;;
+    darwin-x64) triple=x86_64-apple-darwin ;;
+    darwin-arm64) triple=aarch64-apple-darwin ;;
+    windows-x64) triple=x86_64-pc-windows-msvc ;;
+esac
+python3 scripts/generate-sbom.py --target "$triple" \
+    --artifact "dist/roci-$platform.tar.gz" \
+    --output "dist/roci-$platform.sbom.json"

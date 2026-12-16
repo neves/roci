@@ -64,7 +64,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: roci-${{ matrix.platform }}
-          path: dist/roci-${{ matrix.platform }}.tar.gz
+          path: |
+            dist/roci-${{ matrix.platform }}.tar.gz
+            dist/roci-${{ matrix.platform }}.sbom.json
           if-no-files-found: error
 
   prepare-distribution:
@@ -143,6 +145,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/roci-*.tar.gz
+            dist/roci-*.sbom.json
             dist/SHA256SUMS
 
   update-homebrew:
