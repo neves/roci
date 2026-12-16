@@ -61,6 +61,16 @@ jobs:
             "dist/roci-$ROCI_RELEASE_PLATFORM.tar.gz" \
             --platform "$ROCI_RELEASE_PLATFORM" \
             --expected-version "$version" --require-native
+      - name: Run portable parity subset
+        shell: bash
+        env:
+          ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "roci") | .version')
+          python3 scripts/portable_parity.py \
+            --archive "dist/roci-$ROCI_RELEASE_PLATFORM.tar.gz" \
+            --platform "$ROCI_RELEASE_PLATFORM" \
+            --expected-version "$version"
       - name: Smoke test on Alpine
         if: ${{ endsWith(matrix.platform, '-musl') }}
         env:
