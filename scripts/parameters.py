@@ -26,10 +26,10 @@ def option(param):
     return info
 
 
-def store(service, commands):
+def store(service, commands, root=None):
     data = {" ".join(path): [option(p) for p in command.params if p.name != "help"]
             for path, command in commands if not isinstance(command, click.Group)}
-    out = Path(__file__).resolve().parents[1] / "data/parameters"
-    out.mkdir(exist_ok=True)
+    out = (Path(root) if root is not None else Path(__file__).resolve().parents[1] / "data") / "parameters"
+    out.mkdir(parents=True, exist_ok=True)
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     (out / f"{service}.zlib").write_bytes(zlib.compress(raw, 9))

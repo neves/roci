@@ -7,7 +7,7 @@ import click
 from oci_cli.json_skeleton_utils import generate_input_dict_for_skeleton
 
 
-def store(service, commands):
+def store(service, commands, root=None):
     data = {}
     for path, command in commands:
         if isinstance(command, click.Group):
@@ -21,7 +21,7 @@ def store(service, commands):
             "": generate_input_dict_for_skeleton(ctx),
             **{name: generate_input_dict_for_skeleton(ctx, name) for name in metadata}
         }
-    out = Path(__file__).resolve().parents[1] / "data/templates"
-    out.mkdir(exist_ok=True)
+    out = (Path(root) if root is not None else Path(__file__).resolve().parents[1] / "data") / "templates"
+    out.mkdir(parents=True, exist_ok=True)
     raw = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
     (out / f"{service}.zlib").write_bytes(zlib.compress(raw, 9))

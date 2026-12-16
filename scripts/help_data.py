@@ -14,13 +14,13 @@ def collect(command, path, parent, records):
             collect(child, (*path, name), ctx, records)
 
 
-def store(service, command, cli):
+def store(service, command, cli, root=None):
     records = {}
     parent = cli.make_context("oci", [], resilient_parsing=True)
     collect(command, (service,), parent, records)
     raw = json.dumps(records, ensure_ascii=False, separators=(",", ":")).encode()
     if str(Path.home()).encode() in raw:
         raise ValueError(f"Home directory leaked in {service} help")
-    out = Path(__file__).resolve().parents[1] / "data/help"
-    out.mkdir(exist_ok=True)
+    out = (Path(root) if root is not None else Path(__file__).resolve().parents[1] / "data") / "help"
+    out.mkdir(parents=True, exist_ok=True)
     (out / f"{service}.zlib").write_bytes(zlib.compress(raw, 9))

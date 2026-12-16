@@ -66,7 +66,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [39 — Build isolated candidate reference environments](issues/39-candidate-environment.md) | Tooling | 36 | — [Answer](issues/39-candidate-environment.md#answer) |
 | [40 — Compare command inventories](issues/40-inventory-diff.md) | Reporting | 39 | — [Answer](issues/40-inventory-diff.md#answer) |
 | [41 — Compare option and parameter behavior](issues/41-option-diff.md) | Reporting | 39 | — [Answer](issues/41-option-diff.md#answer) |
-| [42 — Stage candidate operation and fixture regeneration](issues/42-candidate-generation.md) | Tooling | 40, 41 | — | — |
+| [42 — Stage candidate operation and fixture regeneration](issues/42-candidate-generation.md) | Tooling | 40, 41 | — [Answer](issues/42-candidate-generation.md#answer) |
 | [43 — Produce differential upgrade reports](issues/43-upgrade-report.md) | Reporting | 42 | — | — |
 | [44 — Automate reviewable upgrade proposals](issues/44-upgrade-proposal.md) | CI | 38, 43 | — | — |
 

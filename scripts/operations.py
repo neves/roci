@@ -5,7 +5,8 @@ import inspect
 import json
 from pathlib import Path
 import textwrap
-from reference_versions import require_reference_or_exit
+from reference_versions import (check_installed, check_interpreter,
+                                require_reference_or_exit)
 
 import oci
 import oci.core
@@ -111,11 +112,25 @@ def operation(client, method):
                 response=fields["response"], query=query, **({"repeated": repeated} if repeated else {}))
 
 
-def store():
-    require_reference_or_exit(distributions=("oci",))
+def store(output=None, versions=None):
+    """Write the manual-route operations record.
+
+    The default is the accepted corpus under the pinned reference.
+    ``versions`` (an explicit candidate pair) plus ``output`` stage
+    the same record for a not-yet-accepted candidate instead; the
+    candidate gate runs before anything is written.
+    """
+    if versions is None:
+        require_reference_or_exit(distributions=("oci",))
+    else:
+        check_interpreter(versions)
+        check_installed(versions, distributions=("oci",))
     data = {key: operation(*args) for key, args in ENABLED.items()}
-    out = Path(__file__).resolve().parents[1] / "data/operations.json"
+    out = (Path(output) if output is not None else
+           Path(__file__).resolve().parents[1] / "data/operations.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return data
 
 
 if __name__ == "__main__":

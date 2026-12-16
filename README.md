@@ -241,4 +241,44 @@ automatically. Already-extracted parameter inventories can be
 compared without running either environment via
 `--accepted-parameters` / `--candidate-parameters`.
 
+Stage candidate operation and fixture regeneration for the affected
+commands from those two diffs, without overwriting the accepted
+corpus, with:
+
+```sh
+python3 scripts/candidate_generation.py --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z>
+```
+
+It re-checks the candidate's recorded ready metadata, reconciles the
+inventory and option diffs under `target/inventory-diff/` and
+`target/option-diff/` (override with `--inventory-diff` /
+`--option-diff`), re-extracts the candidate inventory (its digest
+must match the inventory diff), and runs the existing generators
+under the candidate's explicit `bin/python` into a disposable
+staging directory (default
+`target/candidate-generation/<accepted>-vs-<candidate>/staging`):
+operation-plus-fixture capture and publication for added, rerouted
+and option-changed generated commands, plus parameters, help and
+template shared records for every affected service. Staged files
+mirror the accepted layout as full merged replacements, so they
+diff directly against the accepted tree; untouched records are
+carried byte-for-byte. Manual routes (`data/custom-routes.txt`,
+`data/operations.json`) are kept separate for manual review,
+unsupported generation paths (custom callbacks outside the manual
+routes, unsupported verbs, the custom queue, hand-written manifest
+cases, Rust dispatch) are reported with gap records where the
+corpus records them, and removals list every dependent shared
+record in `staging/manifest.json` (schema version 1, explicit
+accepted/candidate version and environment metadata, per-command
+change records, staged file digests and operation-to-case
+correspondence). Staging is all-or-nothing: a generator failure
+discards the temporary directory, leaves the tracked tree and any
+existing destination untouched and exits 2, and partial output
+without a complete manifest is rejected by
+`--verify-staging <dir>`. Repeat generation into a second directory
+and check determinism with `--compare-staging <a> <b>` (normalized
+digests). Nothing is published in place, no baseline is replaced
+and no live service is contacted; accepting a candidate remains a
+separate reviewed upgrade.
+
 Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header, and its `network vcn create` exchange is recorded as a body regression. The recorded exchanges now run in the Rust parity suite. Omit `--command` to sample the GET corpus (seeded sampling is unchanged) plus the body operation, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--record`, the report also carries the normalized requests and results of every invocation, so a fixed seed can be run twice and the reports compared byte for byte. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`; staging is never automatic promotion. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI. String response fields beyond the recorded reply are not synthesized, because they may be enums whose allowed values the modeled data does not carry.

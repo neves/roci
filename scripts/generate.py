@@ -1210,6 +1210,23 @@ def batch(entry):
     return output
 
 
+def eligible(row, custom):
+    """Whether the generator attempts this inventory row.
+
+    Manual ``operations.ENABLED`` routes, custom callbacks outside
+    ``data/custom-routes.txt`` and generated rows without a supported
+    verb are never attempted; candidate staging reports them as
+    manual or unsupported instead of silently skipping them.
+    """
+    if row["command"] in operations.ENABLED:
+        return False
+    if row["kind"] == "custom" and row["command"] not in custom:
+        return False
+    if row["kind"] == "generated" and row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
+        return False
+    return True
+
+
 def main():
     require_reference_or_exit()
     tasks = defaultdict(list)
@@ -1218,11 +1235,7 @@ def main():
     results = json.loads(previous.read_text()) if previous.exists() and len(sys.argv) > 1 else {}
     with (ROOT / "data/inventory.tsv").open() as file:
         for row in csv.DictReader(file, delimiter="\t"):
-            if row["command"] in operations.ENABLED:
-                continue
-            if row["kind"] == "custom" and row["command"] not in custom:
-                continue
-            if row["kind"] == "generated" and row["verb"] not in ("GET", "HEAD", "DELETE", "POST", "PUT", "PATCH"):
+            if not eligible(row, custom):
                 continue
             service = row["command"].split()[0]
             if len(sys.argv) == 1 or service in sys.argv[1:]:
