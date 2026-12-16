@@ -1,0 +1,94 @@
+name: Upstream OCI CLI check
+
+# Read-only scheduled detection of a newer upstream OCI CLI release.
+# This workflow never opens a proposal and never modifies the
+# accepted pins in reference-versions.json; it only reports. The
+# last successfully reported candidate identity lives in the Actions
+# cache, separate from the pins, so an identical candidate is
+# announced once. See the README development section for how to
+# inspect the latest run and retry a failed one.
+on:
+  schedule:
+    # Daily, off the top of the hour to avoid schedule congestion.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      renotify:
+        description: Announce the candidate even if it was already reported
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time so two runs cannot race the state cache; a
+# queued run is not cancelled, it observes the saved state.
+concurrency:
+  group: upstream-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Restore the most recent state saved by a successful run.
+      # The key is unique per run attempt, so restore-keys selects
+      # the latest entry; the save step below writes this run's
+      # key. Cache scope is the branch: scheduled runs and manual
+      # dispatches on the default branch share state, a dispatch
+      # from another branch restores the default branch's state
+      # but cannot overwrite it.
+      - name: Restore last reported candidate state
+        uses: actions/cache/restore@v4
+        with:
+          path: .upstream-state
+          key: upstream-check-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            upstream-check-state-
+
+      # All decision logic (notice vs duplicate vs failure, and
+      # when state may advance) is in the script so it is tested
+      # locally with recorded metadata. It exits non-zero only
+      # when detection failed, keeping detector errors visible as
+      # a red run; a new candidate is a notice on a green run.
+      - name: Detect upstream release and report
+        id: check
+        env:
+          RENOTIFY: ${{ inputs.renotify }}
+        run: |
+          args=(
+            --state-file .upstream-state/state.json
+            --report-dir upstream-report
+            --timeout 15
+          )
+          if [[ "$RENOTIFY" = "true" ]]; then
+            args+=(--renotify)
+          fi
+          python3 scripts/upstream_schedule.py "${args[@]}"
+
+      # Save state only after successful detection: the script
+      # writes the state file only then, and this step is skipped
+      # when the check step failed, so a failed discovery never
+      # advances the last successfully reported candidate.
+      - name: Save last reported candidate state
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .upstream-state
+          key: upstream-check-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # The latest output stays inspectable even when detection
+      # failed; retention bounds the history.
+      - name: Upload upstream check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: upstream-report/
+          if-no-files-found: warn
+          retention-days: 30

@@ -135,6 +135,8 @@ Run the [Release workflow](.github/workflows/release.yml) manually to build and 
 
 Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew or Scoop check if that channel points to a newer release.
 
+The [Upstream OCI CLI check workflow](.github/workflows/upstream-check.yml) runs `scripts/upstream_check.py` daily and on manual dispatch to report a newer upstream OCI CLI release without installing anything, opening a proposal or modifying the accepted pins in `reference-versions.json`. To inspect the latest output, open the workflow's most recent run in the Actions tab: the run summary states the status, accepted pin and candidate, and the run's `upstream-check-*` artifact (kept for 30 days) contains the full detector result (`result.json`) and summary (`summary.md`). A candidate is announced with a notice annotation only the first time its identity is reported; identical repeats are marked suppressed in the summary, because the last successfully reported candidate identity is kept in the Actions cache, separate from the pins. If that cache is evicted, a candidate may be announced once more. A red run means detection itself failed (for example PyPI was unreachable); it never advances the reported candidate, so retry with **Run workflow** on the default branch, or re-run the failed run, once the cause is gone. Dispatching with the `renotify` input re-announces the current candidate on demand.
+
 See the [upstream notice](data/NOTICE) for the embedded OCI command data.
 
 ### Differential fuzzing

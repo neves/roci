@@ -15,6 +15,7 @@ on:
       - 'rust-toolchain'
       - 'rust-toolchain.toml'
       - '.github/workflows/check.yml'
+      - '.github/workflows/upstream-check.yml'
       - '!**/*.md'
       - '!data/NOTICE'
   pull_request:
@@ -31,6 +32,7 @@ on:
       - 'rust-toolchain'
       - 'rust-toolchain.toml'
       - '.github/workflows/check.yml'
+      - '.github/workflows/upstream-check.yml'
       - '!**/*.md'
       - '!data/NOTICE'
 permissions:
