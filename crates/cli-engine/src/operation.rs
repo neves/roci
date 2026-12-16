@@ -141,6 +141,27 @@ impl Operation {
     }
 }
 
+/// Render one Rover workload with the SDK model's fields, filling
+/// absent values with null like the pinned CLI.
+fn rover_workload(item: &serde_json::Value) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    for (wire, field) in [
+        ("name", "name"),
+        ("compartmentId", "compartment-id"),
+        ("id", "id"),
+        ("size", "size"),
+        ("objectCount", "object-count"),
+        ("prefix", "prefix"),
+        ("rangeStart", "range-start"),
+        ("rangeEnd", "range-end"),
+        ("workloadType", "workload-type"),
+        ("workRequestId", "work-request-id"),
+    ] {
+        object.insert(field.into(), item[wire].clone());
+    }
+    object.into()
+}
+
 pub fn registry() -> HashMap<&'static str, Operation> {
     serde_json::from_str(include_str!("../../../data/operations.json"))
         .expect("validated operation metadata")
@@ -165,6 +186,11 @@ impl Operation {
             }
             if kind == "AbstractFrequencyDetails" && !value.is_null() {
                 value = crate::data_integration::frequency_details(&value)?;
+            }
+            if kind == "list[RoverWorkload]" {
+                if let Some(items) = value.as_array() {
+                    value = items.iter().map(rover_workload).collect();
+                }
             }
             if let ("datetime", Some(s)) = (kind, value.as_str()) {
                 let date = DateTime::parse_from_rfc3339(s).map_err(|_| {

@@ -3152,10 +3152,13 @@ fn rover_node_add_workload_reads_then_updates_with_bucket_details() {
 #[test]
 fn rover_node_add_workload_image_validation_matches_recorded_cases() {
     // Captured from the pinned reference against loopback fixtures:
-    // IMAGE validation runs after the node read, before any export or
-    // node mutation, and BUCKET cases replay alongside it.
+    // IMAGE validation after the node read, image resolution, export
+    // and the final node update, with BUCKET cases alongside. The
+    // reference sends Compute calls to the regional iaas host even
+    // with an explicit endpoint; replay sends them to the fixture
+    // endpoint, as with work-request polling.
     let cases: Vec<Case> = serde_json::from_str(include_str!("rover-add-workload.json")).unwrap();
-    assert_eq!(cases.len(), 20);
+    assert_eq!(cases.len(), 52);
     for case in &cases {
         check(case).unwrap();
     }

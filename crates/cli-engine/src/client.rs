@@ -45,6 +45,41 @@ pub enum VnicsAdvance {
     },
 }
 
+/// One completed step of the Rover `node add-workload` callback: the
+/// node read, the Compute image lookup, or the image export. The raw
+/// reply text accompanies the decoded data because the callback
+/// distinguishes an explicit JSON `null` reply from an empty object.
+pub enum RoverEvent {
+    Node {
+        data: serde_json::Value,
+        raw: String,
+    },
+    Image {
+        data: serde_json::Value,
+        raw: String,
+    },
+    Export {
+        work_request_id: Option<String>,
+    },
+}
+
+/// Next step of the Rover `node add-workload` callback. The image
+/// lookup and export run against the Compute service; the update
+/// returns to the Rover service with the prepared body.
+pub enum RoverAdvance {
+    ImageLookup,
+    Export { body: Vec<u8> },
+    Update { body: Vec<u8> },
+}
+
+/// Which Rover callback step the next request belongs to.
+enum RoverStep {
+    Node,
+    Image,
+    Export,
+    Update,
+}
+
 /// Context handed to the caller-owned transfer implementation.
 pub struct TransferContext<'a> {
     pub agent: ureq::Agent,
@@ -76,6 +111,7 @@ pub trait ExecutionHooks: Sync {
     type Preflight;
     type Cache;
     type Vnics;
+    type Rover;
 
     fn is_copy(&self, op: &Operation) -> bool;
     fn validate_copy(&self, op: &Operation, args: &crate::parameters::Values) -> Result<()>;
@@ -172,14 +208,12 @@ pub trait ExecutionHooks: Sync {
         data: serde_json::Value,
     ) -> Result<VnicsAdvance>;
     fn vnics_not_found(&self, state: &mut Self::Vnics) -> Result<VnicsAdvance>;
-    fn rover_node_lookup(&self, op: &Operation) -> Option<Operation>;
-    fn rover_update_body(
+    fn rover_start(
         &self,
-        operation: &Operation,
+        op: &Operation,
         args: &crate::parameters::Values,
-        params: &mut crate::parameters::Values,
-        data: &serde_json::Value,
-    ) -> Result<Vec<u8>>;
+    ) -> Option<(Self::Rover, Operation)>;
+    fn rover_advance(&self, state: &mut Self::Rover, event: RoverEvent) -> Result<RoverAdvance>;
 
     fn cache_new(&self, config: Option<&str>, scope: serde_json::Value) -> Option<Self::Cache>;
     fn cache_apply_defaults(
@@ -598,9 +632,34 @@ pub fn execute<H: ExecutionHooks>(
     }
     let mut vnics = hooks.vnics_start(canonical, &params);
     let mut fetching_vnic = false;
-    let rover_node_read = hooks.rover_node_lookup(op);
-    let mut lookup_rover_node = rover_node_read.is_some();
-    if let Some(lookup) = &rover_node_read {
+    // Rover `node add-workload` runs a caller-owned callback: read the
+    // node, optionally resolve and export a Compute image, then update
+    // the node. The Rover origin is restored for the update; an
+    // explicit endpoint also receives the Compute calls, matching the
+    // work-request polling convention in `endpoint::for_poll`.
+    let (mut rover_state, rover_operation) = match hooks.rover_start(op, args) {
+        Some((state, lookup)) => (Some(state), Some(lookup)),
+        None => (None, None),
+    };
+    let mut rover = if rover_operation.is_some() {
+        Some(RoverStep::Node)
+    } else {
+        None
+    };
+    let rover_url = url.clone();
+    // The Compute operations are resolved once so the loop can borrow
+    // each step's operation without replacing it.
+    let rover_image = if rover.is_some() {
+        crate::operation::generated("compute image get")
+    } else {
+        None
+    };
+    let rover_export = if rover.is_some() {
+        crate::operation::generated("compute image export to-object-uri")
+    } else {
+        None
+    };
+    if let Some(lookup) = &rover_operation {
         op = lookup;
     }
     // The request target uses the remote name, while the upload reads the original path.
@@ -676,7 +735,10 @@ pub fn execute<H: ExecutionHooks>(
                 key: Box::new(principal.key),
             })
         };
-        let response = match sender.send(
+        // The pinned Rover callback converts every image-lookup
+        // failure into the same UsageError.
+        let image_lookup = matches!(rover, Some(RoverStep::Image));
+        let outcome = sender.send(
             &attempt::Request {
                 method,
                 url: &url,
@@ -705,7 +767,9 @@ pub fn execute<H: ExecutionHooks>(
             },
             &mut signer,
             &refresh,
-        )? {
+        );
+        let outcome = outcome.map_err(|error| image_lookup_error(image_lookup, error))?;
+        let response = match outcome {
             attempt::Outcome::Response(response) => *response,
             attempt::Outcome::AcceptedNotFound => {
                 if !fetching_vnic {
@@ -725,6 +789,9 @@ pub fn execute<H: ExecutionHooks>(
                 continue;
             }
             attempt::Outcome::Failed(err) => {
+                if image_lookup {
+                    return Err("UsageError: Image not authorized or not found".into());
+                }
                 if let Some(parameter) =
                     namespace_parameter.filter(|parameter| *parameter != "destination_namespace")
                 {
@@ -753,6 +820,7 @@ pub fn execute<H: ExecutionHooks>(
             }
         };
         if !(response.status() == 200
+            || (rover.is_some() && (200..300).contains(&response.status()))
             || ((object_restore || object_reencrypt || object_copy || op.render_response_headers)
                 && (200..300).contains(&response.status()))
             || (response.status() == 204
@@ -760,7 +828,10 @@ pub fn execute<H: ExecutionHooks>(
                     || matches!(op.response, crate::operation::Response::Empty)))
             || (stream && !head && response.status() == 206))
         {
-            return Err(format!("unexpected HTTP status {}", response.status()).into());
+            return Err(image_lookup_error(
+                image_lookup,
+                format!("unexpected HTTP status {}", response.status()).into(),
+            ));
         }
         if object_reencrypt && !lookup_namespace {
             return crate::output::write_envelope(
@@ -834,7 +905,11 @@ pub fn execute<H: ExecutionHooks>(
             .header("opc-next-page")
             .filter(|token| !object_versions || !token.is_empty())
             .map(str::to_owned);
-        let mut data = read_body(response.into_reader()).and_then(|text| op.decode(text))?;
+        let raw = read_body(&mut response.into_reader())
+            .map_err(|e| image_lookup_error(image_lookup, e))?;
+        let mut data = op
+            .decode(raw.clone())
+            .map_err(|e| image_lookup_error(image_lookup, e))?;
         if lookup_instance_compartment {
             hooks.set_instance_compartment(&mut params, &data);
             lookup_instance_compartment = false;
@@ -877,13 +952,49 @@ pub fn execute<H: ExecutionHooks>(
             op = operation;
             continue;
         }
-        if lookup_rover_node {
-            body = Some(hooks.rover_update_body(operation, args, &mut params, &data)?);
-            pre_request_stdout = operation
-                .pre_request_stdout_if_empty
-                .map(|(_, message)| message);
-            lookup_rover_node = false;
-            op = operation;
+        let rover_event = if matches!(rover, Some(RoverStep::Node)) {
+            Some(RoverEvent::Node {
+                data: data.clone(),
+                raw: raw.clone(),
+            })
+        } else if matches!(rover, Some(RoverStep::Image)) {
+            Some(RoverEvent::Image {
+                data: data.clone(),
+                raw: raw.clone(),
+            })
+        } else if matches!(rover, Some(RoverStep::Export)) {
+            Some(RoverEvent::Export {
+                work_request_id: work_id.clone(),
+            })
+        } else {
+            None
+        };
+        if let Some(event) = rover_event {
+            let advance =
+                hooks.rover_advance(rover_state.as_mut().expect("Rover callback state"), event)?;
+            match advance {
+                RoverAdvance::ImageLookup => {
+                    let lookup = rover_image.as_ref().expect("Rover image lookup");
+                    url = rover_compute_url(url, resolved_region.as_deref(), opts.routing, lookup);
+                    op = lookup;
+                    body = None;
+                    rover = Some(RoverStep::Image);
+                }
+                RoverAdvance::Export { body: export_body } => {
+                    op = rover_export.as_ref().expect("Rover image export");
+                    body = Some(export_body);
+                    rover = Some(RoverStep::Export);
+                }
+                RoverAdvance::Update { body: update_body } => {
+                    body = Some(update_body);
+                    pre_request_stdout = operation
+                        .pre_request_stdout_if_empty
+                        .map(|(_, message)| message);
+                    url = rover_url.clone();
+                    op = operation;
+                    rover = Some(RoverStep::Update);
+                }
+            }
             continue;
         }
         if !namespace_parameters.is_empty() {
@@ -1125,6 +1236,44 @@ pub fn execute<H: ExecutionHooks>(
     }
 }
 
+/// The pinned Rover callback converts every image-lookup failure
+/// into the same UsageError; other steps keep their error.
+fn image_lookup_error(
+    image_lookup: bool,
+    error: Box<dyn std::error::Error>,
+) -> Box<dyn std::error::Error> {
+    if image_lookup {
+        "UsageError: Image not authorized or not found".into()
+    } else {
+        error
+    }
+}
+
+/// Origin for the Rover callback's Compute calls. The pinned
+/// callback clears the Rover endpoint, so without an explicit
+/// endpoint the Compute domain for the resolved region is used
+/// (`r1` regions use a fixed host); an explicit endpoint also
+/// receives the Compute calls, matching work-request polling.
+fn rover_compute_url(
+    current: url::Url,
+    region: Option<&str>,
+    routing: crate::endpoint::Routing,
+    lookup: &Operation,
+) -> url::Url {
+    let Some(region) = region else {
+        return current;
+    };
+    let origin = if region.split('.').next() == Some("r1") {
+        "https://iaas.r1.oracleiaas.com".to_owned()
+    } else {
+        // The region already routed the Rover request.
+        routing
+            .service(lookup.service, lookup.domain, region, None)
+            .expect("region validated for the Rover request")
+    };
+    crate::endpoint::endpoint(&origin, "/").expect("embedded Compute origin")
+}
+
 /// Apply one `list-vnics` follow-up step: fetch the next VNIC, or
 /// render the collected VNICs and finish.
 fn vnics_step<'a>(
@@ -1163,10 +1312,38 @@ fn vnics_step<'a>(
     }
 }
 
-fn read_body(mut input: impl std::io::Read) -> Result<String> {
-    let mut text = String::new();
-    input.read_to_string(&mut text)?;
-    Ok(text)
+fn read_body(input: &mut dyn std::io::Read) -> Result<String> {
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    String::from_utf8(bytes).map_err(|error| {
+        // The pinned SDK reports the Python decode failure.
+        let bytes = error.as_bytes();
+        let utf8 = error.utf8_error();
+        let position = utf8.valid_up_to();
+        let byte = bytes[position];
+        let message = match utf8.error_len() {
+            None => format!(
+                "UnicodeDecodeError: 'utf-8' codec can't decode bytes in position {}-{}: unexpected end of data",
+                position,
+                bytes.len() - 1
+            ),
+            Some(len)
+                if len > 1
+                    || ((0xc0..=0xf4).contains(&byte)
+                        && bytes
+                            .get(position + 1)
+                            .is_some_and(|next: &u8| !(0x80..=0xbf).contains(next))) =>
+            {
+                format!(
+                    "UnicodeDecodeError: 'utf-8' codec can't decode byte {byte:#04x} in position {position}: invalid continuation byte"
+                )
+            }
+            Some(_) => format!(
+                "UnicodeDecodeError: 'utf-8' codec can't decode byte {byte:#04x} in position {position}: invalid start byte"
+            ),
+        };
+        message.into()
+    })
 }
 
 pub fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
@@ -1188,8 +1365,70 @@ pub fn durations(connect: i64, read: i64) -> Result<(Duration, Duration)> {
 mod tests {
     use super::*;
     #[test]
+    fn rover_image_lookup_failures_share_one_error() {
+        assert_eq!(
+            image_lookup_error(true, "boom".into()).to_string(),
+            "UsageError: Image not authorized or not found"
+        );
+        assert_eq!(image_lookup_error(false, "boom".into()).to_string(), "boom");
+    }
+
+    #[test]
+    fn rover_compute_url_switches_origin_by_region() {
+        let lookup = crate::operation::generated("compute image get").unwrap();
+        let current = crate::endpoint::endpoint("http://127.0.0.1:1234", "/").unwrap();
+        assert_eq!(
+            rover_compute_url(current.clone(), None, Default::default(), &lookup),
+            current
+        );
+        assert_eq!(
+            rover_compute_url(
+                current.clone(),
+                Some("us-ashburn-1"),
+                Default::default(),
+                &lookup
+            )
+            .as_str(),
+            "https://iaas.us-ashburn-1.oraclecloud.com/"
+        );
+        assert_eq!(
+            rover_compute_url(current, Some("r1.example"), Default::default(), &lookup).as_str(),
+            "https://iaas.r1.oracleiaas.com/"
+        );
+    }
+
+    #[test]
     fn failed_reads_are_propagated() {
-        assert!(read_body(&b"\xff"[..]).is_err());
-        assert_eq!(read_body(&b"hello"[..]).unwrap(), "hello");
+        assert_eq!(
+            read_body(&mut &b"\xff"[..]).unwrap_err().to_string(),
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
+        );
+        assert_eq!(
+            read_body(&mut &b"\xc0\x80"[..]).unwrap_err().to_string(),
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xc0 in position 0: invalid start byte"
+        );
+        assert_eq!(
+            read_body(&mut &b"\xe2(\xa1"[..]).unwrap_err().to_string(),
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe2 in position 0: invalid continuation byte"
+        );
+        assert_eq!(
+            read_body(&mut &b"\xe2\x82("[..]).unwrap_err().to_string(),
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe2 in position 0: invalid continuation byte"
+        );
+        assert_eq!(
+            read_body(&mut &b"\xe2\x82"[..]).unwrap_err().to_string(),
+            "UnicodeDecodeError: 'utf-8' codec can't decode bytes in position 0-1: unexpected end of data"
+        );
+        assert_eq!(read_body(&mut &b"hello"[..]).unwrap(), "hello");
+        struct Failing;
+        impl std::io::Read for Failing {
+            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("read failed"))
+            }
+        }
+        assert_eq!(
+            read_body(&mut Failing).unwrap_err().to_string(),
+            "read failed"
+        );
     }
 }

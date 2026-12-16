@@ -31,6 +31,8 @@ pub struct Page {
     method: Option<String>,
     #[serde(default)]
     headers: std::collections::HashMap<String, String>,
+    #[serde(default, rename = "responseHeaders")]
+    response_headers: std::collections::HashMap<String, String>,
     #[serde(default)]
     body: String,
     next: Option<String>,
@@ -275,6 +277,7 @@ pub fn run_with_server(
                         reply: serde_json::Value::Null,
                         method: Some("GET".into()),
                         headers: [("content-type".into(), "application/json".into())].into(),
+                        response_headers: Default::default(),
                         body: String::new(),
                         next: None,
                     };
@@ -417,6 +420,14 @@ pub fn run_with_server(
                     response.add_header(
                         tiny_http::Header::from_bytes("etag", etag.as_bytes()).unwrap(),
                     );
+                }
+                if let Some(page) = page {
+                    for (header, value) in &page.response_headers {
+                        response.add_header(
+                            tiny_http::Header::from_bytes(header.as_bytes(), value.as_bytes())
+                                .unwrap(),
+                        );
+                    }
                 }
                 for (header, value) in &exchange.response_headers {
                     response.add_header(

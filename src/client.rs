@@ -6,8 +6,8 @@
 //! moves, this file goes away.
 
 use roci_cli_engine::client::{
-    CopyStart, ExecutionHooks, Identity, ListingAdvance, NamespaceBind, TransferContext,
-    VnicsAdvance,
+    CopyStart, ExecutionHooks, Identity, ListingAdvance, NamespaceBind, RoverAdvance, RoverEvent,
+    TransferContext, VnicsAdvance,
 };
 use roci_cli_engine::operation::Operation;
 use roci_cli_engine::parameters::Values;
@@ -22,6 +22,7 @@ impl ExecutionHooks for Hooks {
     type Preflight = roci_database::patch::Preflight;
     type Cache = crate::functions::EndpointCache;
     type Vnics = roci_compute::ListVnics;
+    type Rover = crate::rover::add_workload::AddWorkload;
 
     fn is_copy(&self, op: &Operation) -> bool {
         roci_object_storage::copy::Copy::is_copy(op)
@@ -185,17 +186,11 @@ impl ExecutionHooks for Hooks {
     fn vnics_not_found(&self, state: &mut Self::Vnics) -> Result<VnicsAdvance> {
         state.not_found().map_err(Into::into)
     }
-    fn rover_node_lookup(&self, op: &Operation) -> Option<Operation> {
-        crate::rover::add_workload::node_lookup(op)
+    fn rover_start(&self, op: &Operation, args: &Values) -> Option<(Self::Rover, Operation)> {
+        crate::rover::add_workload::start(op, args)
     }
-    fn rover_update_body(
-        &self,
-        operation: &Operation,
-        args: &Values,
-        params: &mut Values,
-        data: &serde_json::Value,
-    ) -> Result<Vec<u8>> {
-        crate::rover::add_workload::update_body(operation, args, params, data)
+    fn rover_advance(&self, state: &mut Self::Rover, event: RoverEvent) -> Result<RoverAdvance> {
+        state.advance(event, &mut crate::rover::add_workload::confirm)
     }
     fn cache_new(&self, config: Option<&str>, scope: serde_json::Value) -> Option<Self::Cache> {
         crate::functions::EndpointCache::new(config, scope)

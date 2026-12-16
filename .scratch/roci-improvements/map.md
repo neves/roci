@@ -36,7 +36,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [19 — Generate individual compatibility tickets](issues/19-gap-tickets.md) | Tooling | 18 | — [Answer](issues/19-gap-tickets.md#answer) |
 | [20 — Implement Compute list-vnics](issues/20-compute-vnics.md) | Compatibility | None | — [Answer](issues/20-compute-vnics.md#answer) |
 | [21 — Implement Rover IMAGE workload validation](issues/21-rover-image-validation.md) | Compatibility | None | — [Answer](issues/21-rover-image-validation.md#answer) |
-| [22 — Implement Rover IMAGE workload execution](issues/22-rover-image-execution.md) | Compatibility | 21 | — | — |
+| [22 — Implement Rover IMAGE workload execution](issues/22-rover-image-execution.md) | Compatibility | 21 | — [Answer](issues/22-rover-image-execution.md#answer) |
 | [23 — Implement Object Storage bucket-empty behavior](issues/23-bucket-empty.md) | Compatibility | None | — | — |
 | [24 — Expand unsupported-input parity testing](issues/24-invalid-inputs.md) | Compatibility | None | — | — |
 | [25 — Expand differential fuzzing beyond GET](issues/25-body-fuzzing.md) | Testing | None | — | — |

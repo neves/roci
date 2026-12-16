@@ -515,5 +515,1845 @@
     "stdout": "",
     "stderr": "Usage: oci rover node add-workload [OPTIONS]\n\nError: Missing option(s) --node-id.\n",
     "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-success-empty",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-success-multi-workloads",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "prior-bucket",
+            "name": "prior-bucket",
+            "compartmentId": "prior-compartment",
+            "prefix": "p-",
+            "rangeStart": "a",
+            "rangeEnd": "z",
+            "objectCount": "42",
+            "size": "999"
+          },
+          {
+            "workloadType": "IMAGE",
+            "id": "ocid1.image.oc1.iad.priorimage",
+            "name": "PriorImage",
+            "compartmentId": "prior-image-compartment",
+            "size": "54321",
+            "workRequestId": "wr-prior"
+          }
+        ]
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}, {\"name\": \"prior-bucket\", \"compartmentId\": \"prior-compartment\", \"id\": \"prior-bucket\", \"size\": \"999\", \"objectCount\": \"42\", \"prefix\": \"p-\", \"rangeStart\": \"a\", \"rangeEnd\": \"z\", \"workloadType\": \"BUCKET\"}, {\"name\": \"PriorImage\", \"compartmentId\": \"prior-image-compartment\", \"id\": \"ocid1.image.oc1.iad.priorimage\", \"size\": \"54321\", \"workloadType\": \"IMAGE\", \"workRequestId\": \"wr-prior\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-success-no-workloads-key",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/"
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-duplicate",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": [
+          {
+            "workloadType": "IMAGE",
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "name": "Dup"
+          }
+        ]
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Workload with ocid1.image.oc1.iad.exampleimage is already attached\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-lookup-not-found",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "code": "NotAuthorizedOrNotFound",
+            "message": "fixture error message"
+          },
+          "status": 404
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-export-failed",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "code": "InvalidParameter",
+            "message": "export denied"
+          },
+          "status": 400,
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"InvalidParameter\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"export denied\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"export_image\",\n    \"request_endpoint\": \"POST {url}/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export\",\n    \"status\": 400,\n    \"target_service\": \"compute\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-export-no-work-request-id",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "KeyError: 'opc-work-request-id'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-update-failed",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "code": "InvalidParameter",
+            "message": "update denied"
+          },
+          "status": 400,
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"InvalidParameter\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"update denied\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"update_rover_node\",\n    \"request_endpoint\": \"PUT {url}/20201210/roverNodes/node-1\",\n    \"status\": 400,\n    \"target_service\": \"rover_node\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-prompt-accept",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage"
+    ],
+    "stdin": "y\ny\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: WARNING: Updates to customer-shipping-address and node-workloads and freeform-tags and defined-tags and system-tags will replace any existing values. Are you sure you want to continue? [y/N]: {\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-prompt-decline",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage"
+    ],
+    "stdin": "n\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: Aborting workload selection for Rover Cluster\n",
+    "stderr": "Abort: \n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-prompt-decline-update",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage"
+    ],
+    "stdin": "y\nn\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: WARNING: Updates to customer-shipping-address and node-workloads and freeform-tags and defined-tags and system-tags will replace any existing values. Are you sure you want to continue? [y/N]: ",
+    "stderr": "Abort: \n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-prompt-eof",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage"
+    ],
+    "stdin": "",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: ",
+    "stderr": "Abort: \n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-prompt-invalid-then-accept",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage"
+    ],
+    "stdin": "maybe\ny\ny\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: Error: invalid input\n\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"image-compartment\",\n    \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n    \"name\": \"MyImage01\",\n    \"size\": 12345,\n    \"workloadType\": \"IMAGE\"\n  }\n]\u001b[0m [y/N]: WARNING: Updates to customer-shipping-address and node-workloads and freeform-tags and defined-tags and system-tags will replace any existing values. Are you sure you want to continue? [y/N]: {\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-no-export-par",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "TypeError: unsupported operand type(s) for +: 'NoneType' and 'str'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-no-display-name",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "AttributeError: 'NoneType' object has no attribute 'replace'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-bare",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "displayName": "Bare"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/Bare_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"Bare\", \"size\": null, \"compartmentId\": null, \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-extra-options-ignored",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "image",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--bucket-name",
+      "ignored",
+      "--prefix",
+      "x",
+      "--range-start",
+      "a",
+      "--range-end",
+      "z",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-no-node-compartment",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-lookup-null",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": null
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-node-null",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": null,
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "AttributeError: 'NoneType' object has no attribute 'image_export_par'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-existing-numeric-size",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "b1",
+            "name": "b1",
+            "size": 999,
+            "objectCount": 42,
+            "prefix": null,
+            "unknownField": "x",
+            "workRequestId": null
+          },
+          {
+            "id": "only-id"
+          },
+          {}
+        ]
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "TypeError: Field nodeWorkloads[*].size with value 999 was expected to be of type str but was of type int\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-existing-unknown-null-fields",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "b1",
+            "name": "b1",
+            "prefix": null,
+            "unknownField": "x",
+            "workRequestId": null
+          },
+          {
+            "id": "only-id"
+          },
+          {}
+        ]
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}, {\"name\": \"b1\", \"id\": \"b1\", \"workloadType\": \"BUCKET\"}, {\"id\": \"only-id\"}, {}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-size-string",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": "12345",
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          }
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-image-size-alpha",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": "abc",
+            "operatingSystem": "Oracle Linux"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-duplicate",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "prior-bucket",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": [
+          {
+            "workloadType": "BUCKET",
+            "id": "prior-bucket",
+            "name": "prior-bucket",
+            "compartmentId": "prior-compartment",
+            "prefix": "p-",
+            "rangeStart": "a",
+            "rangeEnd": "z",
+            "objectCount": "42",
+            "size": "999"
+          },
+          {
+            "workloadType": "IMAGE",
+            "id": "ocid1.image.oc1.iad.priorimage",
+            "name": "PriorImage",
+            "compartmentId": "prior-image-compartment",
+            "size": "54321",
+            "workRequestId": "wr-prior"
+          }
+        ]
+      }
+    },
+    "stdout": "",
+    "stderr": "UsageError: Workload with prior-bucket is already attached\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-prompt-accept",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt"
+    ],
+    "stdin": "y\ny\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": []
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"BUCKET\", \"id\": \"bkt\", \"name\": \"bkt\", \"compartmentId\": \"example-compartment\", \"prefix\": null, \"rangeStart\": null, \"rangeEnd\": null}]}"
+        }
+      ]
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"example-compartment\",\n    \"id\": \"bkt\",\n    \"name\": \"bkt\",\n    \"prefix\": null,\n    \"rangeEnd\": null,\n    \"rangeStart\": null,\n    \"workloadType\": \"BUCKET\"\n  }\n]\u001b[0m [y/N]: WARNING: Updates to customer-shipping-address and node-workloads and freeform-tags and defined-tags and system-tags will replace any existing values. Are you sure you want to continue? [y/N]: {\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "rover-node-add-workload-bucket-prompt-decline",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt"
+    ],
+    "stdin": "n\n",
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      }
+    },
+    "stdout": "\u001b[33mWould you like to submit the following workload information ? [\n  {\n    \"compartmentId\": \"example-compartment\",\n    \"id\": \"bkt\",\n    \"name\": \"bkt\",\n    \"prefix\": null,\n    \"rangeEnd\": null,\n    \"rangeStart\": null,\n    \"workloadType\": \"BUCKET\"\n  }\n]\u001b[0m [y/N]: Aborting workload selection for Rover Cluster\n",
+    "stderr": "Abort: \n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-node-null",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": null
+    },
+    "stdout": "",
+    "stderr": "AttributeError: 'NoneType' object has no attribute 'compartment_id'\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-lookup-redirect",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "status": 302
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-lookup-bad-datetime",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux",
+            "timeCreated": "not-a-date"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "UsageError: Image not authorized or not found\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-bucket-node-invalid-utf8",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "BUCKET",
+      "--bucket-name",
+      "bkt",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {},
+      "binary": [
+        255,
+        254,
+        123,
+        125
+      ],
+      "preflight": false
+    },
+    "stdout": "",
+    "stderr": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n",
+    "exitCode": 1
+  },
+  {
+    "id": "rover-node-add-workload-image-export-201",
+    "argv": [
+      "rover",
+      "node",
+      "add-workload",
+      "--node-id",
+      "node-1",
+      "--type",
+      "IMAGE",
+      "--image-id",
+      "ocid1.image.oc1.iad.exampleimage",
+      "--force"
+    ],
+    "request": {
+      "path": "/20201210/roverNodes/node-1",
+      "reply": {
+        "id": "node-1",
+        "compartmentId": "example-compartment",
+        "displayName": "node-one",
+        "lifecycleState": "ACTIVE",
+        "imageExportPar": "https://example.invalid/par/",
+        "nodeWorkloads": []
+      },
+      "pages": [
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage",
+          "method": "GET",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          }
+        },
+        {
+          "path": "/20160918/images/ocid1.image.oc1.iad.exampleimage/actions/export",
+          "method": "POST",
+          "reply": {
+            "id": "ocid1.image.oc1.iad.exampleimage",
+            "compartmentId": "image-compartment",
+            "displayName": "My Image 01",
+            "lifecycleState": "AVAILABLE",
+            "sizeInMBs": 12345,
+            "operatingSystem": "Oracle Linux"
+          },
+          "body": "{\"destinationType\": \"objectStorageUri\", \"destinationUri\": \"https://example.invalid/par/MyImage01_ocid1.image.oc1.iad.exampleimage.oci\"}",
+          "responseHeaders": {
+            "opc-work-request-id": "wr-export-1"
+          },
+          "status": 201
+        },
+        {
+          "path": "/20201210/roverNodes/node-1",
+          "method": "PUT",
+          "reply": {
+            "id": "node-1",
+            "compartmentId": "example-compartment",
+            "displayName": "node-one",
+            "lifecycleState": "ACTIVE",
+            "imageExportPar": "https://example.invalid/par/",
+            "nodeWorkloads": [
+              {
+                "workloadType": "IMAGE",
+                "id": "ocid1.image.oc1.iad.exampleimage",
+                "name": "MyImage01"
+              }
+            ]
+          },
+          "body": "{\"nodeWorkloads\": [{\"workloadType\": \"IMAGE\", \"id\": \"ocid1.image.oc1.iad.exampleimage\", \"name\": \"MyImage01\", \"size\": 12345, \"compartmentId\": \"image-compartment\", \"workRequestId\": \"wr-export-1\"}]}"
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": {\n    \"cert-compartment-id\": null,\n    \"cert-key-algorithm\": null,\n    \"cert-signature-algorithm\": null,\n    \"certificate-authority-id\": null,\n    \"certificate-id\": null,\n    \"certificate-version-number\": null,\n    \"cluster-id\": null,\n    \"common-name\": null,\n    \"compartment-id\": \"example-compartment\",\n    \"customer-shipping-address\": null,\n    \"data-validation-code\": null,\n    \"defined-tags\": null,\n    \"delivery-tracking-info\": null,\n    \"display-name\": \"node-one\",\n    \"enclosure-type\": null,\n    \"freeform-tags\": null,\n    \"id\": \"node-1\",\n    \"image-export-par\": \"https://example.invalid/par/\",\n    \"import-compartment-id\": null,\n    \"import-file-bucket\": null,\n    \"is-import-requested\": null,\n    \"lifecycle-state\": \"ACTIVE\",\n    \"lifecycle-state-details\": null,\n    \"master-key-id\": null,\n    \"node-type\": null,\n    \"node-workloads\": [\n      {\n        \"compartment-id\": null,\n        \"id\": \"ocid1.image.oc1.iad.exampleimage\",\n        \"name\": \"MyImage01\",\n        \"object-count\": null,\n        \"prefix\": null,\n        \"range-end\": null,\n        \"range-start\": null,\n        \"size\": null,\n        \"work-request-id\": null,\n        \"workload-type\": \"IMAGE\"\n      }\n    ],\n    \"oracle-shipping-tracking-url\": null,\n    \"point-of-contact\": null,\n    \"point-of-contact-phone-number\": null,\n    \"public-key\": null,\n    \"return-shipping-label-uri\": null,\n    \"serial-number\": null,\n    \"shape\": null,\n    \"shipping-preference\": null,\n    \"shipping-vendor\": null,\n    \"super-user-password\": null,\n    \"system-tags\": null,\n    \"tags\": null,\n    \"time-cert-validity-end\": null,\n    \"time-created\": null,\n    \"time-customer-receieved\": null,\n    \"time-customer-returned\": null,\n    \"time-pickup-expected\": null,\n    \"time-return-window-ends\": null,\n    \"time-return-window-starts\": null,\n    \"unlock-passphrase\": null\n  }\n}\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]
