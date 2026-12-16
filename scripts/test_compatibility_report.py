@@ -7,6 +7,7 @@ import unittest
 from compatibility_report import (
     ReportError,
     anchor,
+    ci_summary,
     percent,
     render_markdown,
     service_summary,
@@ -97,6 +98,13 @@ class ServiceSummaryTest(unittest.TestCase):
         with self.assertRaises(ReportError):
             validate_report(report)
 
+    def test_failed_engine_entry_is_valid(self):
+        report = fixture(status="failed")
+        report["entries"][-1]["classification"] = "failed"
+        report["totals"]["engine_features"] = 0
+        # Leaf failed total excludes the failed engine feature.
+        validate_report(report)
+
     def test_rejects_unreconciled_totals(self):
         report = fixture()
         report["totals"]["verified"] = 3
@@ -152,6 +160,23 @@ class MarkdownTest(unittest.TestCase):
         report["entries"][3]["key"] = "gamma a|b [x] get"
         text = render_markdown(report)
         self.assertIn(r"gamma a\|b \[x\] get", text)
+
+
+class CiSummaryTest(unittest.TestCase):
+    def test_missing_malformed_and_passed(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            text = ci_summary(directory)
+            self.assertIn("No compatibility report was produced", text)
+            Path(directory, "parity-report.json").write_text("{bad")
+            self.assertIn("unusable", ci_summary(directory))
+            Path(directory, "parity-report.json").write_text(json.dumps(fixture()))
+            text = ci_summary(directory)
+            self.assertIn("passed", text)
+            self.assertIn("2 verified", text)
 
 
 if __name__ == "__main__":

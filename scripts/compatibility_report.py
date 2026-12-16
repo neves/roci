@@ -74,8 +74,12 @@ def validate_report(report):
                 f"unknown classification for {key!r}: "
                 f"{entry.get('classification')!r}"
             )
-        if entry["kind"] == "engine" and entry["classification"] != "engine":
-            raise ReportError(f"engine entry {key!r} is not classified engine")
+        if entry["kind"] == "engine" and entry["classification"] in {
+            "verified",
+            "missing",
+            "error-only",
+        }:
+            raise ReportError(f"engine entry {key!r} misclassified")
         if entry["kind"] != "engine" and entry["classification"] == "engine":
             raise ReportError(f"leaf entry {key!r} classified as engine")
         cases = entry.get("cases")
@@ -102,7 +106,12 @@ def validate_report(report):
         ("failed", "failed"),
         ("engine_features", "engine"),
     ]:
-        actual = sum(1 for e in entries if e["classification"] == classification)
+        actual = sum(
+            1
+            for e in entries
+            if e["classification"] == classification
+            and (classification == "engine" or e["kind"] != "engine")
+        )
         if totals.get(field) != actual:
             raise ReportError(
                 f"totals.{field} does not reconcile: {totals.get(field)} != {actual}"
@@ -269,6 +278,36 @@ def render_markdown(report, known_differences="docs/compatibility.md#known-diffe
     return "\n".join(lines).rstrip() + "\n"
 
 
+def ci_summary(directory):
+    """Short job-summary Markdown. A missing or malformed report is a
+    visible diagnostic, never a reused older file, and this function
+    does not mask the original replay failure (callers keep its status).
+    """
+    import os
+
+    path = os.path.join(directory, "parity-report.json")
+    if not os.path.isfile(path):
+        return (
+            "## Compatibility\n\n"
+            "> **No compatibility report was produced.** The replay may have "
+            "failed before reporting; see the job log.\n"
+        )
+    try:
+        report = load_report(path)
+    except ReportError as error:
+        return f"## Compatibility\n\n> **Compatibility report unusable:** {error}\n"
+    totals = report["totals"]
+    return (
+        "## Compatibility\n\n"
+        f"Status **{report['status']}** at `{report.get('tested_revision') or 'unknown'}`: "
+        f"{totals['verified']} verified, {totals['request_only']} request-only, "
+        f"{totals['error_only']} error-only, {totals['missing']} missing, "
+        f"{totals['failed']} failed of {totals['pinned_leaves']} pinned leaves; "
+        f"{totals['cases_passed']}/{totals['cases']} cases passed. "
+        "Download the compatibility artifact for JSON and Markdown detail.\n"
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -283,7 +322,12 @@ def main(argv=None):
         default="docs/compatibility.md#known-differences",
         help="link target for reviewed known differences",
     )
+    ci = sub.add_parser("ci-summary", help="short CI job summary for a report directory")
+    ci.add_argument("directory")
     args = parser.parse_args(argv)
+    if args.command == "ci-summary":
+        sys.stdout.write(ci_summary(args.directory))
+        return 0
     try:
         report = load_report(args.report)
         if args.command == "markdown":

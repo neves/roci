@@ -54,11 +54,27 @@ jobs:
           cargo install cargo-llvm-cov --version 0.9.4 --locked
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
       - name: Verify and measure coverage with only loopback available
+        env:
+          ROCI_COMPATIBILITY_DIR: ${{ github.workspace }}/compatibility-report
+          ROCI_TESTED_REVISION: ${{ github.sha }}
         run: |
           sudo unshare --net bash -ec '
             ip link set lo up
-            exec sudo -H -u "$1" env PATH="$2" bash -e scripts/ci.sh
-          ' _ "$(id -un)" "$PATH"
+            exec sudo -H -u "$1" env PATH="$2" ROCI_COMPATIBILITY_DIR="$3" ROCI_TESTED_REVISION="$4" bash -e scripts/ci.sh
+          ' _ "$(id -un)" "$PATH" "$ROCI_COMPATIBILITY_DIR" "$ROCI_TESTED_REVISION"
+      # Reporting runs even when the replay failed, and never masks the
+      # original status: the summary step only reads the report the
+      # single replay already wrote.
+      - name: Summarize compatibility
+        if: always()
+        run: python3 scripts/compatibility_report.py ci-summary compatibility-report >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-${{ github.sha }}-${{ github.run_attempt }}
+          path: compatibility-report/
+          if-no-files-found: warn
 
   platform-smoke:
     strategy:

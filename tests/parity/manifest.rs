@@ -171,7 +171,13 @@ fn report_json(
         }
     }
     all.sort_by(|a, b| a.key.cmp(&b.key));
-    let count = |class: &str| all.iter().filter(|e| e.classification == class).count();
+    // Leaf totals exclude engine entries (a failed engine feature is
+    // visible in entries and cases_failed, not in leaf counts).
+    let count = |class: &str| {
+        all.iter()
+            .filter(|e| e.classification == class && e.kind != Kind::Engine)
+            .count()
+    };
     let cases: Vec<_> = all.iter().flat_map(|e| &e.cases).collect();
     let cases_failed = cases
         .iter()
@@ -190,7 +196,7 @@ fn report_json(
             "untested": count("untested"),
             "missing": count("missing"),
             "failed": count("failed"),
-            "engine_features": count("engine"),
+            "engine_features": all.iter().filter(|e| e.classification == "engine").count(),
             "cases": cases.len(),
             "cases_passed": cases.len() - cases_failed,
             "cases_failed": cases_failed,
