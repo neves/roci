@@ -29,7 +29,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | --- | --- | --- | --- | --- |
 | [13 — Export machine-readable parity results](issues/13-parity-json.md) | Reporting | None | — [Answer](issues/13-parity-json.md#answer) |
 | [14 — Generate service-level compatibility summaries](issues/14-service-summary.md) | Reporting | 13 | — [Answer](issues/14-service-summary.md#answer) |
-| [15 — Generate a compatibility Markdown report](issues/15-compatibility-markdown.md) | Reporting | 14 | — | — |
+| [15 — Generate a compatibility Markdown report](issues/15-compatibility-markdown.md) | Reporting | 14 | — [Answer](issues/15-compatibility-markdown.md#answer) |
 | [16 — Publish compatibility reports in CI](issues/16-ci-compatibility.md) | CI | 15 | — | — |
 | [17 — Detect compatibility regressions](issues/17-parity-regressions.md) | CI | 13 | — | — |
 | [18 — Generate the unsupported-command backlog](issues/18-gap-inventory.md) | Reporting | 13 | — | — |

@@ -4,7 +4,14 @@
 import copy
 import unittest
 
-from compatibility_report import ReportError, percent, service_summary, validate_report
+from compatibility_report import (
+    ReportError,
+    anchor,
+    percent,
+    render_markdown,
+    service_summary,
+    validate_report,
+)
 
 
 def entry(key, kind, classification, cases=()):
@@ -105,6 +112,46 @@ class ServiceSummaryTest(unittest.TestCase):
         self.assertEqual(percent(2, 3), 66.7)
         self.assertEqual(percent(1, 16), 6.3)  # 6.25 -> 6.3 half-up
         self.assertEqual(percent(0, 0), 0.0)
+
+
+class MarkdownTest(unittest.TestCase):
+    def test_deterministic_bytes_links_and_totals(self):
+        first = render_markdown(fixture())
+        second = render_markdown(fixture())
+        self.assertEqual(first.encode(), second.encode())
+        self.assertIn("abc123", first)
+        self.assertIn("3.98.0", first)
+        self.assertIn("| Pinned leaves | 6 |", first)
+        # Service with no gaps is listed without a gap link.
+        self.assertIn("| beta | 1 |", first)
+        self.assertNotIn("[beta]", first)
+        # Every in-document link resolves to a heading anchor.
+        import re
+
+        headings = {
+            anchor(line.lstrip("# ").strip())
+            for line in first.splitlines()
+            if line.startswith("#")
+        }
+        for target in re.findall(r"\]\(#([^)]+)\)", first):
+            self.assertIn(target, headings)
+        self.assertIn("gamma absent get", first)
+        self.assertIn("known differences", first)
+
+    def test_incomplete_and_unsupported_schema(self):
+        text = render_markdown(fixture(status="incomplete"))
+        self.assertIn("Status: incomplete", text)
+        self.assertIn("not evidence of verified compatibility", text)
+        report = fixture()
+        report["schema_version"] = 2
+        with self.assertRaises(ReportError):
+            validate_report(report)
+
+    def test_escapes_markdown_sensitive_names(self):
+        report = fixture()
+        report["entries"][3]["key"] = "gamma a|b [x] get"
+        text = render_markdown(report)
+        self.assertIn(r"gamma a\|b \[x\] get", text)
 
 
 if __name__ == "__main__":

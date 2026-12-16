@@ -8,6 +8,7 @@ never reruns tests; it only reads saved reports.
 
 import argparse
 import json
+import re
 import sys
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -179,15 +180,120 @@ def service_summary(report):
     }
 
 
+
+def escape_markdown(text):
+    return re.sub(r"([\\`*_\[\]|])", r"\\\1", str(text))
+
+
+def anchor(heading):
+    slug = re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
+    return slug
+
+
+GAP_CLASSIFICATIONS = ("failed", "missing", "untested", "request-only", "error-only")
+
+
+def render_markdown(report, known_differences="docs/compatibility.md#known-differences"):
+    """Render a saved report deterministically: sorted rows, report
+    metadata only, no clock. Generated output stays separate from the
+    manually maintained known-differences explanation, which is linked.
+    """
+    summary = service_summary(report)
+    totals = report["totals"]
+    reference = report.get("reference") or {}
+    lines = ["# Compatibility report", ""]
+    if report["status"] != "passed":
+        lines += [
+            f"> **Status: {report['status']}.** This report is not evidence of "
+            "verified compatibility; missing or failed evidence is listed below.",
+            "",
+        ]
+    else:
+        lines += ["> **Status: passed.**", ""]
+    lines += [
+        f"- Tested revision: `{report.get('tested_revision') or 'unknown'}`",
+        f"- Reference: Oracle OCI CLI {reference.get('oci_cli', 'unknown')} "
+        f"(SDK {reference.get('sdk', 'unknown')}, Python "
+        f"{reference.get('python', 'unknown')})",
+        f"- Reviewed known differences: [compatibility notes]({known_differences})",
+        "",
+        "## Totals",
+        "",
+        "| Result | Leaves |",
+        "| --- | ---: |",
+        f"| Pinned leaves | {totals['pinned_leaves']} |",
+        f"| Verified | {totals['verified']} |",
+        f"| Request-only | {totals['request_only']} |",
+        f"| Error-only | {totals['error_only']} |",
+        f"| Untested | {totals['untested']} |",
+        f"| Missing | {totals['missing']} |",
+        f"| Failed | {totals['failed']} |",
+        f"| Engine features | {totals['engine_features']} |",
+        f"| Cases passed | {totals['cases_passed']} of {totals['cases']} |",
+        "",
+        "Verified counts leaves with at least one full recorded case; it does "
+        "not imply every option of a command is supported.",
+        "",
+        "## Services",
+        "",
+        "| Service | Verified | Partial | Untested | Missing | Failed | Total | Verified % |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    gaps = {}
+    for entry in report["entries"]:
+        if entry["kind"] == "engine":
+            continue
+        if entry["classification"] in GAP_CLASSIFICATIONS:
+            service = entry["key"].split(" ", 1)[0]
+            gaps.setdefault(service, []).append(entry)
+    for row in summary["services"]:
+        service = row["service"]
+        name = escape_markdown(service)
+        if service in gaps:
+            name = f"[{name}](#{anchor('gaps-' + service)})"
+        lines.append(
+            f"| {name} | {row['verified']} | {row['partial']} | {row['untested']} "
+            f"| {row['missing']} | {row['failed']} | {row['total']} "
+            f"| {row['verified_percent']:.1f} |"
+        )
+    lines += ["", "## Gaps by service", ""]
+    if not gaps:
+        lines += ["No outstanding gaps.", ""]
+    for service in sorted(gaps):
+        lines += [f"### Gaps: {escape_markdown(service)}", ""]
+        for entry in sorted(gaps[service], key=lambda e: e["key"]):
+            lines.append(
+                f"- `{escape_markdown(entry['key'])}` — {entry['classification']}"
+            )
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     summary = sub.add_parser("summary", help="service-level summary as JSON")
     summary.add_argument("report")
     summary.add_argument("-o", "--output")
+    markdown = sub.add_parser("markdown", help="compatibility report as Markdown")
+    markdown.add_argument("report")
+    markdown.add_argument("-o", "--output")
+    markdown.add_argument(
+        "--known-differences",
+        default="docs/compatibility.md#known-differences",
+        help="link target for reviewed known differences",
+    )
     args = parser.parse_args(argv)
     try:
         report = load_report(args.report)
+        if args.command == "markdown":
+            text = render_markdown(report, args.known_differences)
+            if args.output:
+                with open(args.output, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            else:
+                sys.stdout.write(text)
+            return 0
         result = service_summary(report)
     except ReportError as error:
         print(f"error: {error}", file=sys.stderr)

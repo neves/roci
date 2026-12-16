@@ -4,7 +4,7 @@
 
 **Blocked by:** [14 — Generate service-level compatibility summaries](14-service-summary.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Type:** Reporting
 
@@ -21,8 +21,33 @@ Keep generated output separate from manually maintained explanations.
 
 ## Acceptance criteria and verification
 
-- [ ] Generate twice from identical input and compare bytes. Validate links, table alignment, totals and a service with no outstanding gaps.
-- [ ] Exercise an incomplete report and unsupported schema. Confirm missing evidence is never described as verified compatibility.
-- [ ] Follow the [shared verification rules](../spec.md#verification) for this change. Record the revision, exact checks, observed results and limitations in the answer, then update the [map](../map.md).
+- [x] Generate twice from identical input and compare bytes. Validate links, table alignment, totals and a service with no outstanding gaps.
+- [x] Exercise an incomplete report and unsupported schema. Confirm missing evidence is never described as verified compatibility.
+- [x] Follow the [shared verification rules](../spec.md#verification) for this change. Record the revision, exact checks, observed results and limitations in the answer, then update the [map](../map.md).
 
 ## Comments
+
+## Answer
+
+Added `markdown` subcommand to scripts/compatibility_report.py rendering
+from a saved report without rerunning tests. Status banner near the top
+(passed, or failed/incomplete with "not evidence of verified
+compatibility"), tested revision and reference from report metadata (no
+clock), totals table, per-service table linking services with gaps to
+their gap-list sections, uncovered paths grouped by service, and a
+separate link to reviewed known differences
+(--known-differences, default docs/compatibility.md#known-differences).
+Markdown-sensitive characters in names are escaped; rows and gaps are
+sorted, so identical input renders byte-identical output. Generated
+output is separate from manually maintained explanations.
+
+Verification:
+- python3 -m unittest discover -s scripts -p 'test_*.py': 8 passed,
+  including deterministic bytes, every in-document link resolving to a
+  heading anchor, totals, a no-gap service listed without a gap link,
+  incomplete banner, unsupported schema rejection, and escaping.
+- Rendered the full-run report from ticket 13 twice: identical md5
+  (8d9865548249bebbabd7d675e0932e38), 149 missing paths listed, service
+  rows link to gap sections.
+Limitation: the known-differences link is relative to wherever the
+generated file is placed; CI (ticket 16) passes an explicit target.
