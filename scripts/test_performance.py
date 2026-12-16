@@ -11,13 +11,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from performance import (
     BenchmarkError,
+    deterministic_payload,
+    expected_parts,
     maxrss_unit,
     measure,
     measure_archive,
     run_child_peak,
     signed_scenarios,
     summarize,
+    summarize_throughput,
+    upload_cases,
     validate_signed_sample,
+    validate_upload_sample,
 )
 
 SCRIPT = Path(__file__).parent / "performance.py"
@@ -303,6 +308,178 @@ class PeakMemoryTests(unittest.TestCase):
         # cmd_memory rejects nonzero exits before storing peaks; the raw
         # helper still reports the exit so callers cannot mistake it.
         self.assertNotEqual(result["peak_bytes"], 0)
+
+
+class UploadValidationTests(unittest.TestCase):
+    """Synthetic transfer events at the sample-validation boundary."""
+
+    def _events(self, case, payload, deliveries=None, commit_order=None,
+                include_commit=True):
+        import hashlib
+
+        parts = expected_parts(case, payload)
+        base = "/n/store/b/demo"
+        events = []
+        if case["mode"] == "multipart":
+            events.append({
+                "kind": "create", "path": f"{base}/u", "part_num": None,
+                "bytes": 25, "sha256": "", "body": b'{"object":"bench-object"}',
+            })
+        stored = {}
+        for number in (deliveries
+                       if deliveries is not None
+                       else [p["part_num"] for p in parts]):
+            part = parts[number - 1]
+            chunk = payload[part["offset"]:part["offset"] + part["bytes"]]
+            stored.setdefault(number, chunk)
+            events.append({
+                "kind": "part" if case["mode"] == "multipart" else "single",
+                "path": (f"{base}/u/bench-object?uploadId=bench-upload"
+                         f"&uploadPartNum={number}"
+                         if case["mode"] == "multipart"
+                         else f"{base}/o/bench-object"),
+                "part_num": number,
+                "bytes": len(chunk),
+                "sha256": hashlib.sha256(chunk).hexdigest(),
+                "body": None,
+            })
+        if case["mode"] == "multipart" and include_commit:
+            order = commit_order or [p["part_num"] for p in parts]
+            body = json.dumps({
+                "partsToCommit": [
+                    {"partNum": n, "etag": f"part-{n}-etag"} for n in order
+                ],
+                "partsToExclude": [],
+            }).encode()
+            events.append({
+                "kind": "commit",
+                "path": f"{base}/u/bench-object?uploadId=bench-upload",
+                "part_num": None, "bytes": len(body), "sha256": "",
+                "body": body,
+            })
+        return events, stored
+
+    def _proc(self, case, payload, returncode=0):
+        parts = expected_parts(case, payload)
+        stderr = (
+            b"Uploading object\n" if case["mode"] == "single-part" else
+            f"Upload ID: bench-upload\nSplit file into {len(parts)} parts "
+            "for upload.\nUploading object\n".encode()
+        )
+        return subprocess.CompletedProcess(
+            args=[], returncode=returncode,
+            stdout=b'{\n  "etag": "bench-etag"\n}\n', stderr=stderr,
+        )
+
+    def _case_payload(self, index):
+        case = upload_cases()[index]
+        # Shrink payloads for unit tests while keeping the part layout:
+        # single, exact 2-part boundary, 2 full parts + short tail.
+        sizes = [1000, 2 * 1024 * 1024, 2 * 1024 * 1024 + 7]
+        payload = deterministic_payload(sizes[index], case["case"])
+        return case, payload
+
+    def test_all_cases_validate_with_offsets_and_digests(self):
+        for index in range(3):
+            case, payload = self._case_payload(index)
+            events, stored = self._events(case, payload)
+            info = validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+            self.assertEqual(info["retries"], 0)
+            offsets = [p["offset"] for p in info["parts"]]
+            self.assertEqual(offsets, sorted(offsets))
+            self.assertEqual(
+                sum(p["bytes"] for p in info["parts"]), len(payload)
+            )
+
+    def test_exact_boundary_has_no_short_or_empty_part(self):
+        case, payload = self._case_payload(1)
+        parts = expected_parts(case, payload)
+        self.assertEqual([p["bytes"] for p in parts],
+                         [1024 * 1024, 1024 * 1024])
+
+    def test_final_short_part_size(self):
+        case, payload = self._case_payload(2)
+        parts = expected_parts(case, payload)
+        self.assertEqual([p["bytes"] for p in parts],
+                         [1024 * 1024, 1024 * 1024, 7])
+
+    def test_duplicate_delivery_counts_once(self):
+        case, payload = self._case_payload(2)
+        events, stored = self._events(case, payload,
+                                      deliveries=[1, 2, 2, 3])
+        info = validate_upload_sample(
+            case, payload, events, stored, self._proc(case, payload),
+            allow_retries=True,
+        )
+        self.assertEqual(info["retries"], 1)
+        self.assertEqual(info["deliveries"], 4)
+        with self.assertRaises(BenchmarkError):
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+
+    def test_conflicting_duplicate_rejected(self):
+        case, payload = self._case_payload(2)
+        events, stored = self._events(case, payload,
+                                      deliveries=[1, 2, 2, 3])
+        events[3]["sha256"] = "0" * 64
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload),
+                allow_retries=True,
+            )
+        self.assertIn("part 2", str(ctx.exception))
+
+    def test_partial_upload_never_counts(self):
+        case, payload = self._case_payload(2)
+        events, stored = self._events(case, payload, deliveries=[1, 3])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+        self.assertIn("partial upload", str(ctx.exception))
+
+    def test_failed_cli_and_missing_commit_rejected(self):
+        case, payload = self._case_payload(2)
+        events, stored = self._events(case, payload, include_commit=False)
+        with self.assertRaises(BenchmarkError):
+            validate_upload_sample(
+                case, payload, events, stored,
+                self._proc(case, payload, returncode=1),
+            )
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+        self.assertIn("completion ordering", str(ctx.exception))
+
+    def test_commit_parts_must_be_in_order(self):
+        case, payload = self._case_payload(2)
+        events, stored = self._events(case, payload, commit_order=[2, 1, 3])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+        self.assertIn("commit body", str(ctx.exception))
+
+    def test_reconstructed_content_mismatch_rejected(self):
+        case, payload = self._case_payload(1)
+        events, stored = self._events(case, payload)
+        stored[1] = b"x" * len(stored[1])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_upload_sample(
+                case, payload, events, stored, self._proc(case, payload)
+            )
+        self.assertIn("reconstructed", str(ctx.exception))
+
+    def test_throughput_summary(self):
+        summary = summarize_throughput([100.0, 300.0, 200.0])
+        self.assertEqual(summary["median_bytes_per_second"], 200.0)
+        self.assertEqual(summary["spread_bytes_per_second"], 200.0)
+        with self.assertRaises(BenchmarkError):
+            summarize_throughput([])
 
 
 class BinarySizeTests(unittest.TestCase):

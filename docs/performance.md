@@ -122,6 +122,54 @@ median peak RSS; forward and reverse order agree:
 | `iam region list` (45 rows) | 7.36 MiB | 7.39 MiB |
 | `iam region list` (5,000 rows) | 10.00 MiB | 10.04 MiB |
 
+## Object Storage upload throughput
+
+`performance.py upload` uploads deterministic payload files (generated
+outside timing) to a loopback fixture server — never a real bucket —
+and validates every sample before accepting it: create/part/commit
+ordering, each part's offset-implied byte count and SHA-256 digest, the
+commit's part list in order, and the reconstructed object's digest.
+An explicit `--part-size 1` selects 1 MiB parts so the exact-boundary
+and final-short-part layouts run without a 128 MiB fixture; part size,
+concurrency (4), retry configuration (`--no-retry` for the baseline),
+observed retries, payload and verified useful bytes per second (payload
+counted once, however many deliveries) are recorded per case with raw
+samples, medians and spread. The timed interval is the whole CLI
+invocation, so startup, signing and create/commit requests are
+included; this is loopback throughput, not real OCI service
+performance, and no production transfer defaults are tuned here.
+
+```sh
+python3 scripts/performance.py upload \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 10 --warmups 2
+# Rehearsals: a failed part must fail the run with no sample counted;
+# a duplicate delivery (first delivery of part 2 fails, the retry
+# redelivers it) must count the part's bytes once, retries = 1.
+python3 scripts/performance.py upload --binary target/release/roci \
+  --inject-fault failed-part
+python3 scripts/performance.py upload --binary target/release/roci \
+  --inject-fault duplicate-part
+```
+
+Baseline at revision `6e7c309`, same host/profile as startup above,
+10 samples per case, two runs, median verified useful throughput:
+
+| Case | Requests | Median run 1 | Median run 2 |
+| --- | ---: | ---: | ---: |
+| small single-part (64 KiB) | 1 | 4.9 MiB/s (12.66 ms) | 5.1 MiB/s (12.35 ms) |
+| exact boundary multipart (8 MiB, 8×1 MiB) | 10 | 121.5 MiB/s (65.86 ms) | 131.1 MiB/s (61.10 ms) |
+| final short part multipart (8 MiB + 512 KiB, 9 parts) | 11 | 111.4 MiB/s (76.29 ms) | 116.2 MiB/s (73.25 ms) |
+
+The small-object rate is dominated by process startup, not transfer.
+Multipart spread was 12.6–39.7 ms on this shared-CPU host. The
+duplicate-part rehearsal observed 1 retry, 10 deliveries for 9 parts
+and counted the 8,912,896-byte payload once (7.54 MiB/s including the
+retry backoff); the failed-part rehearsal exited 1 with no commit
+request and no sample reported. Temporary payload files and the
+isolated home are removed after every run (`temporary_files_removed`
+is verified, not assumed).
+
 ## Release executable size
 
 `performance.py binary-size` reads staged release archives
