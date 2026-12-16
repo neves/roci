@@ -316,7 +316,8 @@ pub fn run(
     display: &str,
     login_provider: &dyn LoginProvider,
 ) -> Result<()> {
-    let mut opts = Options::parse(global.into_iter())?;
+    // Global values were validated before dispatch.
+    let mut opts = Options::parse(global.into_iter()).expect("validated global options");
     opts.apply_defaults(rc, display);
     let home = super::absolute(&super::oci_home()?)?;
     let config = bootstrap_profile(&home, values)?;

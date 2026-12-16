@@ -118,5 +118,10 @@
     "key": "cloud-bridge discovery asset-source update",
     "kind": "error-only",
     "cases": "cloud-bridge-discovery-asset-source-update.json"
+  },
+  {
+    "key": "invalid-inputs",
+    "kind": "engine",
+    "cases": "invalid-inputs.json"
   }
 ]

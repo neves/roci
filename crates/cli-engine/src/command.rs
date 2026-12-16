@@ -15,6 +15,8 @@ pub struct Resolved {
     pub display: String,
     /// The canonical leaf command, when the path names one.
     pub leaf: Option<&'static str>,
+    /// Entered command words, aligned with `parts`.
+    spelling: Vec<String>,
 }
 
 /// Resolve leading command words through rc aliases, stopping at the first
@@ -39,6 +41,7 @@ pub fn resolve(rc: &RcFile, rest: Vec<String>) -> (Resolved, Peekable<IntoIter<S
             path,
             display: spelling.join(" "),
             leaf,
+            spelling,
         },
         args,
     )
@@ -76,14 +79,73 @@ impl Resolved {
         })
     }
 
-    /// The word to blame in an unknown-command diagnostic: the first entered
-    /// word, or the next argument when no command words were entered.
-    pub fn unknown<'a>(&'a self, next: Option<&'a String>) -> &'a str {
-        self.parts
-            .first()
-            .map(String::as_str)
-            .or_else(|| next.map(String::as_str))
-            .expect("empty invocation shows help")
+    /// Diagnostic for an unknown command or group option, with whether
+    /// it belongs on stdout. The reference blames the first word that
+    /// does not name a child of the longest known group prefix, suggests
+    /// a close child when one exists, and prints group diagnostics on
+    /// stdout with the interactive-mode tip; root diagnostics go to
+    /// stderr without the tip. `None` when the invocation names a leaf
+    /// or a bare group (which shows its help instead).
+    pub fn unknown_diagnostic(&self, next: Option<&String>) -> Option<(String, bool)> {
+        if self.leaf.is_some() {
+            return None;
+        }
+        let mut prefix = 0;
+        for end in 1..=self.parts.len() {
+            let path = self.parts[..end].join(" ");
+            if crate::help::lookup(&path).is_none() || crate::index::lookup(&path).is_some() {
+                break;
+            }
+            prefix = end;
+        }
+        let entered = if prefix < self.parts.len() {
+            self.spelling[prefix].clone()
+        } else {
+            next?.clone()
+        };
+        let canonical = self.parts[..prefix].join(" ");
+        if prefix == 0 {
+            // The reference loads only the first service named anywhere
+            // in argv, so root suggestions cover the built-in commands,
+            // the eagerly loaded iam service, and that one service.
+            let loaded = self
+                .parts
+                .iter()
+                .skip(1)
+                .find(|word| crate::index::children("").contains(&word.as_str()));
+            let candidates = ["iam", "profile", "raw-request", "session", "setup"]
+                .into_iter()
+                .chain(loaded.map(String::as_str));
+            let suggestion = crate::parameters::suggest_word(&entered, candidates)
+                .map(|name| format!(" Did you mean '{name}'?"))
+                .unwrap_or_default();
+            return Some((
+                format!(
+                    "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: No such command '{entered}'.{suggestion}"
+                ),
+                false,
+            ));
+        }
+        let usage = format!(
+            "Usage: oci {} [OPTIONS] COMMAND [ARGS]...",
+            self.spelling[..prefix].join(" ")
+        );
+        let error = if prefix == self.parts.len() {
+            let option = entered.split('=').next().unwrap();
+            format!("No such option '{option}'.")
+        } else {
+            let suggestion = crate::parameters::suggest_word(
+                &entered,
+                crate::index::children(&canonical).into_iter(),
+            )
+            .map(|name| format!(" Did you mean '{name}'?"))
+            .unwrap_or_default();
+            format!("No such command '{entered}'.{suggestion}")
+        };
+        Some((
+            format!("{usage}\n\nError: {error}\n\n{}", crate::parameters::TIP),
+            true,
+        ))
     }
 }
 
@@ -135,6 +197,54 @@ mod tests {
         assert!(!root.help().unwrap().error);
 
         let (unknown, mut rest) = resolve(&rc, vec!["bogus".into()]);
-        assert_eq!(unknown.unknown(rest.peek()), "bogus");
+        let (message, stdout) = unknown.unknown_diagnostic(rest.peek()).unwrap();
+        assert!(!stdout);
+        assert!(message.contains("No such command 'bogus'."), "{message}");
+    }
+    #[test]
+    fn unknown_commands_blame_the_first_unknown_word() {
+        let (_home, rc) = rc_with_aliases();
+        let diagnostic = |words: &[&str]| {
+            let (resolved, mut rest) =
+                resolve(&rc, words.iter().map(|word| word.to_string()).collect());
+            resolved.unknown_diagnostic(rest.peek())
+        };
+        let (message, stdout) = diagnostic(&["iam", "region", "lst"]).unwrap();
+        assert!(stdout);
+        assert_eq!(
+            message,
+            "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\nError: No such command 'lst'. Did you mean 'list'?\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`."
+        );
+        let (message, stdout) = diagnostic(&["iam", "bogus-resource", "list"]).unwrap();
+        assert!(stdout);
+        assert!(
+            message.starts_with("Usage: oci iam [OPTIONS] COMMAND"),
+            "{message}"
+        );
+        assert!(
+            message.contains("No such command 'bogus-resource'."),
+            "{message}"
+        );
+        let (message, stdout) = diagnostic(&["ian", "region", "list"]).unwrap();
+        assert!(!stdout);
+        assert!(
+            message.contains("No such command 'ian'. Did you mean 'iam'?"),
+            "{message}"
+        );
+        let (message, stdout) = diagnostic(&["iam", "region", "--bogus-option"]).unwrap();
+        assert!(stdout);
+        assert!(
+            message.contains("No such option '--bogus-option'."),
+            "{message}"
+        );
+        let (message, _) = diagnostic(&["bogus-service", "list"]).unwrap();
+        assert!(!message.contains("Did you mean"), "{message}");
+        let (message, _) = diagnostic(&["comput", "compute"]).unwrap();
+        assert!(message.contains("Did you mean 'compute'?"), "{message}");
+        let (unknown, _) = resolve(&rc, vec!["bogus".into()]);
+        assert!(unknown.help().is_none());
+        assert!(diagnostic(&["iam", "region"]).is_none());
+        assert!(diagnostic(&["iam", "region", "list"]).is_none());
+        assert!(diagnostic(&[]).is_none());
     }
 }

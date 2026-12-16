@@ -103,7 +103,7 @@ mod tests {
         assert!(group.help().unwrap().error);
         // Conflicting global flags are rejected during resolution.
         let conflict = global_options::resolve(
-            ["--no-retry".into(), "--max-retries".into(), "2".into()].into_iter(),
+            vec!["--no-retry".into(), "--max-retries".into(), "2".into()],
             &rc,
             "iam region list",
         );

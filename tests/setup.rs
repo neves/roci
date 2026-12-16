@@ -155,8 +155,14 @@ fn setup_bootstrap_rejects_a_relative_home_when_the_working_directory_is_gone() 
 fn setup_bootstrap_reports_an_invalid_global_timeout() {
     let home = tempfile::tempdir().unwrap();
     let output = setup(home.path(), &["bootstrap", "--read-timeout", "wrong"], "");
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("not a valid integer"));
+    // Invalid root option values are rejected before dispatch, as in
+    // the pinned reference.
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--read-timeout': 'wrong' is not a valid integer.\n"
+    );
     assert!(!home.path().join(".oci").exists());
 }
 

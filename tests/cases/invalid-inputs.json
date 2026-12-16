@@ -1,0 +1,615 @@
+[
+  {
+    "id": "gen-missing-required",
+    "argv": [
+      "network",
+      "vcn",
+      "get"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci network vcn get [OPTIONS]\n\nError: Missing option(s) --vcn-id.\n",
+    "exitCode": 1
+  },
+  {
+    "id": "gen-missing-value",
+    "argv": [
+      "network",
+      "vcn",
+      "get",
+      "--vcn-id"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Error: Option '--vcn-id' requires an argument.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-missing-value-next-flag",
+    "argv": [
+      "network",
+      "vcn",
+      "get",
+      "--vcn-id",
+      "--output",
+      "table"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Error: Option '--vcn-id' requires an argument.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-invalid-enum",
+    "argv": [
+      "compute",
+      "instance",
+      "list",
+      "--compartment-id",
+      "example",
+      "--lifecycle-state",
+      "BOGUS"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci compute instance list [OPTIONS]\n\nError: Invalid value for '--lifecycle-state': invalid choice: BOGUS. (choose from MOVING, PROVISIONING, RUNNING, STARTING, STOPPING, STOPPED, CREATING_IMAGE, TERMINATING, TERMINATED)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-invalid-output-enum",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--output",
+      "bogus"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bogus' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-mutual-all-limit",
+    "argv": [
+      "iam",
+      "user",
+      "list",
+      "--compartment-id",
+      "example",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  },
+  {
+    "id": "gen-unknown-option",
+    "argv": [
+      "network",
+      "vcn",
+      "list",
+      "--compartment-id",
+      "example",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci network vcn list [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-unknown-leaf",
+    "argv": [
+      "iam",
+      "region",
+      "lst"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\nError: No such command 'lst'. Did you mean 'list'?\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-unknown-service",
+    "argv": [
+      "bogus-service",
+      "list"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: No such command 'bogus-service'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-unknown-resource",
+    "argv": [
+      "iam",
+      "bogus-resource",
+      "list"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam [OPTIONS] COMMAND [ARGS]...\n\nError: No such command 'bogus-resource'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-extra-positional",
+    "argv": [
+      "os",
+      "ns",
+      "get",
+      "extra"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci os ns get [OPTIONS]\n\nError: Got unexpected extra argument (extra)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-flag-with-value",
+    "argv": [
+      "iam",
+      "user",
+      "list",
+      "--compartment-id",
+      "example",
+      "--all=foo"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Error: Option '--all' does not take a value.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "custom-missing-value",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Error: Option '--instance-id' requires an argument.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "custom-missing-ids",
+    "argv": [
+      "compute",
+      "volume-attachment",
+      "list"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "UsageError: Either --compartment-id or --instance-id has to be provided\n",
+    "exitCode": 1
+  },
+  {
+    "id": "custom-mutual-all-limit",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "example",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  },
+  {
+    "id": "custom-unknown-option",
+    "argv": [
+      "compute",
+      "volume-attachment",
+      "list",
+      "--compartment-id",
+      "example",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci compute volume-attachment list [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "custom-invalid-int",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "--namespace",
+      "ns",
+      "--bucket-name",
+      "b",
+      "--empty",
+      "--force",
+      "--parallel-operations-count",
+      "bogus"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci os bucket delete [OPTIONS]\n\nError: Invalid value for '--parallel-operations-count': 'bogus' is not a valid integer.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "custom-dry-run-without-empty",
+    "argv": [
+      "os",
+      "bucket",
+      "delete",
+      "--namespace",
+      "ns",
+      "--bucket-name",
+      "b",
+      "--dry-run",
+      "--force"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "UsageError: The option --dry-run is applicable only when the --empty option is specified\n",
+    "exitCode": 1
+  },
+  {
+    "id": "custom-profile-unknown-option",
+    "argv": [
+      "profile",
+      "list",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci profile list [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-unknown-and-missing-required",
+    "argv": [
+      "iam",
+      "user",
+      "get",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam user get [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-enum-and-unknown",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--output",
+      "bogus",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bogus' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-unknown-and-enum",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--bogus-option",
+      "--output",
+      "bogus"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bogus' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-invalid-int-and-missing-required",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "--limit",
+      "bad"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci os bucket list [OPTIONS]\n\nError: Invalid value for '--limit': 'bad' is not a valid integer.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-custom-mutual-and-missing-id",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  },
+  {
+    "id": "two-unknown-leaf-and-option",
+    "argv": [
+      "iam",
+      "region",
+      "lst",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\nError: No such command 'lst'. Did you mean 'list'?\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-missing-value-and-unknown",
+    "argv": [
+      "network",
+      "vcn",
+      "get",
+      "--bogus-option",
+      "--vcn-id"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci network vcn get [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-enum-and-missing-required",
+    "argv": [
+      "compute",
+      "instance",
+      "list",
+      "--lifecycle-state",
+      "BOGUS"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci compute instance list [OPTIONS]\n\nError: Invalid value for '--lifecycle-state': invalid choice: BOGUS. (choose from MOVING, PROVISIONING, RUNNING, STARTING, STOPPING, STOPPED, CREATING_IMAGE, TERMINATING, TERMINATED)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-custom-unknown-and-missing-id",
+    "argv": [
+      "compute",
+      "volume-attachment",
+      "list",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci compute volume-attachment list [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-mutual-and-missing-required",
+    "argv": [
+      "compute",
+      "instance",
+      "list",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci compute instance list [OPTIONS]\n\nError: Missing option(s) --compartment-id.\n",
+    "exitCode": 1
+  },
+  {
+    "id": "two-extra-and-unknown-option",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "extra",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-extra-and-invalid-int",
+    "argv": [
+      "os",
+      "bucket",
+      "list",
+      "extra",
+      "--limit",
+      "bad"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci os bucket list [OPTIONS]\n\nError: Invalid value for '--limit': 'bad' is not a valid integer.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-extra-positionals",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "one",
+      "two"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam region list [OPTIONS]\n\nError: Got unexpected extra arguments (one two)\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "two-global-enum-and-help",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--output",
+      "bogus",
+      "--help"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bogus' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-auth-enum-and-unknown",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--auth",
+      "bogus",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--auth': 'bogus' is not one of 'api_key', 'instance_principal', 'security_token', 'instance_obo_user', 'resource_principal', 'oke_workload_identity', 'pkcs11'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-timeout-and-unknown",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--connection-timeout",
+      "bad",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--connection-timeout': 'bad' is not a valid integer.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-propagation-and-unknown",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--enable-propagation",
+      "bogus",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': 'bogus' is not one of 'True', 'False'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-retry-conflict-and-unknown",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--no-retry",
+      "--max-retries",
+      "3",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "gen-unknown-group-option",
+    "argv": [
+      "iam",
+      "region",
+      "--bogus-option"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "Usage: oci iam region [OPTIONS] COMMAND [ARGS]...\n\nError: No such option '--bogus-option'.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n",
+    "stderr": "",
+    "exitCode": 2
+  },
+  {
+    "id": "custom-profile-global-enum",
+    "argv": [
+      "profile",
+      "list",
+      "--output",
+      "bogus"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': 'bogus' is not one of 'json', 'table'.\n",
+    "exitCode": 2
+  },
+  {
+    "id": "two-global-enums",
+    "argv": [
+      "iam",
+      "region",
+      "list",
+      "--auth",
+      "bogus",
+      "--output",
+      "bogus"
+    ],
+    "request": null,
+    "requests": [],
+    "stdout": "",
+    "stderr": "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--auth': 'bogus' is not one of 'api_key', 'instance_principal', 'security_token', 'instance_obo_user', 'resource_principal', 'oke_workload_identity', 'pkcs11'.\n",
+    "exitCode": 2
+  }
+]

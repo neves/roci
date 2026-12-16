@@ -137,8 +137,10 @@ fn propagation_choice_is_case_sensitive() {
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(2));
-    assert!(
-        String::from_utf8_lossy(&result.stdout).contains("'true' is not one of 'True', 'False'"),
-        "{result:?}"
+    // The pinned reference reports invalid root option values on stderr.
+    assert!(result.stdout.is_empty(), "{result:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stderr),
+        "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': 'true' is not one of 'True', 'False'.\n"
     );
 }

@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-const MODES: &[&str] = &[
+pub(crate) const MODES: &[&str] = &[
     "api_key",
     "instance_principal",
     "security_token",
@@ -15,11 +15,8 @@ pub fn select(
     rc: &crate::rc::RcFile,
     path: &str,
 ) -> Result<String, ExitCode> {
+    // Explicit --auth values are validated during global option parsing.
     let mode = if let Some(value) = flag {
-        if !MODES.contains(&value.as_str()) {
-            eprintln!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--auth': '{value}' is not one of '{}'.",MODES.join("', '"));
-            return Err(ExitCode::from(2));
-        }
         value
     } else if let Ok(value) = std::env::var("OCI_CLI_AUTH") {
         if !MODES.contains(&value.as_str()) {

@@ -182,6 +182,9 @@ fn main() -> ExitCode {
     if let Some(info) = invocation.info {
         return release::run(info);
     }
+    if let Err(status) = global_options::validate(invocation.global.clone()) {
+        return status;
+    }
     let mut rc = rc::RcFile::load(invocation.rc_file.clone());
     if let Some(profile) = rc.select(invocation.profile.clone()) {
         invocation.global.extend(["--profile".into(), profile]);
@@ -225,15 +228,16 @@ fn main() -> ExitCode {
             Err(failure) => return failure.report(),
         };
     }
-    if invocation.help || (leaf.is_none() && args.peek().is_none()) {
-        if let Some(help) = command.help() {
-            if help.error {
-                eprint!("{}", help.text);
-                return ExitCode::from(2);
-            }
-            print!("{}", help.text);
-            return ExitCode::SUCCESS;
+    if (invocation.help || (leaf.is_none() && args.peek().is_none()))
+        && command.unknown_diagnostic(args.peek()).is_none()
+    {
+        let help = command.help().expect("embedded help for resolved command");
+        if help.error {
+            eprint!("{}", help.text);
+            return ExitCode::from(2);
         }
+        print!("{}", help.text);
+        return ExitCode::SUCCESS;
     }
     // These pinned callbacks fail after option parsing and before authentication.
     let callback_error = operation::error_only(path);
@@ -285,10 +289,14 @@ fn main() -> ExitCode {
             return ExitCode::from(3);
         }
         _ => {
-            let unknown = command.unknown(args.peek());
-            eprintln!(
-                "Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: No such command '{unknown}'."
-            );
+            let (message, stdout) = command
+                .unknown_diagnostic(args.peek())
+                .expect("unknown command diagnostic");
+            if stdout {
+                println!("{message}");
+            } else {
+                eprintln!("{message}");
+            }
             return ExitCode::from(2);
         }
     };
@@ -497,11 +505,14 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    let options =
-        match global_options::resolve(invocation.global.into_iter().chain(args), &rc, display) {
-            Ok(options) => options,
-            Err(code) => return code,
-        };
+    let options = match global_options::resolve(
+        invocation.global.into_iter().chain(args).collect(),
+        &rc,
+        display,
+    ) {
+        Ok(options) => options,
+        Err(code) => return code,
+    };
     if !values.contains_key("force") {
         for (fields, message) in &op.confirmation {
             if fields.iter().any(|field| {

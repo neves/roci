@@ -94,6 +94,9 @@ impl Options {
 
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self> {
         let mut opts = Self::default();
+        // The reference converts root options in declaration order, not
+        // argv order, so integer values are validated after the scan.
+        let mut integers: [Option<String>; 3] = Default::default();
         while let Some(flag) = args.next() {
             if flag == "--enable-dual-stack" {
                 opts.routing.dual = true;
@@ -120,43 +123,105 @@ impl Options {
                 flag.as_str(),
                 "--connection-timeout" | "--read-timeout" | "--max-retries"
             ) {
-                let value = args.next().unwrap_or_default();
-                let seconds=value.parse::<i64>().map_err(|_|format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '{flag}': '{value}' is not a valid integer."))?;
-                match flag.as_str() {
-                    "--max-retries" => opts.max_retries = seconds,
-                    "--connection-timeout" => opts.connect = seconds,
-                    _ => opts.read = seconds,
-                }
+                let index = match flag.as_str() {
+                    "--connection-timeout" => 0,
+                    "--read-timeout" => 1,
+                    _ => 2,
+                };
+                integers[index] = Some(args.next().unwrap_or_default());
                 continue;
             }
-            let slot = match flag.as_str() {
-                "--profile" => &mut opts.profile,
-                "--opc-request-id" | "--opc-client-request-id" | "--request-id" => {
-                    &mut opts.request_id
-                }
-                "--enable-propagation" => &mut opts.propagation,
-                "--auth" => &mut opts.auth,
-                "--config-file" => &mut opts.config,
-                "--region" => &mut opts.region,
-                "--query" => &mut opts.query,
-                "--output" => &mut opts.output,
-                "--proxy" => &mut opts.proxy,
-                "--auth-purpose" => &mut opts.purpose,
-                "--cert-bundle" => &mut opts.cert_bundle,
-                "--federation-endpoint" => &mut opts.federation,
-                "--endpoint" => &mut opts.endpoint,
-                _ => return Err(format!("unsupported option {flag}").into()),
-            };
-            // The global scanner has already validated option arity.
+            // The global scanner only forwards known global options and
+            // has already validated option arity.
+            const SLOTS: &[(&str, usize)] = &[
+                ("--profile", 0),
+                ("--opc-request-id", 1),
+                ("--opc-client-request-id", 1),
+                ("--request-id", 1),
+                ("--enable-propagation", 2),
+                ("--auth", 3),
+                ("--config-file", 4),
+                ("--region", 5),
+                ("--query", 6),
+                ("--output", 7),
+                ("--proxy", 8),
+                ("--auth-purpose", 9),
+                ("--cert-bundle", 10),
+                ("--federation-endpoint", 11),
+                ("--endpoint", 12),
+            ];
+            let index = SLOTS
+                .iter()
+                .find(|(name, _)| *name == flag)
+                .expect("known global option")
+                .1;
+            let slot = [
+                &mut opts.profile,
+                &mut opts.request_id,
+                &mut opts.propagation,
+                &mut opts.auth,
+                &mut opts.config,
+                &mut opts.region,
+                &mut opts.query,
+                &mut opts.output,
+                &mut opts.proxy,
+                &mut opts.purpose,
+                &mut opts.cert_bundle,
+                &mut opts.federation,
+                &mut opts.endpoint,
+            ]
+            .into_iter()
+            .nth(index)
+            .expect("known global option slot");
             *slot = args.next();
+        }
+        if let Some(value) = opts.auth.as_deref() {
+            if !crate::auth::MODES.contains(&value) {
+                return Err(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--auth': '{value}' is not one of '{}'.", crate::auth::MODES.join("', '")).into());
+            }
         }
         if let Some(value) = opts.output.as_deref() {
             if !matches!(value, "json" | "table") {
                 return Err(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--output': '{value}' is not one of 'json', 'table'.").into());
             }
         }
+        if let Some(value) = opts.propagation.as_deref() {
+            if !matches!(value, "True" | "False") {
+                return Err(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': '{value}' is not one of 'True', 'False'.").into());
+            }
+        }
+        for (flag, raw, slot) in [
+            ("--connection-timeout", &integers[0], &mut opts.connect),
+            ("--read-timeout", &integers[1], &mut opts.read),
+            ("--max-retries", &integers[2], &mut opts.max_retries),
+        ] {
+            if let Some(value) = raw {
+                *slot = value.parse::<i64>().map_err(|_| {
+                    format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '{flag}': '{value}' is not a valid integer.")
+                })?;
+            }
+        }
         Ok(opts)
     }
+}
+
+/// Validate explicit global flag values before command dispatch. The
+/// reference parses root options before the leaf, so an invalid global
+/// value wins over unknown commands, unknown leaf options and missing
+/// required options (but not over the eager `--version`).
+pub fn validate(args: Vec<String>) -> std::result::Result<(), ExitCode> {
+    let options = match Options::parse(args.into_iter()) {
+        Ok(options) => options,
+        Err(error) => {
+            eprintln!("{error}");
+            return Err(ExitCode::from(2));
+        }
+    };
+    if options.no_retry && options.max_retries != 0 {
+        print!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: The option --max-retries is not applicable when using the --no-retry flag.\n\nFor OCI CLI commands and parameters suggestion, auto completion and other useful features, try the Interactive mode by typing `oci -i`.\n");
+        return Err(ExitCode::from(2));
+    }
+    Ok(())
 }
 
 /// Resolve global flags and rc defaults into request options, in the order
@@ -165,22 +230,12 @@ impl Options {
 /// settings), then retry-flag conflicts. Diagnostics and exit codes match
 /// the invocation flow this was extracted from.
 pub fn resolve(
-    args: impl Iterator<Item = String>,
+    args: Vec<String>,
     rc: &crate::rc::RcFile,
     display: &str,
 ) -> std::result::Result<Options, ExitCode> {
-    let mut options = match Options::parse(args) {
-        Ok(options) => options,
-        Err(error) => {
-            eprintln!("{error}");
-            return Err(ExitCode::from(2));
-        }
-    };
-    if let Some(value) = options.propagation.as_deref() {
-        if !matches!(value, "True" | "False") {
-            return Err(crate::parameters::Failure::Usage(format!("Usage: oci [OPTIONS] [COMMAND] [ARGS]...\n\nError: Invalid value for '--enable-propagation': '{value}' is not one of 'True', 'False'.")).report());
-        }
-    }
+    // Global values were validated before dispatch.
+    let mut options = Options::parse(args.into_iter()).expect("validated global options");
     options.apply_defaults(rc, display);
     options.auth = Some(crate::auth::select(options.auth, rc, display)?);
     if options.auth.as_deref() == Some("pkcs11") {
@@ -211,8 +266,13 @@ mod tests {
         assert!(parse("").unwrap().output.is_none());
         assert!(parse("--output wrong").is_err());
         assert!(parse("--read-timeout wrong").is_err());
-        let error = parse("--unknown").err().unwrap();
-        assert_eq!(error.to_string(), "unsupported option --unknown");
+        assert!(parse("--connection-timeout wrong").is_err());
+        assert!(parse("--max-retries wrong").is_err());
+        assert!(parse("--auth wrong").is_err());
+        assert!(parse("--enable-propagation wrong").is_err());
+        // Declaration order wins over argv order for root options.
+        let error = parse("--output wrong --auth wrong").err().unwrap();
+        assert!(error.to_string().contains("'--auth'"), "{error}");
     }
     #[test]
     fn explicit_flags_win_over_rc_defaults() {

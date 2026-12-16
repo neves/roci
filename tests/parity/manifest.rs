@@ -535,6 +535,7 @@ pub(super) fn status() {
             "--help",
             "root-options",
             "leaf-options",
+            "invalid-inputs",
         ],
     );
     assert!(missing.is_empty(), "missing full parity for {missing:?}");

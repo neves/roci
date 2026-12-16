@@ -18,6 +18,28 @@ pub fn lookup(path: &str) -> Option<&'static str> {
     None
 }
 
+/// Distinct child command words under a group path (empty for the root),
+/// in inventory order.
+pub fn children(prefix: &str) -> Vec<&'static str> {
+    let mut children: Vec<&'static str> = Vec::new();
+    for pair in OFFSETS.windows(2) {
+        let path = &PATHS[pair[0] as usize..pair[1] as usize];
+        let rest = if prefix.is_empty() {
+            Some(path)
+        } else {
+            path.strip_prefix(prefix)
+                .and_then(|rest| rest.strip_prefix(' '))
+        };
+        if let Some(rest) = rest {
+            let child = rest.split(' ').next().unwrap();
+            if children.last() != Some(&child) {
+                children.push(child);
+            }
+        }
+    }
+    children
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,5 +53,9 @@ mod tests {
         for partial in ["", "iam", "iam region", "iam region list bogus", "zzz"] {
             assert_eq!(lookup(partial), None);
         }
+        assert!(children("").contains(&"iam"));
+        assert!(children("iam region").contains(&"list"));
+        assert!(children("iam region list").is_empty());
+        assert!(children("bogus").is_empty());
     }
 }

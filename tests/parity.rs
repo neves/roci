@@ -51,6 +51,43 @@ fn fuzz_regressions() {
     }
 }
 
+fn invalid_input_cases() -> Vec<Case> {
+    serde_json::from_str(include_str!("cases/invalid-inputs.json")).unwrap()
+}
+
+#[test]
+fn invalid_inputs_match_recorded_cases() {
+    // Captured from the pinned reference against a loopback fixture
+    // with temporary credentials: generated and custom paths covering
+    // missing values, invalid enumerations, mutually exclusive flags,
+    // unknown options and commands, and two simultaneous faults. Each
+    // row also proves the fixture request log stayed empty and the
+    // temporary home and working directory were not written.
+    let cases = invalid_input_cases();
+    assert_eq!(cases.len(), 40);
+    for case in &cases {
+        check(case).unwrap_or_else(|err| panic!("{err}"));
+    }
+}
+
+#[test]
+fn invalid_input_changed_diagnostic_fails() {
+    let mut case = invalid_input_cases().remove(0);
+    case.stderr.push_str("changed\n");
+    assert_eq!(
+        check(&case).unwrap_err(),
+        format!("{}: stderr mismatch", case.id)
+    );
+}
+
+#[test]
+fn invalid_input_unexpected_request_fails() {
+    let mut case = invalid_input_cases().remove(0);
+    case.argv = ["iam", "region", "list"].map(str::to_owned).into();
+    let error = check(&case).unwrap_err();
+    assert!(error.contains("unexpected request log"), "{error}");
+}
+
 #[test]
 #[ignore = "set ROCI_PARITY_COMMAND to an exact command path or manifest key"]
 fn replay_command() {

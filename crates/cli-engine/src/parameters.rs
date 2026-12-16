@@ -98,15 +98,18 @@ pub fn parse(
     } else {
         format!("Usage: oci {display} [OPTIONS]\n\nError:")
     };
+    // Click defers unexpected positional arguments until option parsing
+    // and value conversion have had their chance to fail, and reports
+    // all of them together.
+    let mut extra: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
         let mut parts = arg.splitn(2, '=');
         let flag = parts.next().unwrap();
         let inline = parts.next();
         let Some(param) = params.iter().find(|p| p.flags.iter().any(|s| s == flag)) else {
             if !flag.starts_with('-') {
-                return Err(Failure::Usage(format!(
-                    "{usage} Got unexpected extra argument ({arg})"
-                )));
+                extra.push(arg);
+                continue;
             }
             let mut msg = format!("{usage} No such option '{flag}'.");
             if let Some(tip) = suggest(flag, &params) {
@@ -251,6 +254,17 @@ pub fn parse(
             }
         }
     }
+    if !extra.is_empty() {
+        let noun = if extra.len() == 1 {
+            "argument"
+        } else {
+            "arguments"
+        };
+        return Err(Failure::Usage(format!(
+            "{usage} Got unexpected extra {noun} ({})",
+            extra.join(" ")
+        )));
+    }
     if !missing.is_empty() {
         return Err(Failure::Missing(format!(
             "{usage} Missing option(s) {}.",
@@ -295,12 +309,25 @@ fn matches(a: &[u8], b: &[u8]) -> usize {
 }
 
 fn suggest<'a>(name: &str, params: &'a [Param]) -> Option<&'a str> {
-    params
-        .iter()
-        .flat_map(|p| &p.flags)
-        .map(|flag| {
-            let score = 200 * matches(name.as_bytes(), flag.as_bytes()) / (name.len() + flag.len());
-            (score, flag.as_str())
+    suggest_word(
+        name,
+        params
+            .iter()
+            .flat_map(|p| p.flags.iter().map(String::as_str)),
+    )
+}
+
+/// Click's close-match suggestion: the candidate with the highest
+/// difflib-style ratio, when it reaches 0.6.
+pub(crate) fn suggest_word<'a>(
+    name: &str,
+    candidates: impl Iterator<Item = &'a str>,
+) -> Option<&'a str> {
+    candidates
+        .map(|candidate| {
+            let score = 200 * matches(name.as_bytes(), candidate.as_bytes())
+                / (name.len() + candidate.len());
+            (score, candidate)
         })
         .filter(|(score, _)| *score >= 60)
         .max()
