@@ -235,11 +235,29 @@ def signed_loopback_request(binary, env, home, cwd):
     return {"method": method, "path": path, "signed": True}
 
 
-def verify(archive, platform_name, expected_version):
+HOST_SYSTEMS = {"elf": "Linux", "macho": "Darwin", "pe": "Windows"}
+
+
+def require_native(platform_name, system=None, machine=None):
+    """Fail as unverified when this host cannot natively run the archive."""
+    _, expected_arch, expected_format = PLATFORMS[platform_name]
+    system = system or host_platform.system()
+    machine = machine or host_platform.machine()
+    machine = {"x86_64": "x86_64", "AMD64": "x86_64",
+               "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
+    if system != HOST_SYSTEMS[expected_format] or machine != expected_arch:
+        raise CleanInstallError(
+            f"unverified: no native {platform_name} runner "
+            f"(host is {system} {machine})")
+
+
+def verify(archive, platform_name, expected_version, native=False):
     """Verify one archive; return a JSON-serializable evidence record."""
     archive = Path(archive)
     if platform_name not in PLATFORMS:
         raise CleanInstallError(f"unknown platform {platform_name}")
+    if native:
+        require_native(platform_name)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory(prefix="roci clean install ") as tmp:
         root = Path(tmp)
@@ -297,9 +315,13 @@ def main(argv=None):
     parser.add_argument("archive")
     parser.add_argument("--platform", required=True, choices=sorted(PLATFORMS))
     parser.add_argument("--expected-version", required=True)
+    parser.add_argument("--require-native", action="store_true",
+                        help="fail as unverified on a non-native host")
     args = parser.parse_args(argv)
     try:
-        evidence = verify(args.archive, args.platform, args.expected_version)
+        evidence = verify(args.archive, args.platform,
+                          args.expected_version,
+                          native=args.require_native)
     except CleanInstallError as error:
         print(f"clean install verification failed: {error}", file=sys.stderr)
         return 1

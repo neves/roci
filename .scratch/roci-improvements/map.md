@@ -104,7 +104,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
 | [64 — Verify clean Linux installations](issues/64-linux-install.md) | Verification | None | — [Answer](issues/64-linux-install.md#answer) |
-| [65 — Verify clean macOS installations](issues/65-macos-install.md) | Verification | None | — | — |
+| [65 — Verify clean macOS installations](issues/65-macos-install.md) | Verification | None | — [Answer](issues/65-macos-install.md#answer) |
 | [66 — Verify clean Windows installations](issues/66-windows-install.md) | Verification | None | — | — |
 | [67 — Verify ARM64 and musl compatibility](issues/67-arm-musl.md) | Verification | None | — | — |
 | [68 — Establish portable parity subsets](issues/68-portable-parity.md) | Testing | None | — | — |

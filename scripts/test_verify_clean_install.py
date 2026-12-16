@@ -124,5 +124,20 @@ class ExtractTests(unittest.TestCase):
             }, platform_name="linux-arm64")
 
 
+class NativeRunnerTests(unittest.TestCase):
+    def test_native_macos_architectures_pass(self):
+        clean.require_native("darwin-arm64", "Darwin", "arm64")
+        clean.require_native("darwin-x64", "Darwin", "x86_64")
+
+    def test_unavailable_native_runner_is_unverified(self):
+        for platform_name, system, machine in (
+                ("darwin-arm64", "Darwin", "x86_64"),
+                ("darwin-x64", "Linux", "x86_64"),
+                ("windows-x64", "Darwin", "arm64")):
+            with self.assertRaises(clean.CleanInstallError) as caught:
+                clean.require_native(platform_name, system, machine)
+            self.assertIn("unverified", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
