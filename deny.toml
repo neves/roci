@@ -29,3 +29,35 @@ ignore = [
     # resumes; delete this exception then.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, migration evaluation pending, see docs/dependencies.md" },
 ]
+
+[licenses]
+# Reviewed permissive expressions only (see docs/dependencies.md).
+# A new expression fails until a maintainer reviews and adds it here
+# or records a narrow per-crate exception below; presence in the
+# lockfile is not approval.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Unlicense",
+    "Zlib",
+    # ICU4X data/code terms, shipped via idna_adapter.
+    "Unicode-3.0",
+    # Mozilla root-store data shipped via rustls-native-certs path.
+    "CDLA-Permissive-2.0",
+]
+# Unknown or missing license metadata is a review item, not a pass.
+# Anything not allowed above is denied by default.
+# Workspace crates are unpublished and carry no license metadata.
+private = { ignore = true }
+exceptions = [
+    # r-efi is LGPL-2.1-or-later but only enters the graph for UEFI
+    # targets, which Roci does not ship; it is absent from the Linux,
+    # macOS, and Windows release graphs. Reviewed 2026-12-16;
+    # re-review if a UEFI target is ever shipped.
+    { allow = ["LGPL-2.1-or-later"], name = "r-efi" },
+]

@@ -37,3 +37,30 @@ Marvin attack needs is not part of the shipped surface. `chrono` is
 used for date/time parsing and formatting only, with no safe upgrade
 available; migrating to `jiff` or `time` is an evaluation, not a
 version bump. Both findings stay visible in this table until removed.
+
+## License policy
+
+`scripts/dependency-check.sh licenses` checks every locked package
+(shipped and development graph alike) against the reviewed allow-list
+in `deny.toml`: MIT, Apache-2.0 (including the LLVM exception),
+BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, Unlicense, Zlib, Unicode-3.0
+(ICU4X, shipped via `idna_adapter`), and CDLA-Permissive-2.0
+(Mozilla root-store data via `webpki-roots`). At review time
+(2026-12-16) the inventory was 177 packages: MIT 134, Apache-2.0 132,
+Unicode-3.0 19, Apache-2.0 WITH LLVM-exception 13, ISC 5, and one or
+two each of the rest, plus the 9 unpublished workspace crates.
+Reproduce it with `cargo deny list` using the pinned tool.
+
+A new or changed expression fails the check until a maintainer
+reviews it and either adds it to the allow-list with rationale here
+or records a narrow per-crate exception. Missing or unknown metadata
+is denied, not passed. Presence in the current lockfile is not legal
+approval.
+
+One exception exists: `r-efi` (LGPL-2.1-or-later) enters the graph
+only for UEFI targets, which Roci does not ship; it is absent from
+the Linux, macOS, and Windows release graphs. Re-review if a UEFI
+target is ever shipped. Unresolved: no third-party license bundle is
+generated for release archives yet (see the SBOM workstream); the
+embedded OCI command data notice in `data/NOTICE` is preserved
+unchanged.
