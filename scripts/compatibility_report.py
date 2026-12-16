@@ -278,6 +278,90 @@ def render_markdown(report, known_differences="docs/compatibility.md#known-diffe
     return "\n".join(lines).rstrip() + "\n"
 
 
+
+# Capability rank per leaf. Allowed transitions keep or raise rank;
+# any drop is a regression, classified by what was lost. Gains
+# elsewhere never offset a loss.
+RANK = {
+    "failed": 0,
+    "missing": 1,
+    "untested": 1,
+    "request-only": 2,
+    "error-only": 2,
+    "verified": 3,
+    "engine": 3,
+}
+
+
+def compare_reports(baseline, candidate, allow_inventory_change=False):
+    """Return (regressions, improvements) as sorted strings.
+
+    Raises ReportError for incompatible or incomplete inputs. The
+    baseline is never modified.
+    """
+    if baseline["status"] != "passed":
+        raise ReportError(
+            f"baseline is not complete (status {baseline['status']}); "
+            "only a passed report can be an accepted baseline"
+        )
+    if candidate["status"] == "incomplete":
+        raise ReportError("candidate report is incomplete")
+    if baseline.get("reference") != candidate.get("reference"):
+        raise ReportError(
+            "reference mismatch: "
+            f"{baseline.get('reference')} != {candidate.get('reference')}"
+        )
+    base = {e["key"]: e for e in baseline["entries"]}
+    cand = {e["key"]: e for e in candidate["entries"]}
+    if not allow_inventory_change and (
+        baseline["totals"]["pinned_leaves"] != candidate["totals"]["pinned_leaves"]
+        or set(base) != set(cand)
+    ):
+        raise ReportError(
+            "inventory changed between baseline and candidate; "
+            "review deliberately and rerun with --allow-inventory-change"
+        )
+    regressions = []
+    improvements = []
+    for key in sorted(base):
+        before = base[key]
+        after = cand.get(key)
+        if after is None:
+            regressions.append(f"{key}: entry removed (was {before['classification']})")
+            continue
+        if before["kind"] != after["kind"]:
+            regressions.append(
+                f"{key}: kind changed {before['kind']} -> {after['kind']}"
+            )
+            continue
+        before_cases = {c["id"] for c in before["cases"]}
+        after_cases = {c["id"] for c in after["cases"]}
+        for case_id in sorted(before_cases - after_cases):
+            regressions.append(f"{key}: case {case_id} removed")
+        for case in after["cases"]:
+            if case["outcome"] == "failed" and case["id"] in before_cases:
+                regressions.append(f"{key}: case {case['id']} now fails")
+        drop = RANK[before["classification"]] - RANK[after["classification"]]
+        if drop > 0:
+            if after["classification"] == "failed":
+                kind = "failing"
+            elif after["classification"] in {"missing", "untested"}:
+                kind = "missing coverage"
+            else:
+                kind = "downgrade"
+            regressions.append(
+                f"{key}: {kind} {before['classification']} -> "
+                f"{after['classification']}"
+            )
+        elif drop < 0:
+            improvements.append(
+                f"{key}: {before['classification']} -> {after['classification']}"
+            )
+    for key in sorted(set(cand) - set(base)):
+        improvements.append(f"{key}: new entry ({cand[key]['classification']})")
+    return sorted(set(regressions)), sorted(set(improvements))
+
+
 def ci_summary(directory):
     """Short job-summary Markdown. A missing or malformed report is a
     visible diagnostic, never a reused older file, and this function
@@ -322,9 +406,38 @@ def main(argv=None):
         default="docs/compatibility.md#known-differences",
         help="link target for reviewed known differences",
     )
+    compare = sub.add_parser(
+        "compare", help="fail if a candidate lost verified behavior vs a baseline"
+    )
+    compare.add_argument("baseline")
+    compare.add_argument("candidate")
+    compare.add_argument(
+        "--allow-inventory-change",
+        action="store_true",
+        help="accept a reviewed inventory change between the reports",
+    )
     ci = sub.add_parser("ci-summary", help="short CI job summary for a report directory")
     ci.add_argument("directory")
     args = parser.parse_args(argv)
+    if args.command == "compare":
+        try:
+            baseline = load_report(args.baseline)
+            candidate = load_report(args.candidate)
+            regressions, improvements = compare_reports(
+                baseline, candidate, args.allow_inventory_change
+            )
+        except ReportError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+        for line in improvements:
+            print(f"improved: {line}")
+        for line in regressions:
+            print(f"regression: {line}")
+        if regressions:
+            print(f"{len(regressions)} compatibility regression(s)")
+            return 1
+        print("no compatibility regressions")
+        return 0
     if args.command == "ci-summary":
         sys.stdout.write(ci_summary(args.directory))
         return 0

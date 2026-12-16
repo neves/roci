@@ -8,6 +8,7 @@ from compatibility_report import (
     ReportError,
     anchor,
     ci_summary,
+    compare_reports,
     percent,
     render_markdown,
     service_summary,
@@ -177,6 +178,79 @@ class CiSummaryTest(unittest.TestCase):
             text = ci_summary(directory)
             self.assertIn("passed", text)
             self.assertIn("2 verified", text)
+
+
+class CompareTest(unittest.TestCase):
+    def candidate(self, mutate):
+        import copy
+
+        report = copy.deepcopy(fixture())
+        mutate(report)
+        return report
+
+    def test_removed_verified_case_fails(self):
+        def mutate(report):
+            report["entries"][0]["cases"] = report["entries"][0]["cases"][1:]
+            report["totals"]["cases"] -= 1
+            report["totals"]["cases_passed"] -= 1
+
+        regressions, _ = compare_reports(fixture(), self.candidate(mutate))
+        self.assertTrue(any("case a1 removed" in r for r in regressions))
+
+    def test_downgrade_to_request_only_fails_despite_gain_elsewhere(self):
+        def mutate(report):
+            report["entries"][0]["classification"] = "request-only"
+            report["entries"][3]["classification"] = "verified"
+            report["entries"][3]["cases"] = [
+                {"id": "g1", "outcome": "full", "failure": None}
+            ]
+            report["totals"].update(
+                verified=2, request_only=2, missing=1, cases=7, cases_passed=7
+            )
+
+        regressions, improvements = compare_reports(fixture(), self.candidate(mutate))
+        self.assertTrue(any("downgrade verified -> request-only" in r for r in regressions))
+        self.assertTrue(improvements)
+
+    def test_unchanged_and_improved_pass(self):
+        regressions, _ = compare_reports(fixture(), fixture())
+        self.assertEqual(regressions, [])
+
+        def mutate(report):
+            report["entries"][3]["classification"] = "verified"
+            report["entries"][3]["cases"] = [
+                {"id": "g1", "outcome": "full", "failure": None}
+            ]
+            report["totals"].update(verified=3, missing=1, cases=7, cases_passed=7)
+
+        regressions, improvements = compare_reports(fixture(), self.candidate(mutate))
+        self.assertEqual(regressions, [])
+        self.assertTrue(improvements)
+
+    def test_incomplete_baseline_and_reference_mismatch_rejected(self):
+        with self.assertRaises(ReportError):
+            compare_reports(fixture(status="incomplete"), fixture())
+        with self.assertRaises(ReportError):
+            compare_reports(fixture(status="failed"), fixture())
+
+        def mutate(report):
+            report["reference"] = {"oci_cli": "3.99.0", "sdk": "2.195.0", "python": "3.12"}
+
+        with self.assertRaises(ReportError):
+            compare_reports(fixture(), self.candidate(mutate))
+
+    def test_inventory_change_requires_explicit_review(self):
+        def mutate(report):
+            report["entries"] = report["entries"][:-2] + report["entries"][-1:]
+            report["totals"].update(pinned_leaves=5, missing=1)
+
+        candidate = self.candidate(mutate)
+        with self.assertRaises(ReportError):
+            compare_reports(fixture(), candidate)
+        regressions, _ = compare_reports(
+            fixture(), candidate, allow_inventory_change=True
+        )
+        self.assertTrue(any("entry removed" in r for r in regressions))
 
 
 if __name__ == "__main__":
