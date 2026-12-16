@@ -183,3 +183,20 @@ units that actually recompiled. Local verification: fresh
 roci-cli-engine, and roci-oci-core units; a planted compile error
 exits 101 and leaves only that attempt's report. Downloading a
 hosted artifact awaits the next push.
+
+## Platform smoke consolidation (ticket 33, 2026-12-16)
+
+The macOS/Windows smoke job ran four sequential `cargo test`
+invocations (iam_smoke startup, download replacement, session
+store, config permissions; release, exact filters). Hosted run
+49780396811: after the first step (64s macos / 101s windows,
+mostly compilation), the remaining three took 42s / 53s compiling
+their targets sequentially. `scripts/platform-smoke.sh` now builds
+all four executables in one Cargo invocation (parallel target
+compilation, `--timings` retained) and runs each directly with its
+exact filter, asserting exactly one test ran (session store: at
+least one; currently 2). Same tests, release profile, offline.
+Local warm: consolidated 5.7s vs four invocations 6.3s — no warm
+regression; the benefit is cold/cache-warm compilation overlap,
+not yet observed on hosted runners. A renamed filter fails the
+script (exit 1) instead of passing as zero tests.

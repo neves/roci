@@ -134,14 +134,12 @@ jobs:
       - name: Clear stale Cargo timing reports
         shell: bash
         run: rm -rf target/cargo-timings
-      - name: Verify CLI startup and signed loopback requests
-        run: cargo test --locked --offline --release --timings --test iam_smoke startup_smoke -- --exact
-      - name: Verify download replacement
-        run: cargo test --locked --offline --release --test download download_replaces_existing_file_without_prompting -- --exact
-      - name: Verify session storage
-        run: cargo test --locked --offline --release -p roci-session --lib store::tests
-      - name: Verify platform permission behavior
-        run: cargo test --locked --offline --release --test config platform_permission_warnings -- --exact
+      # One Cargo invocation builds all smoke executables in parallel;
+      # the script then runs each with its exact filter and fails on
+      # a missing match. Same tests, profile, and offline operation.
+      - name: Verify platform smoke checks
+        shell: bash
+        run: bash scripts/platform-smoke.sh
       - name: Record Cargo timing metadata
         if: always()
         shell: bash
