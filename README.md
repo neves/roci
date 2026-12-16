@@ -46,6 +46,16 @@ Linux x86-64, Intel Core i3-7100. Times are median process runtimes over 30 fres
 
 ## Development
 
+Mise is optional. Contributors who use it can review `mise.toml`, then run
+`mise trust` and `mise install` to get the project Rust stable toolchain
+(with rustfmt, Clippy and llvm-tools) and Python 3.12. Inspect the resolved
+tools with `mise ls` and `mise exec -- cargo --version` /
+`mise exec -- python --version`; resolution also works from nested
+directories. Python is only for the pinned OCI CLI reference, whose packages
+stay in a separate virtual environment (see Differential fuzzing below).
+Without mise, any normal Rust stable installation works with the direct
+Cargo commands in this section.
+
 To reuse compiled dependencies across local worktrees, install `sccache` and set
 `export RUSTC_WRAPPER=sccache` in your shell. Check hits with `sccache --show-stats`.
 The offline test runner disables the wrapper to keep compilation inside the traced namespace.

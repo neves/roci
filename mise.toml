@@ -1,0 +1,8 @@
+# Optional contributor toolchain. Mise is not required to build or run
+# Roci, and neither tool here is a runtime dependency of the CLI.
+# Review this file, then run `mise trust` and `mise install`.
+# Python is only for the pinned OCI CLI reference environment, which
+# stays in its own virtual environment (see README "Development").
+[tools]
+rust = { version = "stable", components = "rustfmt,clippy,llvm-tools-preview" }
+python = "3.12"
