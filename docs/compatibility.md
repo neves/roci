@@ -22,6 +22,12 @@ Check the [command inventory](../data/inventory.tsv) and the [explicit case mani
 ROCI_LIST_GAPS=1 cargo test --locked --release --test parity manifest_status -- --nocapture
 ```
 
+Set `ROCI_PARITY_REPORT` to a path to also save the replay as JSON (schema version 1: reference versions, `ROCI_TESTED_REVISION` when provided, per-leaf classifications, case IDs and failure categories, without credentials or signed headers). The file starts as an explicit `incomplete` report and is replaced by the final `passed` or `failed` report, so a stale success cannot be mistaken for the current run.
+
+```sh
+ROCI_PARITY_REPORT=parity-report.json cargo test --locked --profile fast --test parity manifest_status -- --exact --nocapture
+```
+
 Separate integration tests exercise the [Object Storage transfer commands](../tests/object_transfer.rs), [profile and key setup](../tests/setup.rs), and [browser bootstrap](../tests/setup_bootstrap.rs). The [seeded parity fixtures](../tests/fuzz-regressions.json) replay additional responses and request headers captured from the pinned Oracle CLI. The table reports the manifest suite.
 
 ## Known differences

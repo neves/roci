@@ -3,7 +3,7 @@ use super::{
     support,
 };
 
-#[derive(serde::Deserialize, Copy, Clone)]
+#[derive(serde::Deserialize, Copy, Clone, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Engine,
@@ -18,6 +18,16 @@ struct Entry {
     key: String,
     kind: Kind,
     cases: Option<String>,
+}
+
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Kind::Engine => "engine",
+            Kind::Leaf => "leaf",
+            Kind::ErrorOnly => "error-only",
+        }
+    }
 }
 
 fn case_directory() -> &'static std::path::Path {
@@ -71,11 +81,145 @@ pub(super) fn replay_command() {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Copy, Clone, Debug)]
 enum Outcome {
     Full,
     RequestOnly,
     Failed,
+}
+
+impl Outcome {
+    fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Full => "full",
+            Outcome::RequestOnly => "request-only",
+            Outcome::Failed => "failed",
+        }
+    }
+}
+
+/// One replayed case. `failure` is a fixed classification, never the raw
+/// diagnostic, so no credentials or signed headers enter the artifact.
+#[derive(Clone, Debug)]
+struct CaseOutcome {
+    id: String,
+    outcome: Outcome,
+    failure: Option<&'static str>,
+}
+
+fn classify_failure(message: &str) -> &'static str {
+    let detail = message.rsplit(": ").next().unwrap_or(message);
+    match detail {
+        "exit code mismatch" => "exit-code",
+        "stdout mismatch" => "stdout",
+        "stderr mismatch" => "stderr",
+        "output file mismatch" => "output-file",
+        _ if detail.contains("signature") || detail.contains("digest") => "signature",
+        _ if detail.starts_with("incorrect ")
+            || detail.starts_with("unexpected ")
+            || detail == "duplicate field"
+            || detail == "invalid date" =>
+        {
+            "request"
+        }
+        _ => "other",
+    }
+}
+
+#[derive(Clone, Debug)]
+struct EntryReport {
+    key: String,
+    kind: Kind,
+    classification: &'static str,
+    cases: Vec<CaseOutcome>,
+}
+
+fn classify(kind: Kind, cases: &[CaseOutcome]) -> &'static str {
+    if cases.iter().any(|c| c.outcome == Outcome::Failed) {
+        "failed"
+    } else if cases.is_empty() {
+        "untested"
+    } else if !cases.iter().any(|c| c.outcome == Outcome::Full) {
+        "request-only"
+    } else {
+        match kind {
+            Kind::Engine => "engine",
+            Kind::Leaf => "verified",
+            Kind::ErrorOnly => "error-only",
+        }
+    }
+}
+
+const REPORT_SCHEMA_VERSION: u64 = 1;
+
+fn report_json(
+    status: &str,
+    revision: Option<&str>,
+    inventory: &[&str],
+    entries: &[EntryReport],
+) -> serde_json::Value {
+    let mut all: Vec<EntryReport> = entries.to_vec();
+    let present: std::collections::BTreeSet<_> = entries.iter().map(|e| e.key.as_str()).collect();
+    for path in inventory {
+        if !present.contains(path) {
+            all.push(EntryReport {
+                key: (*path).into(),
+                kind: Kind::Leaf,
+                classification: "missing",
+                cases: Vec::new(),
+            });
+        }
+    }
+    all.sort_by(|a, b| a.key.cmp(&b.key));
+    let count = |class: &str| all.iter().filter(|e| e.classification == class).count();
+    let cases: Vec<_> = all.iter().flat_map(|e| &e.cases).collect();
+    let cases_failed = cases
+        .iter()
+        .filter(|c| c.outcome == Outcome::Failed)
+        .count();
+    serde_json::json!({
+        "schema_version": REPORT_SCHEMA_VERSION,
+        "status": status,
+        "reference": {"oci_cli": "3.98.0", "sdk": "2.194.0", "python": "3.12"},
+        "tested_revision": revision,
+        "totals": {
+            "pinned_leaves": inventory.len(),
+            "verified": count("verified"),
+            "request_only": count("request-only"),
+            "error_only": count("error-only"),
+            "untested": count("untested"),
+            "missing": count("missing"),
+            "failed": count("failed"),
+            "engine_features": count("engine"),
+            "cases": cases.len(),
+            "cases_passed": cases.len() - cases_failed,
+            "cases_failed": cases_failed,
+        },
+        "entries": all.iter().map(|e| serde_json::json!({
+            "key": e.key,
+            "kind": e.kind.as_str(),
+            "classification": e.classification,
+            "cases": e.cases.iter().map(|c| serde_json::json!({
+                "id": c.id,
+                "outcome": c.outcome.as_str(),
+                "failure": c.failure,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn write_report(path: &std::path::Path, report: &serde_json::Value) -> Result<(), String> {
+    let mut text = serde_json::to_string_pretty(report).unwrap();
+    text.push('\n');
+    std::fs::write(path, text)
+        .map_err(|e| format!("cannot write parity report {}: {e}", path.display()))
+}
+
+/// Opt-in destination (`ROCI_PARITY_REPORT`). An incomplete report is
+/// written before replay so a stale success can never be mistaken for
+/// the current run, then replaced by the final report.
+fn report_destination() -> Option<std::path::PathBuf> {
+    std::env::var_os("ROCI_PARITY_REPORT").map(std::path::PathBuf::from)
 }
 
 #[derive(Default, Debug)]
@@ -86,6 +230,7 @@ struct Report {
     error_only: Vec<String>,
     untested: Vec<String>,
     remaining: usize,
+    entries: Vec<EntryReport>,
 }
 
 impl Report {
@@ -106,29 +251,42 @@ impl Report {
             )
             .collect()
     }
-    fn record(&mut self, key: &str, kind: Kind, outcomes: &[Outcome]) {
-        let failures = outcomes.iter().filter(|o| **o == Outcome::Failed).count();
+    fn record(&mut self, key: &str, kind: Kind, cases: Vec<CaseOutcome>) {
+        let failures = cases
+            .iter()
+            .filter(|c| c.outcome == Outcome::Failed)
+            .count();
         self.remaining += failures;
-        if failures > 0 {
-            return;
+        let classification = classify(kind, &cases);
+        match classification {
+            "verified" => self.verified.push(key.into()),
+            "request-only" => self.request_only.push(key.into()),
+            "error-only" => self.error_only.push(key.into()),
+            "engine" => self.engines.push(key.into()),
+            "untested" => self.untested.push(key.into()),
+            _ => {}
         }
-        let bucket = if outcomes.is_empty() {
-            &mut self.untested
-        } else if !outcomes.contains(&Outcome::Full) {
-            &mut self.request_only
-        } else {
-            match kind {
-                Kind::Engine => &mut self.engines,
-                Kind::Leaf => &mut self.verified,
-                Kind::ErrorOnly => &mut self.error_only,
-            }
-        };
-        bucket.push(key.into());
+        self.entries.push(EntryReport {
+            key: key.into(),
+            kind,
+            classification,
+            cases,
+        });
     }
 }
 
 pub(super) fn status() {
     use std::{collections::BTreeSet, fs};
+    let report_path = report_destination();
+    if let Some(path) = &report_path {
+        let placeholder = report_json(
+            "incomplete",
+            std::env::var("ROCI_TESTED_REVISION").ok().as_deref(),
+            &[],
+            &[],
+        );
+        write_report(path, &placeholder).unwrap_or_else(|e| panic!("{e}"));
+    }
     let dir = case_directory();
     let mut files: BTreeSet<_> = fs::read_dir(dir)
         .unwrap()
@@ -195,7 +353,7 @@ pub(super) fn status() {
                             let result = check_with(case, |command, exchange| {
                                 support::run_with_server(&server, command, exchange)
                             });
-                            (*name, result)
+                            (*name, case.id.clone(), result)
                         })
                         .collect::<Vec<_>>()
                 })
@@ -207,27 +365,51 @@ pub(super) fn status() {
                 .map(|case| match check(case) {
                     Ok(()) => {
                         println!("PASS {}", case.id);
-                        if case.request_only {
-                            Outcome::RequestOnly
-                        } else {
-                            Outcome::Full
+                        CaseOutcome {
+                            id: case.id.clone(),
+                            outcome: if case.request_only {
+                                Outcome::RequestOnly
+                            } else {
+                                Outcome::Full
+                            },
+                            failure: None,
                         }
                     }
                     Err(err) => {
                         eprintln!("FAIL {err}");
-                        Outcome::Failed
+                        CaseOutcome {
+                            id: case.id.clone(),
+                            outcome: Outcome::Failed,
+                            failure: Some(classify_failure(&err)),
+                        }
                     }
                 })
                 .collect::<Vec<_>>();
-            report.record(&key, kind, &outcomes);
+            report.record(&key, kind, outcomes);
         }
         for handle in handles {
-            for (name, result) in handle.join().unwrap() {
+            for (name, id, result) in handle.join().unwrap() {
                 match result {
-                    Ok(()) => report.record(name, Kind::Leaf, &[Outcome::Full]),
+                    Ok(()) => report.record(
+                        name,
+                        Kind::Leaf,
+                        vec![CaseOutcome {
+                            id,
+                            outcome: Outcome::Full,
+                            failure: None,
+                        }],
+                    ),
                     Err(err) => {
                         eprintln!("FAIL {err}");
-                        report.record(name, Kind::Leaf, &[Outcome::Failed]);
+                        report.record(
+                            name,
+                            Kind::Leaf,
+                            vec![CaseOutcome {
+                                id,
+                                outcome: Outcome::Failed,
+                                failure: Some(classify_failure(&err)),
+                            }],
+                        );
                     }
                 }
             }
@@ -263,6 +445,21 @@ pub(super) fn status() {
     covered.extend(report.request_only.iter().map(String::as_str));
     covered.extend(report.error_only.iter().map(String::as_str));
     let error_only: BTreeSet<_> = error_only_routes().collect();
+    if let Some(path) = &report_path {
+        let status = if report.remaining == 0 {
+            "passed"
+        } else {
+            "failed"
+        };
+        let inventory_paths: Vec<_> = inventory.lines().collect();
+        let json = report_json(
+            status,
+            std::env::var("ROCI_TESTED_REVISION").ok().as_deref(),
+            &inventory_paths,
+            &report.entries,
+        );
+        write_report(path, &json).unwrap_or_else(|e| panic!("{e}"));
+    }
     assert_eq!(
         error_only,
         report.error_only.iter().map(String::as_str).collect()
@@ -341,15 +538,19 @@ pub(super) fn status() {
 #[test]
 fn report_distinguishes_partial_and_untested_leaves() {
     let mut report = Report::default();
-    report.record("empty", Kind::Leaf, &[]);
-    report.record("request", Kind::Leaf, &[Outcome::RequestOnly]);
+    report.record("empty", Kind::Leaf, vec![]);
+    report.record("request", Kind::Leaf, vec![case("r", Outcome::RequestOnly)]);
     report.record(
         "complete",
         Kind::Leaf,
-        &[Outcome::RequestOnly, Outcome::Full],
+        vec![case("c1", Outcome::RequestOnly), case("c2", Outcome::Full)],
     );
-    report.record("broken", Kind::Leaf, &[Outcome::Full, Outcome::Failed]);
-    report.record("feature", Kind::Engine, &[Outcome::Full]);
+    report.record(
+        "broken",
+        Kind::Leaf,
+        vec![case("b1", Outcome::Full), case("b2", Outcome::Failed)],
+    );
+    report.record("feature", Kind::Engine, vec![case("f", Outcome::Full)]);
     assert_eq!(report.untested, ["empty"]);
     assert_eq!(report.request_only, ["request"]);
     assert_eq!(report.verified, ["complete"]);
@@ -360,11 +561,124 @@ fn report_distinguishes_partial_and_untested_leaves() {
 #[test]
 fn generated_and_engine_status_excludes_partial_results() {
     let mut report = Report::default();
-    report.record("a", Kind::Leaf, &[Outcome::Full]);
-    report.record("b", Kind::Leaf, &[Outcome::RequestOnly]);
-    report.record("c", Kind::Leaf, &[]);
-    report.record("d", Kind::Leaf, &[Outcome::Failed]);
-    report.record("version", Kind::Engine, &[Outcome::Full]);
+    report.record("a", Kind::Leaf, vec![case("a1", Outcome::Full)]);
+    report.record("b", Kind::Leaf, vec![case("b1", Outcome::RequestOnly)]);
+    report.record("c", Kind::Leaf, vec![]);
+    report.record("d", Kind::Leaf, vec![case("d1", Outcome::Failed)]);
+    report.record("version", Kind::Engine, vec![case("v", Outcome::Full)]);
     let missing = report.missing_required(["a", "b", "c", "d", "e"], ["version", "help"]);
     assert_eq!(missing, ["b", "c", "d", "e", "help"]);
+}
+
+fn case(id: &str, outcome: Outcome) -> CaseOutcome {
+    CaseOutcome {
+        id: id.into(),
+        outcome,
+        failure: (outcome == Outcome::Failed).then_some("stdout"),
+    }
+}
+
+#[test]
+fn report_json_distinguishes_every_classification() {
+    let entries = vec![
+        EntryReport {
+            key: "svc multi case".into(),
+            kind: Kind::Leaf,
+            classification: classify(
+                Kind::Leaf,
+                &[case("m1", Outcome::RequestOnly), case("m2", Outcome::Full)],
+            ),
+            cases: vec![case("m1", Outcome::RequestOnly), case("m2", Outcome::Full)],
+        },
+        EntryReport {
+            key: "svc request only".into(),
+            kind: Kind::Leaf,
+            classification: "request-only",
+            cases: vec![case("r1", Outcome::RequestOnly)],
+        },
+        EntryReport {
+            key: "svc error only".into(),
+            kind: Kind::ErrorOnly,
+            classification: classify(Kind::ErrorOnly, &[case("e1", Outcome::Full)]),
+            cases: vec![case("e1", Outcome::Full)],
+        },
+        EntryReport {
+            key: "svc broken".into(),
+            kind: Kind::Leaf,
+            classification: "failed",
+            cases: vec![case("f1", Outcome::Failed)],
+        },
+        EntryReport {
+            key: "svc untested".into(),
+            kind: Kind::Leaf,
+            classification: "untested",
+            cases: vec![],
+        },
+        EntryReport {
+            key: "--help".into(),
+            kind: Kind::Engine,
+            classification: "engine",
+            cases: vec![case("h1", Outcome::Full)],
+        },
+    ];
+    let inventory = [
+        "svc multi case",
+        "svc request only",
+        "svc error only",
+        "svc broken",
+        "svc untested",
+        "svc absent",
+    ];
+    let json = report_json("failed", Some("abc123"), &inventory, &entries);
+    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["status"], "failed");
+    assert_eq!(json["tested_revision"], "abc123");
+    assert_eq!(json["reference"]["oci_cli"], "3.98.0");
+    let totals = &json["totals"];
+    assert_eq!(totals["pinned_leaves"], 6);
+    assert_eq!(totals["verified"], 1);
+    assert_eq!(totals["request_only"], 1);
+    assert_eq!(totals["error_only"], 1);
+    assert_eq!(totals["untested"], 1);
+    assert_eq!(totals["missing"], 1);
+    assert_eq!(totals["failed"], 1);
+    assert_eq!(totals["engine_features"], 1);
+    assert_eq!(totals["cases"], 6);
+    assert_eq!(totals["cases_passed"], 5);
+    assert_eq!(totals["cases_failed"], 1);
+    let absent = json["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["key"] == "svc absent")
+        .unwrap();
+    assert_eq!(absent["classification"], "missing");
+    assert_eq!(absent["cases"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn failure_classification_never_carries_raw_diagnostics() {
+    assert_eq!(classify_failure("x: stdout mismatch"), "stdout");
+    assert_eq!(classify_failure("x: exit code mismatch"), "exit-code");
+    assert_eq!(
+        classify_failure("x: signature verification failed"),
+        "signature"
+    );
+    assert_eq!(classify_failure("x: incorrect authorization"), "request");
+    assert_eq!(classify_failure("x: secret-token-value exploded"), "other");
+}
+
+#[test]
+fn report_write_replaces_stale_and_rejects_unwritable() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.json");
+    std::fs::write(&path, "{malformed stale success").unwrap();
+    let incomplete = report_json("incomplete", None, &[], &[]);
+    write_report(&path, &incomplete).unwrap();
+    let parsed: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(parsed["status"], "incomplete");
+    assert_eq!(parsed["tested_revision"], serde_json::Value::Null);
+    let bad = dir.path().join("no-such-dir/report.json");
+    let err = write_report(&bad, &incomplete).unwrap_err();
+    assert!(err.contains("cannot write parity report"), "{err}");
 }
