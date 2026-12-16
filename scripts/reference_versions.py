@@ -190,7 +190,6 @@ def require_reference_or_exit(**kwargs):
 # must exist so a deleted declaration is caught too.
 _DECLARATIONS = (
     ("mise.toml", r'^python\s*=\s*"(?P<python>[^"]+)"'),
-    ("README.md", r"python(?P<python>\d+\.\d+) -m venv target/reference"),
     ("AGENTS.md",
      r"compatible with Oracle OCI CLI (?P<oci_cli>\S+) on "
      r"Python (?P<python>\S+)\."),
@@ -224,6 +223,7 @@ _CONSUMERS = (
     "scripts/fuzz.py",
     "scripts/compatibility_report.py",
     "scripts/doctor.sh",
+    "scripts/reference_install.py",
 )
 
 
@@ -264,11 +264,13 @@ def check_consistency(root=None, versions=None):
 
     readme = read("README.md")
     if readme is not None:
-        if "reference_versions.py pip-requirements" not in readme:
-            problems.append(
-                "README.md: reference preparation must install the pins "
-                "from reference-versions.json via "
-                "'scripts/reference_versions.py pip-requirements'")
+        for required in ("mise run reference",
+                         "python3 scripts/reference_install.py"):
+            if required not in readme:
+                problems.append(
+                    "README.md: reference preparation must document "
+                    f"{required!r}, which installs the pins from "
+                    "reference-versions.json")
         for hardcoded in re.findall(r"\boci(?:-cli)?==[^\s'\"]+", readme):
             problems.append(
                 f"README.md: hardcoded distribution pin {hardcoded!r}; "

@@ -67,6 +67,7 @@ Cargo commands in this section. The mise tasks are thin wrappers:
 | Task | Direct equivalent |
 | --- | --- |
 | `mise run doctor` | `bash scripts/doctor.sh` |
+| `mise run reference` | `python3 scripts/reference_install.py` |
 | `mise run fetch` | `cargo fetch --locked --target "$(rustc -vV \| sed -n 's/^host: //p')"` |
 | `mise run build` | `cargo build --locked --profile fast` |
 | `mise run release` | `cargo build --locked --release` |
@@ -139,9 +140,14 @@ See the [upstream notice](data/NOTICE) for the embedded OCI command data.
 
 The opt-in runner samples modeled GET commands from the generated parity corpus and always adds one modeled JSON-body operation, `network vcn create` (POST), unless commands are selected explicitly. For the body operation it varies which optional fields are present, their values and argv order, and the response shape (fields omitted, null, or present). It compares exit status, stdout, stderr, request targets and selected headers, and files written in separate temporary working directories; for the POST it also compares the exact body, `content-length`, `x-content-sha256` and `opc-client-retries`, and verifies each signature against the signing string rebuilt from the captured headers (date and host values differ between fixture runs, and the reference omits the `version` field roci sends, so those are verified rather than compared literally). Both CLIs run against a loopback fixture with temporary credentials, and the runner refuses a non-fixture destination. Use Python 3.12 with the pinned OCI CLI and SDK. On Linux, run both CLIs in a loopback-only network namespace.
 
+Provision the reference environment first (online; a matching
+environment is reused without network, a partial one is repaired, and
+an incompatible one is rebuilt without destroying unrelated files --
+see `scripts/reference_install.py --help`, including `--check` to
+verify without installing):
+
 ```sh
-python3.12 -m venv target/reference
-target/reference/bin/pip install $(python3 scripts/reference_versions.py pip-requirements)
+mise run reference   # or without mise: python3 scripts/reference_install.py
 cargo build --locked --release
 unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "compute instance list" --iterations 1 --promote'
 unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "network vcn create" --iterations 5 --record'

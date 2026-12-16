@@ -84,6 +84,10 @@ mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" scripts/ci.sh'
 """
 
+[tasks.reference]
+description = "Create/verify the private pinned OCI CLI reference venv at target/reference (online install; recorded replay needs no Python)"
+run = "python3 scripts/reference_install.py"
+
 [tasks.doctor]
 description = "Read-only developer environment diagnostics (exit 1 if a required capability is missing)"
 run = "bash scripts/doctor.sh"

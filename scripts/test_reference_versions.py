@@ -47,6 +47,7 @@ CHECKED_FILES = (
     "scripts/fuzz.py",
     "scripts/compatibility_report.py",
     "scripts/doctor.sh",
+    "scripts/reference_install.py",
 )
 
 
@@ -220,8 +221,7 @@ class ConsistencyTest(unittest.TestCase):
             ("tests/parity/manifest.rs", '"sdk": "2.194.0"',
              '"sdk": "2.195.0"', "manifest.rs: sdk is '2.195.0'"),
             ("README.md",
-             "pip install $(python3 scripts/reference_versions.py "
-             "pip-requirements)",
+             "mise run reference",
              "pip install 'oci-cli==3.99.0'",
              "README.md: hardcoded distribution pin"),
             ("scripts/fuzz.py", "load_reference_versions()",
