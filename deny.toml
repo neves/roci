@@ -1,0 +1,31 @@
+# Dependency governance policy, enforced by cargo-deny (pinned in
+# scripts/dependency-check.sh). See docs/dependencies.md for the review
+# process. Exceptions are narrow, owned, and dated; never add one
+# without the rationale and removal condition recorded there.
+
+[graph]
+# Check the whole workspace graph, including dev-dependencies: tooling
+# that runs in CI is part of the supply chain too.
+all-features = false
+
+[advisories]
+# A missing or stale advisory database must never read as "clean":
+# scripts/dependency-check.sh fetches the database in a separate
+# online step and runs this check offline against it.
+ignore = [
+    # Owner: maintainers. Reviewed 2026-12-16, re-review by 2027-03-16.
+    # rsa 0.9 has no patched release; the constant-time fix is in the
+    # rsa 0.10 series, whose API migration touches signing and key
+    # handling across oci-core/session/setup. Roci signs requests
+    # locally; the Marvin timing channel needs many attacker-timed
+    # decryption operations against a private key, which the CLI does
+    # not expose as a network service. Removal: upgrade rsa to a
+    # patched release and delete this exception.
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 unpatched; 0.10 migration pending, see docs/dependencies.md" },
+    # Owner: maintainers. Reviewed 2026-12-16, re-review by 2027-03-16.
+    # chrono was declared unmaintained with no safe upgrade. It is used
+    # for date/time parsing and formatting only. Removal: migrate to a
+    # maintained alternative (jiff or time) or chrono maintenance
+    # resumes; delete this exception then.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, migration evaluation pending, see docs/dependencies.md" },
+]

@@ -89,7 +89,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
-| [55 — Introduce dependency advisory checks](issues/55-advisories.md) | Security | None | — | — |
+| [55 — Introduce dependency advisory checks](issues/55-advisories.md) | Security | None | — [Answer](issues/55-advisories.md#answer) |
 | [56 — Introduce dependency license checks](issues/56-licenses.md) | Security | None | — | — |
 | [57 — Enforce dependency source policies](issues/57-dependency-sources.md) | Security | None | — | — |
 | [58 — Integrate dependency governance into CI](issues/58-dependency-ci.md) | CI | 55, 56, 57 | — | — |
