@@ -971,6 +971,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "chrono",
+ "jmespath",
  "miniz_oxide",
  "roci-command-data",
  "roci-oci-core",
@@ -979,6 +980,8 @@ dependencies = [
  "serde_json",
  "shlex",
  "tempfile",
+ "unicode-width",
+ "ureq",
  "url",
  "zeroize",
 ]

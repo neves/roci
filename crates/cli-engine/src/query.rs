@@ -18,7 +18,7 @@ pub fn diagnostic(error: JmespathError) -> String {
         }
         ErrorReason::Parse(_) if expr.contains('-')=>{
             let offset=expr.find('-').unwrap();
-            format!("{}LexerError: Bad jmespath expression: Unknown token '-':\n{expr}\n{}^",include_str!("../data/query-hint.txt")," ".repeat(offset))
+            format!("{}LexerError: Bad jmespath expression: Unknown token '-':\n{expr}\n{}^",include_str!("../../../data/query-hint.txt")," ".repeat(offset))
         }
         ErrorReason::Parse(_)=>format!("IncompleteExpressionError: Invalid jmespath expression: Incomplete expression:\n\"{expr}\"\n{}^"," ".repeat(expr.chars().count()+1)),
         _=>error.to_string(),

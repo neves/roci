@@ -12,11 +12,17 @@ pub mod global_options;
 pub mod help;
 pub mod index;
 pub mod input;
+pub mod output;
 pub mod parameters;
 pub mod parser;
 pub mod pkcs11;
+pub mod query;
 pub mod rc;
+pub mod service_error;
+pub mod table;
 pub mod template;
+
+pub const REFERENCE_VERSION: &str = "3.98.0";
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
