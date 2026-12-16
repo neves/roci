@@ -1,8 +1,8 @@
-use super::*;
-use roci_object_storage::transfer::multipart;
-use roci_object_storage::transfer::upload::{
+use super::super::multipart;
+use super::super::upload::{
     display_headers, file_md5, open_file, put_single, upload_options, UploadOptions,
 };
+use super::*;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -14,7 +14,7 @@ struct LocalFile {
     directory_marker: bool,
 }
 
-pub(in crate::object_storage) fn upload(
+pub(in crate::transfer) fn upload(
     client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,
@@ -56,7 +56,7 @@ pub(in crate::object_storage) fn upload(
                 Ok(response) if response.status() == 404 => new_object(),
                 Ok(response) => {
                     if no_overwrite
-                        || !crate::input::confirm(&format!(
+                        || !roci_cli_engine::input::confirm(&format!(
                             "WARNING: {} already exists. Are you sure you want to overwrite it?",
                             file.name
                         ))
@@ -106,7 +106,7 @@ pub(super) fn validate_overwrite(values: &Values) -> Result<()> {
 
 fn source_directory(values: &Values) -> Result<PathBuf> {
     let source = get(values, "src_dir").unwrap();
-    let directory = crate::config::expand(source)?;
+    let directory = roci_cli_engine::config::expand(source)?;
     if !directory.is_dir() {
         let reason = if directory.exists() {
             "does not have read permissions"
@@ -390,7 +390,7 @@ impl UploadResult {
         };
         render(document, format)?;
         if failed {
-            Err(crate::output::SilentError.into())
+            Err(roci_cli_engine::output::SilentError.into())
         } else {
             Ok(())
         }
@@ -506,7 +506,7 @@ pub(super) fn sync_upload(
         if summary.failures.is_empty() {
             Ok(())
         } else {
-            Err(crate::output::SilentError.into())
+            Err(roci_cli_engine::output::SilentError.into())
         }
     } else {
         summary.render(format, deletion)
@@ -561,7 +561,7 @@ mod tests {
             ("src_dir".into(), vec![root.path().display().to_string()]),
             ("parallel_operations_count".into(), vec!["0".into()]),
         ]);
-        let client = crate::object_storage::test_client("http://127.0.0.1:1".parse().unwrap());
+        let client = super::super::super::tests::client("http://127.0.0.1:1".parse().unwrap());
         let error = sync_upload(&client, "/bucket", &values, &Format::default()).unwrap_err();
         assert_eq!(
             error.to_string(),

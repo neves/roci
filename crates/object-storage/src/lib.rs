@@ -1,8 +1,7 @@
-//! Object Storage command group: object metadata, restore, copy and
-//! upload behavior, independently buildable and testable. Bulk commands
-//! migrate in ticket 10 and remain in the executable until then. This
-//! crate depends on the CLI engine and OCI core, never on the
-//! executable or sibling command groups.
+//! Object Storage command group: object metadata, restore, copy,
+//! upload, bulk and sync behavior, independently buildable and
+//! testable. This crate depends on the CLI engine and OCI core, never
+//! on the executable or sibling command groups.
 
 pub mod copy;
 pub mod transfer;
@@ -14,13 +13,18 @@ use serde_json::{Map, Value};
 
 /// Canonical command paths owned by this group. The executable registers
 /// one handler for each; every other leaf keeps its existing owner.
-pub const COMMANDS: [&str; 6] = [
+pub const COMMANDS: [&str; 11] = [
+    "os object bulk-delete",
+    "os object bulk-delete-versions",
+    "os object bulk-download",
+    "os object bulk-upload",
     "os object copy",
     "os object head",
     "os object put",
     "os object restore",
     "os object restore-status",
     "os object resume-put",
+    "os object sync",
 ];
 
 /// Whether this group owns the canonical command path.
@@ -146,14 +150,7 @@ mod tests {
         for path in COMMANDS {
             assert!(owns(path), "{path}");
         }
-        for path in [
-            "os object bulk-delete",
-            "os object bulk-upload",
-            "os object sync",
-            "os object get",
-            "os bucket list",
-            "iam region list",
-        ] {
+        for path in ["os object get", "os bucket list", "iam region list"] {
             assert!(!owns(path), "{path}");
         }
     }

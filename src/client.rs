@@ -1,10 +1,9 @@
 //! Temporary execution adapter: service preflight and response decisions
 //! stay with their current owners while the shared request path runs in
-//! the CLI engine. Object Storage copy/head/restore hooks delegate to
-//! `roci-object-storage` (tickets 08-09); bulk transfer hooks stay with
-//! the executable until ticket 10. Each remaining hook is retired as its
-//! command group migrates (tickets 09-15); when the last hook moves, this
-//! file goes away.
+//! the CLI engine. Object Storage hooks delegate to
+//! `roci-object-storage` (tickets 08-10). Each remaining hook is retired
+//! as its command group migrates (tickets 11-15); when the last hook
+//! moves, this file goes away.
 
 pub use roci_cli_engine::client::{backoff, can_retry, durations};
 
@@ -91,31 +90,17 @@ impl ExecutionHooks for Hooks {
             debug: context.debug,
             retry_limit: context.retry_limit,
         };
-        if let Some(kind) =
-            roci_object_storage::transfer::UploadKind::from_command(context.canonical)
-        {
-            roci_object_storage::transfer::transfer(
-                &mut client,
-                kind,
-                context.command,
-                context.args,
-                context.format,
-                context.region,
-                context.routing,
-            )
-        } else {
-            let kind = crate::object_storage::BulkKind::from_command(context.canonical)
-                .expect("engine only calls transfer for transfer commands");
-            crate::object_storage::transfer_bulk(
-                &mut client,
-                kind,
-                context.command,
-                context.args,
-                context.format,
-                context.region,
-                context.routing,
-            )
-        }
+        let kind = roci_object_storage::transfer::TransferKind::from_command(context.canonical)
+            .expect("engine only calls transfer for transfer commands");
+        roci_object_storage::transfer::transfer(
+            &mut client,
+            kind,
+            context.command,
+            context.args,
+            context.format,
+            context.region,
+            context.routing,
+        )
     }
     fn restore_status(
         &self,

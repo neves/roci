@@ -8,7 +8,10 @@ publish = false
 roci-cli-engine = { path = "../cli-engine" }
 roci-oci-core = { path = "../oci-core" }
 base64 = "0.22"
+cap-fs-ext = "4.0.3"
+cap-std = "4.0.3"
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }
+glob = "0.3.4"
 httpdate = "1"
 md-5 = "0.10"
 ring = "0.17"

@@ -6,7 +6,6 @@ mod compute;
 mod config;
 mod data_flow;
 mod database;
-mod download;
 mod endpoint;
 mod firewall;
 mod functions;
@@ -14,7 +13,6 @@ mod global_options;
 mod index;
 mod input;
 mod instance;
-mod object_storage;
 mod oke;
 mod operation;
 mod output;
@@ -109,11 +107,11 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for GeneratedHandler {
     }
 }
 
-/// Object Storage operations migrated to `roci-object-storage`
-/// (tickets 08-09): copy, head, restore, restore-status, put and
-/// resume-put. They execute through the existing shared client path,
-/// whose hooks delegate to the group crate; bulk leaves keep their
-/// existing owner until ticket 10.
+/// Object Storage operations owned by `roci-object-storage`
+/// (tickets 08-10): copy, head, restore, restore-status, put,
+/// resume-put, bulk-delete, bulk-delete-versions, bulk-upload,
+/// bulk-download and sync. They execute through the existing shared
+/// client path, whose hooks delegate to the group crate.
 struct ObjectStorageHandler;
 
 impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler {

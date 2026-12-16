@@ -1,5 +1,5 @@
 //! Single-part and file upload preparation shared by `os object put`
-//! and, until ticket 10, the executable's bulk-upload adapter.
+//! and bulk upload.
 
 use super::{flag, get, render, Body, Headers, TransferClient};
 use base64::{engine::general_purpose::STANDARD, Engine};

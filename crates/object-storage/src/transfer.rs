@@ -1,9 +1,7 @@
 //! Object Storage transfers: the signed transfer client, namespace
-//! resolution, and upload/resume dispatch (ticket 09). Bulk operations
-//! stay in the executable until ticket 10 and reach this module through
-//! the shared client and helpers below; that ticket moves them here and
-//! deletes the executable's adapter.
+//! resolution, and dispatch for upload, resume, bulk and sync leaves.
 
+pub mod bulk;
 pub mod multipart;
 pub mod upload;
 
@@ -20,36 +18,36 @@ use std::{
 };
 use url::{Position, Url};
 
-/// Upload leaves owned by this group (ticket 09).
+/// Transfer leaves owned by this group.
 #[derive(Debug, PartialEq, Eq)]
-pub enum UploadKind {
+pub enum TransferKind {
     Put,
     ResumePut,
+    BulkDelete,
+    BulkDeleteVersions,
+    BulkUpload,
+    BulkDownload,
+    Sync,
 }
 
-impl UploadKind {
+impl TransferKind {
     pub fn from_command(command: &str) -> Option<Self> {
         match command {
             "os object put" => Some(Self::Put),
             "os object resume-put" => Some(Self::ResumePut),
+            "os object bulk-delete" => Some(Self::BulkDelete),
+            "os object bulk-delete-versions" => Some(Self::BulkDeleteVersions),
+            "os object bulk-upload" => Some(Self::BulkUpload),
+            "os object bulk-download" => Some(Self::BulkDownload),
+            "os object sync" => Some(Self::Sync),
             _ => None,
         }
     }
 }
 
-/// Whether the leaf is an Object Storage transfer. Bulk leaves are
-/// transfers too; they migrate in ticket 10.
+/// Whether the leaf is an Object Storage transfer.
 pub fn is_transfer(command: &str) -> bool {
-    matches!(
-        command,
-        "os object put"
-            | "os object resume-put"
-            | "os object bulk-delete"
-            | "os object bulk-delete-versions"
-            | "os object bulk-upload"
-            | "os object bulk-download"
-            | "os object sync"
-    )
+    TransferKind::from_command(command).is_some()
 }
 
 /// Transfers resolve credentials and namespace through `os ns get`.
@@ -257,7 +255,6 @@ pub fn object_target(bucket: &str, collection: &str, object: &str) -> String {
 
 /// Resolve the namespace (a signed `GET /n` when not supplied, rebinding
 /// the client endpoint for it) and return the bucket target prefix.
-/// Shared by uploads here and, until ticket 10, the bulk adapter.
 pub fn resolve_bucket(
     client: &mut TransferClient<'_>,
     command: &str,
@@ -301,11 +298,11 @@ pub fn resolve_bucket(
     ))
 }
 
-/// Run an upload leaf: resolve the namespace, then put or resume-put.
+/// Run a transfer leaf: resolve the namespace, then dispatch.
 #[allow(clippy::too_many_arguments)]
 pub fn transfer(
     client: &mut TransferClient<'_>,
-    kind: UploadKind,
+    kind: TransferKind,
     command: &str,
     args: &Values,
     format: &Format,
@@ -314,8 +311,13 @@ pub fn transfer(
 ) -> Result<()> {
     let bucket = resolve_bucket(client, command, args, region, routing)?;
     match kind {
-        UploadKind::Put => upload::put(client, &bucket, args, format),
-        UploadKind::ResumePut => multipart::resume_put(client, &bucket, args, format),
+        TransferKind::Put => upload::put(client, &bucket, args, format),
+        TransferKind::ResumePut => multipart::resume_put(client, &bucket, args, format),
+        TransferKind::BulkDelete => bulk::delete(client, &bucket, args, format, false),
+        TransferKind::BulkDeleteVersions => bulk::delete(client, &bucket, args, format, true),
+        TransferKind::BulkUpload => bulk::upload(client, &bucket, args, format),
+        TransferKind::BulkDownload => bulk::download(client, &bucket, args, format),
+        TransferKind::Sync => bulk::sync(client, &bucket, args, format),
     }
 }
 
@@ -714,16 +716,24 @@ mod tests {
     }
 
     #[test]
-    fn transfer_routing_distinguishes_uploads_from_bulk_and_other_commands() {
-        assert_eq!(
-            UploadKind::from_command("os object put"),
-            Some(UploadKind::Put)
-        );
-        assert_eq!(
-            UploadKind::from_command("os object resume-put"),
-            Some(UploadKind::ResumePut)
-        );
-        assert_eq!(UploadKind::from_command("os object bulk-delete"), None);
+    fn transfer_routing_covers_upload_bulk_and_sync_leaves() {
+        for (command, kind) in [
+            ("os object put", TransferKind::Put),
+            ("os object resume-put", TransferKind::ResumePut),
+            ("os object bulk-delete", TransferKind::BulkDelete),
+            (
+                "os object bulk-delete-versions",
+                TransferKind::BulkDeleteVersions,
+            ),
+            ("os object bulk-upload", TransferKind::BulkUpload),
+            ("os object bulk-download", TransferKind::BulkDownload),
+            ("os object sync", TransferKind::Sync),
+        ] {
+            assert_eq!(TransferKind::from_command(command), Some(kind), "{command}");
+            assert!(is_transfer(command), "{command}");
+            assert_eq!(transfer_operation(command), "os ns get", "{command}");
+        }
+        assert_eq!(TransferKind::from_command("os object get"), None);
         assert!(is_transfer("os object bulk-delete"));
         assert!(is_transfer("os object sync"));
         assert!(!is_transfer("os bucket list"));

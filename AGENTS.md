@@ -7,7 +7,7 @@ Roci is a standalone Rust CLI compatible with Oracle OCI CLI 3.98.0 on Python 3.
 - **Generated OCI commands**. Look up the exact command in `data/inventory.tsv` and `data/generated.tsv`. For changes to generated operation records, start with `scripts/generate.py` and `scripts/publish_cases.py`. The latter writes both the operation and its parity fixture.
 - **Custom OCI commands**. Start with `data/custom-routes.txt`, `data/operations.json`, and dispatch in `src/main.rs`. Use `src/compute/volume_attachment_list.rs` as an example of keeping command-specific behavior beside its operation definition. Reuse the shared request execution path in `src/client.rs`.
 - **Global flags and defaults**. Start with `src/parser.rs`, `src/parameters.rs`, and `src/rc.rs`. Look for engine keys in `tests/cases/manifest.json`.
-- **Object Storage transfers**. Start in `crates/object-storage/src/transfer/` (bulk still in `src/object_storage/bulk*` until ticket 10) and run the relevant cases in `tests/object_transfer.rs` or `tests/object_bulk_coverage.rs`.
+- **Object Storage transfers**. Start in `crates/object-storage/src/transfer/` (bulk/sync in `transfer/bulk*`) and run the relevant cases in `tests/object_transfer.rs` or `tests/object_bulk_coverage.rs`.
 - **Profile and key setup**. Start with `src/setup.rs` and `src/setup/`. Use `tests/setup.rs` or `tests/setup_bootstrap.rs` for verification.
 
 To inspect one command's inventory and generated operation, select its exact first column.

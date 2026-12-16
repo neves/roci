@@ -933,12 +933,9 @@ version = "0.0.1"
 dependencies = [
  "aes",
  "base64",
- "cap-fs-ext",
- "cap-std",
  "cbc",
  "chrono",
  "cryptoki",
- "glob",
  "httpdate",
  "jmespath",
  "md-5",
@@ -1004,7 +1001,10 @@ name = "roci-object-storage"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "cap-fs-ext",
+ "cap-std",
  "chrono",
+ "glob",
  "httpdate",
  "md-5",
  "ring",

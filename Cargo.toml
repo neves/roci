@@ -41,9 +41,6 @@ jmespath = "0.5.0"
 x509-cert = "0.2.5"
 cryptoki = "0.12.1"
 shlex = "2.0.1"
-glob = "0.3.4"
-cap-std = "4.0.3"
-cap-fs-ext = "4.0.3"
 
 [dev-dependencies]
 pkcs8 = { version = "0.10", features = ["encryption", "pem"] }

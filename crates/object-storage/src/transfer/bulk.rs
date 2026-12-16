@@ -1,14 +1,14 @@
-//! Bulk Object Storage operations, still owned by the executable until
-//! ticket 10 moves them into `roci-object-storage`. They run through
-//! that crate's transfer client and shared upload helpers.
+//! Bulk Object Storage operations: bulk upload, download, deletion,
+//! version deletion and sync, running through the shared transfer
+//! client and upload helpers.
 
-use crate::output::Format;
-use crate::parameters::Values;
-use crate::Result;
-use glob::{MatchOptions, Pattern};
-use roci_object_storage::transfer::{
+use super::{
     flag, get, object_target, parallel_map, render, with_query, Body, Headers, TransferClient,
 };
+use glob::{MatchOptions, Pattern};
+use roci_cli_engine::output::Format;
+use roci_cli_engine::parameters::Values;
+use roci_cli_engine::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -344,7 +344,7 @@ pub(super) fn delete(
                 } else {
                     format!("WARNING: This command will delete at least {} {kind}. Are you sure you wish to continue?", jobs.len())
                 };
-                if !crate::input::confirm(&message) {
+                if !roci_cli_engine::input::confirm(&message) {
                     return Err("Abort: ".into());
                 }
             }
@@ -370,7 +370,7 @@ pub(super) fn delete(
     };
     render(document, format)?;
     if failures && versioned {
-        return Err(crate::output::SilentError.into());
+        return Err(roci_cli_engine::output::SilentError.into());
     }
     Ok(())
 }

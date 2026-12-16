@@ -110,16 +110,18 @@ directly from command data, before and after migration.
 
 1. Steps 1–3 as above; the leaf is `os object put`, a custom route
    (`data/custom-routes.txt`, callback in `data/operations.json`).
-2. `object_storage::transfer_operation` maps the leaf to the
+2. `roci_object_storage::transfer::transfer_operation` maps the leaf to the
    `os ns get` operation record so namespace resolution and credential
    loading reuse the shared path; `main` applies Object Storage
    specific validation before execution.
 3. `client::execute` builds the signer/agent, then branches on
-   `TransferKind::from_command` (`src/object_storage.rs`) and hands a
-   `TransferClient` to `object_storage::transfer`.
+   `TransferKind::from_command` (`crates/object-storage`) and hands a
+   `TransferClient` to `roci_object_storage::transfer::transfer`.
 4. `transfer` resolves the namespace (a signed `GET /n` when not
-   supplied), then `transfer::put` (`src/object_storage/transfer.rs`,
-   multipart in `transfer/multipart.rs`) reads the file or stdin,
+   supplied), then `transfer::upload::put`
+   (`crates/object-storage/src/transfer/`, multipart in
+   `transfer/multipart.rs`, bulk/sync in `transfer/bulk*`) reads the
+   file or stdin,
    chooses single-part vs multipart, uploads parts with checksums and
    retries, and renders the result through `output` formatting.
 
@@ -174,17 +176,20 @@ adapters, each retired when its final caller moves:
   callers import the engine directly (tickets 08-16).
 - `crates/object-storage` (package `roci-object-storage`) owns Object
   Storage copy preparation, HEAD metadata, restore/restore-status
-  behavior (ticket 08) and uploads/multipart with the transfer client
-  and namespace resolution (ticket 09), registered in `main` for
-  `os object copy`, `os object head`, `os object put`,
-  `os object restore`, `os object restore-status`, and
-  `os object resume-put`. Bulk commands remain in the executable
-  (`src/object_storage.rs` adapter over `src/object_storage/bulk*`)
-  until ticket 10, running through the crate's transfer client and
-  shared upload helpers.
+  behavior (ticket 08), uploads/multipart with the transfer client
+  and namespace resolution (ticket 09), and bulk upload/download,
+  bulk deletion/version deletion and sync (ticket 10), registered in
+  `main` for `os object copy`, `os object head`, `os object put`,
+  `os object restore`, `os object restore-status`,
+  `os object resume-put`, `os object bulk-delete`,
+  `os object bulk-delete-versions`, `os object bulk-upload`,
+  `os object bulk-download`, and `os object sync`. The executable's
+  Object Storage adapter (`src/object_storage.rs` and
+  `src/object_storage/`) is deleted; transfer dispatch is unified in
+  the crate.
 - `src/client.rs` implements the engine's `ExecutionHooks` for service
   preflight/response decisions (Object Storage copy/head/restore and
-  upload/resume via `roci-object-storage`, bulk transfer, Database
+  transfer via `roci-object-storage`, Database
   listing/patch, Compute instance lookup, Rover node lookup, Functions
   cache, principal acquisition, PKCS#11, session renew); each hook
   moves to its group in tickets 08-15 and the file is deleted with the

@@ -1,7 +1,7 @@
 use super::*;
-use crate::download::CustomerKey;
 use cap_fs_ext::DirExt;
 use cap_std::{ambient_authority, fs::Dir};
+use roci_cli_engine::download::CustomerKey;
 use std::{
     fs, io,
     io::{Read, Write},
@@ -12,7 +12,7 @@ use std::{
 const DOWNLOAD_FIELDS: &str = "name,size,timeModified,archivalState";
 const MIB: u64 = 1024 * 1024;
 
-pub(in crate::object_storage) fn download(
+pub(in crate::transfer) fn download(
     client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,
@@ -111,7 +111,7 @@ fn run(
     loop {
         let (objects, next) = listing.page(cursor.as_deref())?;
         if cursor.is_none() && next.is_some() && !(dry || overwrite || no_overwrite) {
-            overwrite = crate::input::confirm(
+            overwrite = roci_cli_engine::input::confirm(
                 "You are downloading more than 1000 objects, do you want to overwrite all?",
             );
         }
@@ -277,7 +277,7 @@ struct Destination {
 
 impl Destination {
     fn new(path: &str, dry: bool) -> Result<Self> {
-        let expanded = crate::config::expand(path)?;
+        let expanded = roci_cli_engine::config::expand(path)?;
         let open = || {
             if let Some(leaf) = expanded.file_name() {
                 let parent = expanded
@@ -729,7 +729,7 @@ impl DownloadResult {
             render(document, format)?;
         }
         if failed {
-            Err(crate::output::SilentError.into())
+            Err(roci_cli_engine::output::SilentError.into())
         } else {
             Ok(())
         }
