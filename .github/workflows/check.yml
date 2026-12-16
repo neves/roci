@@ -46,12 +46,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@v2
+      - name: Cache pinned cargo-llvm-cov binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-llvm-cov-0.9.4-${{ runner.os }}-${{ runner.arch }}
       - name: Prepare tools and locked dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y strace softhsm2
           rustup component add llvm-tools-preview rustfmt clippy
-          cargo install cargo-llvm-cov --version 0.9.4 --locked
+          bash scripts/install-cargo-llvm-cov.sh
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
       - name: Verify and measure coverage with only loopback available
         env:

@@ -88,3 +88,21 @@ variance between attempts is included in these numbers, not removed.
 The direction and rough magnitude agree across all three platforms
 and with the era medians, so the cache is clearly net-positive and
 no key change is warranted by this evidence.
+
+## Coverage tooling installation (ticket 28, 2026-12-16)
+
+The linux job now caches `~/.cargo/bin/cargo-llvm-cov` (4.7 MB)
+under `cargo-llvm-cov-0.9.4-<os>-<arch>` and installs through
+`scripts/install-cargo-llvm-cov.sh`, which reuses the binary only
+if it reports exactly `cargo-llvm-cov 0.9.4` and otherwise falls
+back to the previous locked source install. This decouples the
+tool from rust-cache key churn (lockfile changes previously
+recompiled it: prepare step 67s cold vs 12s warm in ticket 27).
+
+Local measurements (this VM, rustc 1.100.1): cold locked source
+install 2m05s wall; warm verified reuse 0.005s; a planted
+wrong-version binary was rejected and replaced. Coverage results
+unchanged: same pinned version, full offline coverage run
+100.00% (19,156 regions / 1,663 functions / 16,221 lines, 0
+missed). Hosted-runner timing of the new cache step itself is not
+yet observed; expected cost is a ~5 MB restore, seconds at most.
