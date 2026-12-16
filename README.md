@@ -54,7 +54,27 @@ tools with `mise ls` and `mise exec -- cargo --version` /
 directories. Python is only for the pinned OCI CLI reference, whose packages
 stay in a separate virtual environment (see Differential fuzzing below).
 Without mise, any normal Rust stable installation works with the direct
-Cargo commands in this section.
+Cargo commands in this section. The mise tasks are thin wrappers:
+
+| Task | Direct equivalent |
+| --- | --- |
+| `mise run doctor` | `bash scripts/doctor.sh` |
+| `mise run fetch` | `cargo fetch --locked --target "$(rustc -vV \| sed -n 's/^host: //p')"` |
+| `mise run build` | `cargo build --locked --profile fast` |
+| `mise run release` | `cargo build --locked --release` |
+| `mise run fmt` / `fmt-check` | `cargo fmt --all` / `cargo fmt --all -- --check` |
+| `mise run lint` | `cargo clippy --locked --workspace --all-targets -- -D warnings` |
+| `mise run test` | offline namespace + `cargo test --locked --workspace` |
+| `mise run group <suffix>` | offline namespace + `cargo test --locked -p roci-<suffix>` |
+| `mise run parity` | offline namespace + fast `manifest_status` replay |
+| `mise run parity-command '<command>'` | offline namespace + focused `replay_command` |
+| `mise run ci` | `unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'` |
+
+Clean setup: install the toolchain (mise or rustup), run
+`mise run doctor`, prepare dependencies online with `mise run fetch`,
+then build and test offline. Namespace-isolated tasks are Linux-only;
+build, format, lint and fetch are portable. Recorded parity replay
+needs no Python reference.
 
 To reuse compiled dependencies across local worktrees, install `sccache` and set
 `export RUSTC_WRAPPER=sccache` in your shell. Check hits with `sccache --show-stats`.
@@ -88,9 +108,12 @@ lands at `target/release/roci` (or `$CARGO_TARGET_DIR/release/roci`).
 That is compilation only — packaging and publishing stay with the
 release workflow.
 
-The workspace includes the `roci` CLI, `roci-oci-core` and
-`roci-command-data`; `--workspace` runs every package's tests, while a
-plain `cargo test` only covers the default `roci` package.
+The workspace includes the `roci` CLI, the `roci-cli-engine`,
+`roci-oci-core` and `roci-command-data` support crates, and the
+`roci-object-storage`, `roci-compute`, `roci-database`, `roci-setup`
+and `roci-session` command groups; `--workspace` runs every package's
+tests, while a plain `cargo test` only covers the default `roci`
+package. See [architecture](docs/architecture.md) for crate boundaries.
 
 To run the full suite, including coverage, install the [CI prerequisites](.github/workflows/check.yml) and run the checks in a loopback-only Linux network namespace.
 

@@ -5,10 +5,10 @@ Roci is a standalone Rust CLI compatible with Oracle OCI CLI 3.98.0 on Python 3.
 ## Find the code by command
 
 - **Generated OCI commands**. Look up the exact command in `data/inventory.tsv` and `data/generated.tsv`. For changes to generated operation records, start with `scripts/generate.py` and `scripts/publish_cases.py`. The latter writes both the operation and its parity fixture.
-- **Custom OCI commands**. Start with `data/custom-routes.txt`, `data/operations.json`, and dispatch in `src/main.rs`. Use `src/compute/volume_attachment_list.rs` as an example of keeping command-specific behavior beside its operation definition. Reuse the shared request execution path in `src/client.rs`.
-- **Global flags and defaults**. Start with `src/parser.rs`, `src/parameters.rs`, and `src/rc.rs`. Look for engine keys in `tests/cases/manifest.json`.
+- **Custom OCI commands**. Start with `data/custom-routes.txt`, `data/operations.json`, and dispatch in `src/main.rs`. Use `crates/compute/src/volume_attachment_list.rs` as an example of keeping command-specific behavior in its group crate. Reuse the shared request execution path in `crates/cli-engine/src/client.rs`.
+- **Global flags and defaults**. Start with `crates/cli-engine/src/parser.rs`, `crates/cli-engine/src/parameters.rs`, and `crates/cli-engine/src/rc.rs`. Look for engine keys in `tests/cases/manifest.json`.
 - **Object Storage transfers**. Start in `crates/object-storage/src/transfer/` (bulk/sync in `transfer/bulk*`) and run the relevant cases in `tests/object_transfer.rs` or `tests/object_bulk_coverage.rs`.
-- **Profile and key setup**. Start with `src/setup.rs` and `src/setup/`. Use `tests/setup.rs` or `tests/setup_bootstrap.rs` for verification.
+- **Profile and key setup**. Start with `crates/setup/src/lib.rs` and `crates/setup/src/`. Use `tests/setup.rs` or `tests/setup_bootstrap.rs` for verification.
 
 To inspect one command's inventory and generated operation, select its exact first column.
 
@@ -21,7 +21,9 @@ awk -F '\t' -v cmd='iam availability-domain list' '$1 == cmd' data/inventory.tsv
 Replay the manifest or generated cases for an exact command path or manifest key. Use `scripts/offline.sh` inside a loopback-only Linux network namespace as shown below.
 
 ```sh
-unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env ROCI_PARITY_COMMAND="$1" cargo test --locked --release --test parity replay_command -- --ignored --exact --nocapture' _ 'compute volume-attachment list'
+mise run parity-command 'compute volume-attachment list'
+# or without mise:
+unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env ROCI_PARITY_COMMAND="$1" cargo test --locked --profile fast --test parity replay_command -- --ignored --exact --nocapture' _ 'compute volume-attachment list'
 ```
 
 For command-data or shared execution changes, run the full `manifest_status` replay. The [README development section](README.md#development) lists the full parity and CI commands. See `tests/parity/manifest.rs` for case selection and coverage reporting, and `tests/support/parity.rs` for replay comparisons.

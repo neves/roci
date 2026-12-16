@@ -16,10 +16,9 @@ rules for that split; the migration plan and its tickets live under
   argument scanning and parsing, rc-file handling, command resolution
   and aliases, global options, operation resolution, request execution
   (signing, retries, waiters, pagination), and output/error rendering.
-  Today this is `src/parser.rs`, `src/command.rs`, `src/parameters.rs`,
-  `src/rc.rs`, `src/global_options.rs`, `src/operation.rs`,
-  `src/client.rs` (+ `src/client/attempt.rs`), `src/waiter.rs`, and
-  `src/output.rs`; tickets 03–07 extract it into its own crate.
+  This is `crates/cli-engine` (package `roci-cli-engine`): parser,
+  command resolution, parameters, rc, global options, operation
+  resolution, client execution, waiter, output, and dispatch.
 - **Command group** — a crate owning the custom behavior of one service
   area (Object Storage first, then Compute, Database, Setup, Session).
   A group validates its own inputs, prepares requests, performs its
@@ -80,31 +79,31 @@ data, or OCI core, and no group may list another group.
 
 ### Generated: `iam availability-domain list`
 
-1. `parser::scan` (`src/parser.rs`) splits global flags from the
+1. `parser::scan` (`crates/cli-engine/src/parser.rs`) splits global flags from the
    command words; `rc::RcFile::load` reads the rc file.
-2. `command::resolve` (`src/command.rs`) applies rc aliases and finds
+2. `command::resolve` (`crates/cli-engine/src/command.rs`) applies rc aliases and finds
    the canonical leaf `iam availability-domain list`.
-3. `parameters::parse` (`src/parameters.rs`) validates leaf arguments
+3. `parameters::parse` (`crates/cli-engine/src/parameters.rs`) validates leaf arguments
    against the generated parameter table from command data
    (`--compartment-id` is required here).
 4. `operation::registry` + `operation::generated`
-   (`src/operation.rs`) decode the generated record from
+   (`crates/cli-engine/src/operation.rs`) decode the generated record from
    `roci-command-data`: `GET /20160918/availabilityDomains`,
    `compartmentId` query, paginated array response.
-5. `global_options::resolve` (`src/global_options.rs`) merges flags,
+5. `global_options::resolve` (`crates/cli-engine/src/global_options.rs`) merges flags,
    rc defaults, and environment, and selects authentication.
-6. `client::execute` (`src/client.rs`) loads credentials, resolves the
+6. `client::execute` (`crates/cli-engine/src/client.rs`) loads credentials, resolves the
    identity endpoint through OCI core routing, signs via OCI core
    signing, sends through `client::attempt::Sender` (retries, waiter
-   and pagination handling in `src/waiter.rs` / the client loop), and
+   and pagination handling in `crates/cli-engine/src/waiter.rs` / the client loop), and
    renders the envelope through `output::write_envelope`
-   (`src/output.rs`). `main` maps the result to an exit code.
+   (`crates/cli-engine/src/output.rs`). `main` maps the result to an exit code.
 
 Ownership: validation is parameters + global options; the request is
 the generated record executed by the client; the only side effect is
 stdout/stderr and the exit status. No service-specific code runs, so
 generated commands need no command group — the engine executes them
-directly from command data, before and after migration.
+directly from command data.
 
 ### Custom: `os object put`
 
@@ -127,12 +126,12 @@ directly from command data, before and after migration.
 
 Ownership: argument validation is shared, but file reading, multipart
 decisions, part scheduling, and resume state are Object Storage side
-effects — exactly what moves into the Object Storage group crate. The
+effects — exactly what lives in the Object Storage group crate. The
 group receives engine services (signed sender, output format, global
 options) through the handler interface instead of reaching into
-`client.rs` internals.
+engine client internals.
 
-## Coexistence during migration
+## Coexistence rules
 
 - **One owner per invocation.** Dispatch resolves a canonical command
   path to exactly one handler: a migrated group's registration wins
@@ -142,7 +141,7 @@ options) through the handler interface instead of reaching into
   registration is the single source of truth, and a duplicate
   registration is a startup error, not a silent override.
 - **Generated commands do not move.** They stay engine-executed from
-  command data throughout; only custom behavior migrates into groups.
+  command data; only custom behavior lives in groups.
 - **Adapters are temporary.** Where a group still needs a legacy
   helper (or the engine still calls a not-yet-migrated handler), a
   narrow adapter forwards across the boundary. Each adapter names the
@@ -169,8 +168,8 @@ options) through the handler interface instead of reaching into
 
 The CLI engine (`crates/cli-engine`, package `roci-cli-engine`) owns
 resolution, parsing, output, operation resolution, request execution,
-and dispatch. Until command groups land, the executable keeps narrow
-adapters, each retired when its final caller moves:
+and dispatch. The executable keeps narrow adapters for not-yet-migrated behavior,
+each retired when its final caller moves:
 
 - One-line re-export shims in `src/` for engine modules still used by
   unmigrated root leaf modules (`auth`, `body`, `config`, `endpoint`,
@@ -197,8 +196,8 @@ adapters, each retired when its final caller moves:
   transfer via `roci-object-storage`, Database
   listing/patch, Compute instance lookup, Rover node lookup, Functions
   cache, principal acquisition, PKCS#11, session renew); each hook
-  moves to its group in tickets 08-15 and the file is deleted with the
-  last hook.
+  moves to its group as that group migrates, and the file is deleted
+  with the last hook.
 - The generated/custom handlers registered in `main` dispatch through
   the engine registry; a group's registration replaces the legacy
   handler for its paths in the same change that migrates the group,
@@ -239,8 +238,10 @@ invocation), and remove any legacy route for the same path in the
 same change. Generated commands need no handler; the engine executes
 them from command data.
 
-Run focused group tests for group-only changes. Run the full parity
-replay (`cargo test --locked --release --test parity manifest_status
--- --nocapture`, or `--profile fast` during development) whenever
-shared execution, command data, dispatch, or output changes, and the
-full CI (`scripts/ci.sh` in the offline namespace) before merging.
+Run focused group tests for group-only changes (`mise run group <suffix>`).
+Run the full parity replay (`mise run parity`) whenever shared
+execution, command data, dispatch, or output changes, one command with
+`mise run parity-command '<command>'`, and the full CI (`mise run ci`)
+before merging. `mise run doctor` diagnoses missing local prerequisites;
+`mise run fetch` prepares dependencies for offline work. Every task has
+a direct Cargo/script equivalent in the README Development section.
