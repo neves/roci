@@ -74,3 +74,10 @@ run = """
 mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" ROCI_PARITY_COMMAND="$1" cargo test --locked --profile fast --test parity replay_command -- --ignored --exact --nocapture' _ "${usage_command:-}"
 """
+
+[tasks.ci]
+description = "Run the full local Linux CI pipeline offline (fmt, clippy, release, parity, coverage; needs SoftHSM)"
+run = """
+mkdir -p target/tmp
+unshare -Urn bash -ec 'ip link set lo up; TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" scripts/ci.sh'
+"""

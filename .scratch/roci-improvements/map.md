@@ -19,7 +19,7 @@ The 80 tickets below follow the approved dependency order. Ticket files carry th
 | [07 — Add offline dependency preparation](issues/07-fetch.md) | Tooling | 01 | — [Answer](issues/07-fetch.md#answer) |
 | [08 — Add full offline parity task](issues/08-offline-parity.md) | Tooling | 01 | — [Answer](issues/08-offline-parity.md#answer) |
 | [09 — Add focused offline parity task](issues/09-focused-parity.md) | Tooling | 08 | — [Answer](issues/09-focused-parity.md#answer) |
-| [10 — Add full local CI task](issues/10-local-ci.md) | Tooling | 01 | — | — |
+| [10 — Add full local CI task](issues/10-local-ci.md) | Tooling | 01 | — [Answer](issues/10-local-ci.md#answer) |
 | [11 — Add developer environment diagnostics](issues/11-developer-doctor.md) | Tooling | 01 | — | — |
 | [12 — Refresh developer and agent documentation](issues/12-contributor-docs.md) | Documentation | 02, 03, 04, 05, 06, 07, 08, 09, 10, 11 | — | — |
 
