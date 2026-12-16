@@ -39,7 +39,7 @@ jobs:
         runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15, windows-2022]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
         with:
           install: false
           cache: false

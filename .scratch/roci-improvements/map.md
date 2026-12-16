@@ -94,7 +94,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [57 — Enforce dependency source policies](issues/57-dependency-sources.md) | Security | None | — [Answer](issues/57-dependency-sources.md#answer) |
 | [58 — Integrate dependency governance into CI](issues/58-dependency-ci.md) | CI | 55, 56, 57 | — [Answer](issues/58-dependency-ci.md#answer) |
 | [59 — Pin CI actions to immutable revisions](issues/59-pin-check-actions.md) | Security | None | — [Answer](issues/59-pin-check-actions.md#answer) |
-| [60 — Pin release and installation actions](issues/60-pin-release-actions.md) | Security | None | — | — |
+| [60 — Pin release and installation actions](issues/60-pin-release-actions.md) | Security | None | — [Answer](issues/60-pin-release-actions.md#answer) |
 | [61 — Generate release software bills of materials](issues/61-sbom.md) | Security | None | — | — |
 | [62 — Publish and verify release provenance](issues/62-release-provenance.md) | Security | 61 | — | — |
 | [63 — Prevent sensitive information in diagnostics](issues/63-secret-diagnostics.md) | Security | None | — | — |
