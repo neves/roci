@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use crate::operation::Operation;
-use crate::output::StdoutError;
-use crate::parameters::Values;
+use roci_cli_engine::operation::Operation;
+use roci_cli_engine::output::StdoutError;
+use roci_cli_engine::parameters::Values;
 
 /// Preflight for database patch commands that accept a database ID: validate
 /// the ID, look the database up to resolve its DB Home, then prepare the

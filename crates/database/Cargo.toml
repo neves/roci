@@ -1,0 +1,10 @@
+[package]
+name = "roci-database"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+roci-cli-engine = { path = "../cli-engine" }
+roci-oci-core = { path = "../oci-core" }
+serde_json = { version = "1", features = ["preserve_order"] }

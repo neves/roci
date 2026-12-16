@@ -19,8 +19,8 @@ struct Hooks;
 
 impl ExecutionHooks for Hooks {
     type Copy = roci_object_storage::copy::Copy;
-    type Listing = crate::database::listing::Listing;
-    type Preflight = crate::database::patch::Preflight;
+    type Listing = roci_database::listing::Listing;
+    type Preflight = roci_database::patch::Preflight;
     type Cache = crate::functions::EndpointCache;
 
     fn is_copy(&self, op: &Operation) -> bool {
@@ -120,7 +120,7 @@ impl ExecutionHooks for Hooks {
         params: &mut Values,
         total: Option<i64>,
     ) -> Option<Self::Listing> {
-        crate::database::listing::Listing::start(enabled, params, total)
+        roci_database::listing::Listing::start(enabled, params, total)
     }
     fn listing_advance(
         &self,
@@ -130,20 +130,20 @@ impl ExecutionHooks for Hooks {
         next: Option<String>,
     ) -> ListingAdvance {
         match listing.advance(params, data, next) {
-            crate::database::listing::Advance::Homes => ListingAdvance::Homes,
-            crate::database::listing::Advance::Databases => ListingAdvance::Databases,
-            crate::database::listing::Advance::Done(rows) => ListingAdvance::Done(rows),
+            roci_database::listing::Advance::Homes => ListingAdvance::Homes,
+            roci_database::listing::Advance::Databases => ListingAdvance::Databases,
+            roci_database::listing::Advance::Done(rows) => ListingAdvance::Done(rows),
         }
     }
     fn patch_validate(&self, op: &Operation, args: &Values) -> Result<()> {
-        crate::database::patch::Preflight::validate(op, args).map_err(Into::into)
+        roci_database::patch::Preflight::validate(op, args).map_err(Into::into)
     }
     fn patch_start<'a>(
         &self,
         op: &Operation,
         reads: &'a std::collections::HashMap<&str, Operation>,
     ) -> Option<(Self::Preflight, &'a Operation)> {
-        crate::database::patch::Preflight::start(op, reads)
+        roci_database::patch::Preflight::start(op, reads)
     }
     fn patch_apply(
         &self,

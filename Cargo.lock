@@ -947,6 +947,7 @@ dependencies = [
  "roci-cli-engine",
  "roci-command-data",
  "roci-compute",
+ "roci-database",
  "roci-object-storage",
  "roci-oci-core",
  "rpassword",
@@ -999,6 +1000,15 @@ dependencies = [
 
 [[package]]
 name = "roci-compute"
+version = "0.1.0"
+dependencies = [
+ "roci-cli-engine",
+ "roci-oci-core",
+ "serde_json",
+]
+
+[[package]]
+name = "roci-database"
 version = "0.1.0"
 dependencies = [
  "roci-cli-engine",

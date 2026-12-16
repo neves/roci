@@ -4,7 +4,6 @@ mod client;
 mod command;
 mod config;
 mod data_flow;
-mod database;
 mod endpoint;
 mod firewall;
 mod functions;
@@ -129,6 +128,24 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler
 /// Compute commands owned by `roci-compute` (ticket 12):
 /// volume-attachment list, registered and validated by the group,
 /// executed through the shared engine path.
+/// Database commands owned by `roci-database` (ticket 13): database
+/// listing and patch preflight, executed through the shared engine
+/// path whose hooks delegate to the group crate.
+struct DatabaseHandler;
+
+impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for DatabaseHandler {
+    fn handle(&self, invocation: Invocation<'_>) -> Result<()> {
+        client::execute(
+            invocation.op,
+            invocation.operations,
+            invocation.options,
+            invocation.values,
+            invocation.display,
+            invocation.path,
+        )
+    }
+}
+
 struct ComputeHandler;
 
 impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ComputeHandler {
@@ -532,6 +549,8 @@ fn main() -> ExitCode {
     let handler: Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'_>>> =
         if roci_object_storage::owns(canonical) {
             Box::new(ObjectStorageHandler)
+        } else if roci_database::owns(canonical) {
+            Box::new(DatabaseHandler)
         } else if roci_compute::owns(canonical) {
             Box::new(ComputeHandler)
         } else {
