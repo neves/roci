@@ -173,13 +173,18 @@ adapters, each retired when its final caller moves:
 - One-line re-export shims in `src/` for engine modules; deleted as
   callers import the engine directly (tickets 08-16).
 - `crates/object-storage` (package `roci-object-storage`) owns Object
-  Storage copy preparation, HEAD metadata, and restore/restore-status
-  behavior (ticket 08), registered in `main` for `os object copy`,
-  `os object head`, `os object restore`, and `os object restore-status`.
-  Transfer commands remain in the executable until tickets 09-10.
+  Storage copy preparation, HEAD metadata, restore/restore-status
+  behavior (ticket 08) and uploads/multipart with the transfer client
+  and namespace resolution (ticket 09), registered in `main` for
+  `os object copy`, `os object head`, `os object put`,
+  `os object restore`, `os object restore-status`, and
+  `os object resume-put`. Bulk commands remain in the executable
+  (`src/object_storage.rs` adapter over `src/object_storage/bulk*`)
+  until ticket 10, running through the crate's transfer client and
+  shared upload helpers.
 - `src/client.rs` implements the engine's `ExecutionHooks` for service
-  preflight/response decisions (Object Storage copy/head/restore via
-  `roci-object-storage`, Object Storage transfer, Database
+  preflight/response decisions (Object Storage copy/head/restore and
+  upload/resume via `roci-object-storage`, bulk transfer, Database
   listing/patch, Compute instance lookup, Rover node lookup, Functions
   cache, principal acquisition, PKCS#11, session renew); each hook
   moves to its group in tickets 08-15 and the file is deleted with the

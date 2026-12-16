@@ -59,7 +59,7 @@ pub fn prepare(path: &str, args: &mut Values) -> Result<(), Failure> {
             if embedded.is_none() {
                 return Err(Failure::Missing("KeyError: 'type'".into()));
             }
-            if !crate::confirm("WARNING: Updates to port-ranges will replace any existing values. Are you sure you want to continue?") {
+            if !crate::input::confirm("WARNING: Updates to port-ranges will replace any existing values. Are you sure you want to continue?") {
                 return Err(Failure::Missing("Abort: ".into()));
             }
         }

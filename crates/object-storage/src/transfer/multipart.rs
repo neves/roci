@@ -1,13 +1,23 @@
-use super::*;
-use crate::object_storage::{object_target, with_query, TransferClient};
-use md5::Md5;
+use super::upload::*;
+use super::{
+    flag, get, object_target, parallel_map, render, with_query, Body, Headers, TransferClient,
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use md5::{Digest, Md5};
+use roci_cli_engine::{download::CustomerKey, output::Format, parameters::Values, Result};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
 
 const MIB: u64 = 1024 * 1024;
 const MAX_PARTS: u64 = 10_000;
 
-pub(super) fn part_size(values: &Values, length: u64, default_mib: u64) -> Result<u64> {
+pub fn part_size(values: &Values, length: u64, default_mib: u64) -> Result<u64> {
     let requested = get(values, "part_size")
         .map(str::parse::<u64>)
         .transpose()
@@ -177,7 +187,7 @@ impl Upload<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn put_file(
+pub fn put_file(
     client: &TransferClient<'_>,
     bucket: &str,
     name: &str,
@@ -256,7 +266,7 @@ fn file_parts(
             .and_then(|value| value.parse().ok())
             .unwrap_or(10)
     };
-    let uploaded = super::super::parallel_map(&pending, workers, |&number| {
+    let uploaded = parallel_map(&pending, workers, |&number| {
         let offset = (number - 1) * part_size;
         let length = (length - offset).min(part_size);
         let body = Body::File(file, offset, length);
@@ -378,7 +388,7 @@ fn next_stdin_part(completed: u64) -> Result<u64> {
     Ok(completed + 1)
 }
 
-pub(in crate::object_storage) fn resume_put(
+pub(super) fn resume_put(
     client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,
@@ -492,7 +502,7 @@ mod tests {
         assert_eq!(submitted, MAX_PARTS);
         assert!(error.to_string().contains("10000 parts"));
     }
-    use crate::object_storage::transfer_tests::client;
+    use super::super::tests::client;
 
     #[test]
     fn multipart_checksum_combines_local_part_digests_in_upload_order() {

@@ -1,6 +1,7 @@
 use super::*;
-use crate::object_storage::transfer::{
-    display_headers, file_md5, multipart, open_file, put_single, upload_options, UploadOptions,
+use roci_object_storage::transfer::multipart;
+use roci_object_storage::transfer::upload::{
+    display_headers, file_md5, open_file, put_single, upload_options, UploadOptions,
 };
 use std::{
     fs,
@@ -55,7 +56,7 @@ pub(in crate::object_storage) fn upload(
                 Ok(response) if response.status() == 404 => new_object(),
                 Ok(response) => {
                     if no_overwrite
-                        || !crate::confirm(&format!(
+                        || !crate::input::confirm(&format!(
                             "WARNING: {} already exists. Are you sure you want to overwrite it?",
                             file.name
                         ))
@@ -560,8 +561,7 @@ mod tests {
             ("src_dir".into(), vec![root.path().display().to_string()]),
             ("parallel_operations_count".into(), vec!["0".into()]),
         ]);
-        let client =
-            crate::object_storage::transfer_tests::client("http://127.0.0.1:1".parse().unwrap());
+        let client = crate::object_storage::test_client("http://127.0.0.1:1".parse().unwrap());
         let error = sync_upload(&client, "/bucket", &values, &Format::default()).unwrap_err();
         assert_eq!(
             error.to_string(),

@@ -28,7 +28,7 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 | Ticket | Blocked by |
 | --- | --- |
 | [08 — Extract Object Storage operations](issues/08-object-operations.md) | 07 | — [Answer](issues/08-object-operations.md#answer)
-| [09 — Extract uploads and multipart transfers](issues/09-uploads.md) | 08 |
+| [09 — Extract uploads and multipart transfers](issues/09-uploads.md) | 08 | — [Answer](issues/09-uploads.md#answer)
 | [10 — Extract bulk operations and sync](issues/10-bulk.md) | 09 |
 | [11 — Measure compilation isolation](issues/11-isolation.md) | 01, 10 |
 

@@ -1,13 +1,22 @@
-use super::{flag, get, render, Body, Format, Headers, Result, Value, Values};
-use crate::object_storage::{object_target, parallel_map, with_query, TransferClient};
+//! Bulk Object Storage operations, still owned by the executable until
+//! ticket 10 moves them into `roci-object-storage`. They run through
+//! that crate's transfer client and shared upload helpers.
+
+use crate::output::Format;
+use crate::parameters::Values;
+use crate::Result;
+use glob::{MatchOptions, Pattern};
+use roci_object_storage::transfer::{
+    flag, get, object_target, parallel_map, render, with_query, Body, Headers, TransferClient,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+
 mod download;
 mod upload;
-pub(in crate::object_storage) use download::download;
-use glob::{MatchOptions, Pattern};
-use serde::Deserialize;
-use serde_json::json;
-use std::collections::{BTreeMap, HashSet};
-pub(in crate::object_storage) use upload::upload;
+pub(super) use download::download;
+pub(super) use upload::upload;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -259,7 +268,7 @@ fn object_label(name: &str, version: Option<&str>) -> String {
     version.map_or_else(|| name.to_owned(), |version| format!("{name},{version}"))
 }
 
-pub(in crate::object_storage) fn delete(
+pub(super) fn delete(
     client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,
@@ -335,7 +344,7 @@ pub(in crate::object_storage) fn delete(
                 } else {
                     format!("WARNING: This command will delete at least {} {kind}. Are you sure you wish to continue?", jobs.len())
                 };
-                if !crate::confirm(&message) {
+                if !crate::input::confirm(&message) {
                     return Err("Abort: ".into());
                 }
             }
@@ -366,7 +375,7 @@ pub(in crate::object_storage) fn delete(
     Ok(())
 }
 
-pub(in crate::object_storage) fn sync(
+pub(super) fn sync(
     client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,

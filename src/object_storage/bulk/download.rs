@@ -111,7 +111,7 @@ fn run(
     loop {
         let (objects, next) = listing.page(cursor.as_deref())?;
         if cursor.is_none() && next.is_some() && !(dry || overwrite || no_overwrite) {
-            overwrite = crate::confirm(
+            overwrite = crate::input::confirm(
                 "You are downloading more than 1000 objects, do you want to overwrite all?",
             );
         }

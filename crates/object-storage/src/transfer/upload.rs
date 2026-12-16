@@ -1,73 +1,18 @@
-use crate::{download::CustomerKey, output::Format, parameters::Values, Result};
+//! Single-part and file upload preparation shared by `os object put`
+//! and, until ticket 10, the executable's bulk-upload adapter.
+
+use super::{flag, get, render, Body, Headers, TransferClient};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use md5::{Digest, Md5};
+use roci_cli_engine::{download::CustomerKey, output::Format, parameters::Values, Result};
 use serde_json::{Map, Value};
 use std::{
-    collections::BTreeMap,
     fs::File,
     io::{self, Read},
     path::Path,
 };
 
-pub(super) mod bulk;
-mod multipart;
-pub(super) use bulk::delete;
-pub(super) use multipart::resume_put;
-
-pub(super) type Headers = BTreeMap<String, String>;
-
-pub(super) enum Body<'a> {
-    Empty,
-    Bytes(&'a [u8]),
-    Json(&'a [u8]),
-    File(&'a File, u64, u64),
-}
-
-impl<'a> Body<'a> {
-    pub(super) fn signing_bytes(&self) -> Option<&'a [u8]> {
-        match self {
-            Self::Json(bytes) => Some(bytes),
-            _ => None,
-        }
-    }
-
-    pub(super) fn send(
-        &self,
-        request: ureq::Request,
-    ) -> std::result::Result<ureq::Response, Box<ureq::Error>> {
-        match self {
-            Self::Empty => request.call(),
-            Self::Bytes(bytes) | Self::Json(bytes) => request.send_bytes(bytes),
-            Self::File(file, offset, length) => {
-                let request = request.set("content-length", &length.to_string());
-                if *length == 0 {
-                    request.send_bytes(&[])
-                } else {
-                    request.send(RangeReader {
-                        file,
-                        offset: *offset,
-                        remaining: *length,
-                    })
-                }
-            }
-        }
-        .map_err(Box::new)
-    }
-}
-
-pub(super) fn get<'a>(values: &'a Values, name: &str) -> Option<&'a str> {
-    values.get(name).map(|value| value[0].as_str())
-}
-
-pub(super) fn flag(values: &Values, name: &str) -> bool {
-    get(values, name) == Some("true")
-}
-
-pub(super) fn render(value: Value, format: &Format) -> Result<()> {
-    crate::output::write_document(&mut io::stdout().lock(), value, format)
-}
-
-const PUT_HEADERS: &[&str] = &[
+pub(super) const PUT_HEADERS: &[&str] = &[
     "etag",
     "opc-content-md5",
     "last-modified",
@@ -79,7 +24,7 @@ const PUT_HEADERS: &[&str] = &[
     "opc-multipart-sha384",
 ];
 
-fn display_headers(response: &ureq::Response, names: &[&str]) -> Value {
+pub fn display_headers(response: &ureq::Response, names: &[&str]) -> Value {
     Value::Object(
         names
             .iter()
@@ -106,7 +51,7 @@ pub(super) fn object_name<'a>(values: &'a Values, file: &'a Path) -> Result<&'a 
         .ok_or_else(|| "Invalid object name".into())
 }
 
-pub(super) fn upload_options(values: &Values) -> Result<()> {
+pub fn upload_options(values: &Values) -> Result<()> {
     if values.contains_key("parallel_upload_count") {
         for option in ["disable_parallel_uploads", "no_multipart"] {
             if flag(values, option) {
@@ -117,7 +62,7 @@ pub(super) fn upload_options(values: &Values) -> Result<()> {
     Ok(())
 }
 
-fn supplied_headers(values: &Values, names: &[&str]) -> Headers {
+pub(super) fn supplied_headers(values: &Values, names: &[&str]) -> Headers {
     names
         .iter()
         .filter_map(|name| {
@@ -126,7 +71,7 @@ fn supplied_headers(values: &Values, names: &[&str]) -> Headers {
         .collect()
 }
 
-fn content_type(values: &Values, path: &Path) -> Option<String> {
+pub(super) fn content_type(values: &Values, path: &Path) -> Option<String> {
     let value = get(values, "content_type")?;
     if value != "auto" {
         return Some(value.into());
@@ -160,19 +105,19 @@ const CHECKSUM_HEADERS: &[&str] = &[
     "opc-content-sha384",
 ];
 
-pub(super) struct UploadOptions<'a> {
-    values: &'a Values,
-    key: Option<CustomerKey>,
-    metadata: Map<String, Value>,
+pub struct UploadOptions<'a> {
+    pub values: &'a Values,
+    pub key: Option<CustomerKey>,
+    pub metadata: Map<String, Value>,
 }
 
 impl<'a> UploadOptions<'a> {
-    pub(super) fn new(values: &'a Values) -> Result<Self> {
+    pub fn new(values: &'a Values) -> Result<Self> {
         let metadata = get(values, "metadata")
             .map(|value| {
-                crate::input::json("metadata", value).map_err(|error| match error {
-                    crate::parameters::Failure::Missing(message)
-                    | crate::parameters::Failure::Usage(message) => message,
+                roci_cli_engine::input::json("metadata", value).map_err(|error| match error {
+                    roci_cli_engine::parameters::Failure::Missing(message)
+                    | roci_cli_engine::parameters::Failure::Usage(message) => message,
                 })
             })
             .transpose()?
@@ -188,7 +133,7 @@ impl<'a> UploadOptions<'a> {
         })
     }
 
-    fn single_headers(&self, path: &Path, conditions: Headers) -> Headers {
+    pub fn single_headers(&self, path: &Path, conditions: Headers) -> Headers {
         let mut headers = conditions;
         headers.extend(supplied_headers(self.values, CONTENT_HEADERS));
         headers.extend(supplied_headers(self.values, CHECKSUM_HEADERS));
@@ -213,7 +158,7 @@ impl<'a> UploadOptions<'a> {
     }
 }
 
-fn metadata_text(value: &Value) -> String {
+pub(super) fn metadata_text(value: &Value) -> String {
     value
         .as_str()
         .map(str::to_owned)
@@ -221,7 +166,7 @@ fn metadata_text(value: &Value) -> String {
 }
 
 pub(super) fn put(
-    client: &super::TransferClient<'_>,
+    client: &TransferClient<'_>,
     bucket: &str,
     values: &Values,
     format: &Format,
@@ -253,7 +198,7 @@ pub(super) fn put(
                 eprintln!("The object already exists and was not overwritten");
                 return Ok(());
             }
-            if !crate::confirm(
+            if !roci_cli_engine::input::confirm(
                 "WARNING: This object already exists. Are you sure you want to overwrite it?",
             ) {
                 return Err("Abort: ".into());
@@ -267,18 +212,21 @@ pub(super) fn put(
     }
     let options = UploadOptions::new(values)?;
     if path == Path::new("-") {
-        let response = multipart::put_stdin(client, bucket, name, &options, conditions)?;
+        let response = super::multipart::put_stdin(client, bucket, name, &options, conditions)?;
         render(display_headers(&response, PUT_HEADERS), format)?;
         return if flag(values, "verify_checksum") {
-            Err(crate::output::StdoutError("Cannot open file to generate hash".into()).into())
+            Err(
+                roci_cli_engine::output::StdoutError("Cannot open file to generate hash".into())
+                    .into(),
+            )
         } else {
             Ok(())
         };
     }
     let (file, length) = open_file(path)?;
-    let part_size = multipart::part_size(values, length, 128)?;
-    let (response, md5) = if multipart::use_multipart(values, length, part_size) {
-        multipart::put_file(
+    let part_size = super::multipart::part_size(values, length, 128)?;
+    let (response, md5) = if super::multipart::use_multipart(values, length, part_size) {
+        super::multipart::put_file(
             client, bucket, name, path, &file, length, part_size, &options, conditions, true,
         )?
     } else {
@@ -300,8 +248,8 @@ pub(super) fn put(
     Ok(())
 }
 
-pub(super) fn put_single(
-    client: &super::TransferClient<'_>,
+pub fn put_single(
+    client: &TransferClient<'_>,
     target: &str,
     options: &UploadOptions<'_>,
     path: &Path,
@@ -353,7 +301,7 @@ fn verify_md5(response: &ureq::Response, local: &str) -> Result<()> {
     Ok(())
 }
 
-fn open_file(path: &Path) -> Result<(File, u64)> {
+pub fn open_file(path: &Path) -> Result<(File, u64)> {
     let file = File::open(path)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
@@ -366,7 +314,7 @@ fn open_file(path: &Path) -> Result<(File, u64)> {
     Ok((file, metadata.len()))
 }
 
-fn file_md5(file: &File, length: u64) -> Result<String> {
+pub fn file_md5(file: &File, length: u64) -> Result<String> {
     let mut digest = Md5::new();
     io::copy(
         &mut RangeReader {
@@ -379,10 +327,10 @@ fn file_md5(file: &File, length: u64) -> Result<String> {
     Ok(STANDARD.encode(digest.finalize()))
 }
 
-struct RangeReader<'a> {
-    file: &'a File,
-    offset: u64,
-    remaining: u64,
+pub(super) struct RangeReader<'a> {
+    pub(super) file: &'a File,
+    pub(super) offset: u64,
+    pub(super) remaining: u64,
 }
 
 impl Read for RangeReader<'_> {
@@ -412,7 +360,7 @@ impl Read for RangeReader<'_> {
     }
 }
 
-fn checksum_header(
+pub(super) fn checksum_header(
     algorithm: &str,
     reader: &mut dyn Read,
     headers: &mut Headers,
@@ -466,7 +414,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn content_type_uses_an_explicit_value_or_the_file_extension() {
+    pub(super) fn content_type_uses_an_explicit_value_or_the_file_extension() {
         let explicit = Values::from([("content_type".into(), vec!["image/webp".into()])]);
         assert_eq!(
             content_type(&explicit, Path::new("x.txt")).as_deref(),
@@ -569,7 +517,7 @@ mod tests {
 
     #[test]
     fn a_truncated_single_upload_fails_before_sending_its_checksum() {
-        use crate::object_storage::transfer_tests::client;
+        use super::super::tests::client;
 
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let client = client(format!("http://{}", server.server_addr()).parse().unwrap());

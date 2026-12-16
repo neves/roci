@@ -1,8 +1,8 @@
 //! Temporary execution adapter: service preflight and response decisions
 //! stay with their current owners while the shared request path runs in
 //! the CLI engine. Object Storage copy/head/restore hooks delegate to
-//! `roci-object-storage` (ticket 08); transfer hooks stay with the
-//! executable until tickets 09-10. Each remaining hook is retired as its
+//! `roci-object-storage` (tickets 08-09); bulk transfer hooks stay with
+//! the executable until ticket 10. Each remaining hook is retired as its
 //! command group migrates (tickets 09-15); when the last hook moves, this
 //! file goes away.
 
@@ -78,12 +78,10 @@ impl ExecutionHooks for Hooks {
             .map_err(Into::into)
     }
     fn is_transfer(&self, canonical: &str) -> bool {
-        crate::object_storage::is_transfer(canonical)
+        roci_object_storage::transfer::is_transfer(canonical)
     }
     fn transfer(&self, context: TransferContext<'_>) -> Result<()> {
-        let kind = crate::object_storage::TransferKind::from_command(context.canonical)
-            .expect("engine only calls transfer for transfer commands");
-        let mut client = crate::object_storage::TransferClient {
+        let mut client = roci_object_storage::transfer::TransferClient {
             agent: context.agent,
             url: context.url,
             signer: std::sync::Mutex::new(context.signer),
@@ -93,15 +91,31 @@ impl ExecutionHooks for Hooks {
             debug: context.debug,
             retry_limit: context.retry_limit,
         };
-        crate::object_storage::transfer(
-            &mut client,
-            kind,
-            context.command,
-            context.args,
-            context.format,
-            context.region,
-            context.routing,
-        )
+        if let Some(kind) =
+            roci_object_storage::transfer::UploadKind::from_command(context.canonical)
+        {
+            roci_object_storage::transfer::transfer(
+                &mut client,
+                kind,
+                context.command,
+                context.args,
+                context.format,
+                context.region,
+                context.routing,
+            )
+        } else {
+            let kind = crate::object_storage::BulkKind::from_command(context.canonical)
+                .expect("engine only calls transfer for transfer commands");
+            crate::object_storage::transfer_bulk(
+                &mut client,
+                kind,
+                context.command,
+                context.args,
+                context.format,
+                context.region,
+                context.routing,
+            )
+        }
     }
     fn restore_status(
         &self,

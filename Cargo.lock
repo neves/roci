@@ -1003,11 +1003,21 @@ dependencies = [
 name = "roci-object-storage"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "chrono",
+ "httpdate",
+ "md-5",
+ "ring",
  "roci-cli-engine",
  "roci-oci-core",
+ "rsa",
+ "serde",
  "serde_json",
+ "tempfile",
+ "tiny_http",
  "ureq",
+ "url",
+ "uuid",
 ]
 
 [[package]]

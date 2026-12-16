@@ -21,6 +21,24 @@ pub fn json(name: &str, raw: &str) -> Result<Value, Failure> {
     serde_json::from_str(text).map_err(|_|Failure::Missing(format!("Parameter '{name}' must be in JSON format.\nFor help with formatting JSON input see our documentation here: https://docs.cloud.oracle.com/iaas/Content/API/SDKDocs/cliusing.htm#ManagingCLIInputandOutput")))
 }
 
+/// Prompt for a yes/no confirmation on stdin; EOF declines.
+pub fn confirm(message: &str) -> bool {
+    use std::io::Write;
+    loop {
+        print!("{message} [y/N]: ");
+        let _ = std::io::stdout().flush();
+        let mut input = String::new();
+        if std::io::stdin().read_line(&mut input).unwrap_or_default() == 0 {
+            return false;
+        }
+        match input.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => return true,
+            "n" | "no" | "" => return false,
+            _ => println!("Error: invalid input"),
+        }
+    }
+}
+
 pub fn merge(
     input: &Value,
     params: &[crate::parameters::Param],

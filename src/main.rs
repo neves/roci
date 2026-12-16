@@ -14,7 +14,6 @@ mod global_options;
 mod index;
 mod input;
 mod instance;
-mod namespace;
 mod object_storage;
 mod oke;
 mod operation;
@@ -111,10 +110,10 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for GeneratedHandler {
 }
 
 /// Object Storage operations migrated to `roci-object-storage`
-/// (ticket 08): copy, head, restore and restore-status. They execute
-/// through the existing shared client path, whose copy/head/restore
-/// hooks delegate to the group crate; transfer leaves keep their
-/// existing owner until tickets 09-10.
+/// (tickets 08-09): copy, head, restore, restore-status, put and
+/// resume-put. They execute through the existing shared client path,
+/// whose hooks delegate to the group crate; bulk leaves keep their
+/// existing owner until ticket 10.
 struct ObjectStorageHandler;
 
 impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler {
@@ -202,7 +201,7 @@ fn main() -> ExitCode {
             &rc,
             args.by_ref(),
             invocation.help,
-            object_storage::is_transfer(path),
+            roci_object_storage::transfer::is_transfer(path),
         ) {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
@@ -261,7 +260,7 @@ fn main() -> ExitCode {
     let resolved = leaf.and_then(|known| {
         operation::resolve(
             known,
-            object_storage::transfer_operation(known),
+            roci_object_storage::transfer::transfer_operation(known),
             |operations| {
                 compute::volume_attachment_list::register(leaf, operations);
             },
@@ -498,7 +497,7 @@ fn main() -> ExitCode {
                 values.get(*field).is_some_and(|v| {
                     op.name != "update_log_analytics_log_group" || !v[0].is_empty()
                 })
-            }) && !confirm(message)
+            }) && !input::confirm(message)
             {
                 eprintln!("Abort: ");
                 return ExitCode::FAILURE;
@@ -515,7 +514,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         if !values.contains_key("force")
-            && !confirm(if op.name == "delete_bucket" {
+            && !input::confirm(if op.name == "delete_bucket" {
                 "Are you sure you want to delete this bucket?"
             } else {
                 "Are you sure you want to delete this resource?"
@@ -580,22 +579,5 @@ fn every_enabled_operation_has_an_index_entry() {
     let registry = operation::registry();
     for name in registry.keys() {
         assert_eq!(index::lookup(name), Some(*name));
-    }
-}
-
-fn confirm(message: &str) -> bool {
-    use std::io::Write;
-    loop {
-        print!("{message} [y/N]: ");
-        let _ = std::io::stdout().flush();
-        let mut input = String::new();
-        if std::io::stdin().read_line(&mut input).unwrap_or_default() == 0 {
-            return false;
-        }
-        match input.trim().to_ascii_lowercase().as_str() {
-            "y" | "yes" => return true,
-            "n" | "no" | "" => return false,
-            _ => println!("Error: invalid input"),
-        }
     }
 }

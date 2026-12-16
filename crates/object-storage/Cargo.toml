@@ -7,6 +7,18 @@ publish = false
 [dependencies]
 roci-cli-engine = { path = "../cli-engine" }
 roci-oci-core = { path = "../oci-core" }
+base64 = "0.22"
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }
+httpdate = "1"
+md-5 = "0.10"
+ring = "0.17"
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+rsa = "0.9"
+tempfile = "3"
+tiny_http = "0.12"
