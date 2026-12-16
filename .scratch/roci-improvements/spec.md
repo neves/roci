@@ -4,7 +4,7 @@
 
 ## Scope
 
-The roadmap covers 80 independently reviewable changes across eight workstreams. It preserves one standalone Rust executable and the pinned Oracle OCI CLI 3.98.0 reference on Python 3.12 with SDK 2.194.0. A candidate reference stays separate until a reviewed upgrade is accepted. Mise is optional for contributors. Neither mise nor the Python reference is a runtime dependency of the distributed CLI.
+The roadmap covers 100 independently reviewable changes across nine workstreams. It preserves one standalone Rust executable and the pinned Oracle OCI CLI 3.98.0 reference on Python 3.12 with SDK 2.194.0. A candidate reference stays separate until a reviewed upgrade is accepted. Mise is optional for contributors. Neither mise nor the Python reference is a runtime dependency of the distributed CLI.
 
 | Workstream | Tickets | Expected outcome |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ The roadmap covers 80 independently reviewable changes across eight workstreams.
 | P1 · Security and supply chain | 55–63 | Reviewed dependency policies and verifiable release metadata. |
 | P2 · Release engineering | 64–73 | Evidence for packaged binaries, reproducibility and recovery. |
 | P2 · User-facing improvements | 74–80 | Optional local extensions that preserve upstream behavior. |
+| P0–P2 · Agent engineering and code quality | 81–100 | Executable architecture and fixture checks, property tests, bounded verification experiments and a unified verification command. |
 
 ## Working agreement
 
@@ -24,6 +25,7 @@ The roadmap covers 80 independently reviewable changes across eight workstreams.
 - Start by reproducing the issue or capturing a baseline. For experiments, a well-supported decision to retain the current behavior can satisfy the ticket. Include the evidence and explain the decision.
 - Ticket 19 produces a separate reviewed backlog. Do not renumber these tickets or automatically create one ticket per unverified leaf. Avoid duplicating the concrete compatibility work in 20–23.
 - Ticket 54 starts with the history in 53. Integrate available metrics without waiting on unrelated families. Ticket 80 covers CLI extensions and does not gate other workstreams.
+- Tickets 81–100 distinguish required checks from advisory findings and opt-in experiments. Use a known-good case and a deliberately broken case to verify new checks. Ticket 90 establishes a reproducible testing pattern for 91–94. Record the limits of any model or proof in 96–97. Ticket 100 composes required checks without making experimental tools mandatory.
 
 ## Verification
 

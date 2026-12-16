@@ -2,9 +2,9 @@
 
 [Scope, verification and completion rules](spec.md)
 
-The 80 tickets below follow the approved dependency order. Ticket files carry the current status. Claim an open ticket only after its blockers are resolved. Priorities indicate suggested order and do not add dependencies. Replace the dash in the Answer column with a link to the completed ticket’s Answer section.
+The 100 tickets below follow the approved dependency order. Ticket files carry the current status. Claim an open ticket only after its blockers are resolved. Priorities indicate suggested order and do not add dependencies. Replace the dash in the Answer column with a link to the completed ticket’s Answer section.
 
-**Initially unblocked (38)** — [01](issues/01-mise-toolchain.md), [13](issues/13-parity-json.md), [20](issues/20-compute-vnics.md), [21](issues/21-rover-image-validation.md), [23](issues/23-bucket-empty.md), [24](issues/24-invalid-inputs.md), [25](issues/25-body-fuzzing.md), [26](issues/26-ci-baseline.md), [32](issues/32-cargo-timings.md), [34](issues/34-ci-cancellation.md), [35](issues/35-reference-pins.md), [45](issues/45-startup.md), [46](issues/46-command-resolution.md), [47](issues/47-signed-request.md), [48](issues/48-peak-memory.md), [49](issues/49-binary-size.md), [50](issues/50-upload-throughput.md), [51](issues/51-download-throughput.md), [52](issues/52-compilation.md), [55](issues/55-advisories.md), [56](issues/56-licenses.md), [57](issues/57-dependency-sources.md), [59](issues/59-pin-check-actions.md), [60](issues/60-pin-release-actions.md), [61](issues/61-sbom.md), [63](issues/63-secret-diagnostics.md), [64](issues/64-linux-install.md), [65](issues/65-macos-install.md), [66](issues/66-windows-install.md), [67](issues/67-arm-musl.md), [68](issues/68-portable-parity.md), [69](issues/69-release-notes.md), [70](issues/70-reproducibility.md), [73](issues/73-update-recovery.md), [74](issues/74-doctor.md), [76](issues/76-completion.md), [78](issues/78-offline-search.md), [79](issues/79-update-diagnostics.md).
+**Initially unblocked (53)** — [01](issues/01-mise-toolchain.md), [13](issues/13-parity-json.md), [20](issues/20-compute-vnics.md), [21](issues/21-rover-image-validation.md), [23](issues/23-bucket-empty.md), [24](issues/24-invalid-inputs.md), [25](issues/25-body-fuzzing.md), [26](issues/26-ci-baseline.md), [32](issues/32-cargo-timings.md), [34](issues/34-ci-cancellation.md), [35](issues/35-reference-pins.md), [45](issues/45-startup.md), [46](issues/46-command-resolution.md), [47](issues/47-signed-request.md), [48](issues/48-peak-memory.md), [49](issues/49-binary-size.md), [50](issues/50-upload-throughput.md), [51](issues/51-download-throughput.md), [52](issues/52-compilation.md), [55](issues/55-advisories.md), [56](issues/56-licenses.md), [57](issues/57-dependency-sources.md), [59](issues/59-pin-check-actions.md), [60](issues/60-pin-release-actions.md), [61](issues/61-sbom.md), [63](issues/63-secret-diagnostics.md), [64](issues/64-linux-install.md), [65](issues/65-macos-install.md), [66](issues/66-windows-install.md), [67](issues/67-arm-musl.md), [68](issues/68-portable-parity.md), [69](issues/69-release-notes.md), [70](issues/70-reproducibility.md), [73](issues/73-update-recovery.md), [74](issues/74-doctor.md), [76](issues/76-completion.md), [78](issues/78-offline-search.md), [79](issues/79-update-diagnostics.md), [81](issues/81-workspace-boundaries.md), [82](issues/82-agent-doc-references.md), [83](issues/83-required-tests.md), [84](issues/84-golden-integrity.md), [85](issues/85-generated-pairs.md), [86](issues/86-test-weakening.md), [87](issues/87-comment-quality.md), [88](issues/88-command-ownership.md), [89](issues/89-retry-policy.md), [90](issues/90-property-harness.md), [95](issues/95-update-transitions.md), [96](issues/96-kani-pilot.md), [97](issues/97-sync-tla.md), [98](issues/98-agent-evaluations.md), [99](issues/99-agent-rule-conflicts.md).
 
 ## Developer experience (P0)
 
@@ -125,3 +125,28 @@ The 80 tickets below follow the approved dependency order. Ticket files carry th
 | [78 — Add offline command search](issues/78-offline-search.md) | Feature | None | — | — |
 | [79 — Improve self-update diagnostics](issues/79-update-diagnostics.md) | Feature | None | — | — |
 | [80 — Verify Roci extension compatibility](issues/80-extension-compatibility.md) | Verification | 74, 75, 76, 77, 78, 79 | — | — |
+
+## Agent engineering and code quality
+
+| Ticket | Type | Priority | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- | --- |
+| [81 — Enforce workspace dependency boundaries](issues/81-workspace-boundaries.md) | Architecture | P0 | None | — | — |
+| [82 — Validate agent documentation references](issues/82-agent-doc-references.md) | Tooling | P0 | None | — | — |
+| [83 — Enforce mandatory test execution in CI](issues/83-required-tests.md) | CI | P0 | None | — | — |
+| [84 — Protect golden fixture integrity](issues/84-golden-integrity.md) | Compatibility | P0 | None | — | — |
+| [85 — Validate generated operation and fixture consistency](issues/85-generated-pairs.md) | Compatibility | P0 | None | — | — |
+| [86 — Detect disabled and weakened tests](issues/86-test-weakening.md) | Testing | P0 | None | — | — |
+| [87 — Introduce Rust comment quality linting](issues/87-comment-quality.md) | Tooling | P2 | None | — | — |
+| [88 — Validate command ownership and module boundaries](issues/88-command-ownership.md) | Architecture | P1 | None | — | — |
+| [89 — Model retry policies with explicit Rust types](issues/89-retry-policy.md) | Refactoring | P1 | None | — | — |
+| [90 — Introduce property-based testing infrastructure](issues/90-property-harness.md) | Testing | P1 | None | — | — |
+| [91 — Property-test pagination invariants](issues/91-pagination-properties.md) | Testing | P1 | 90 | — | — |
+| [92 — Property-test CLI parsing invariants](issues/92-parser-properties.md) | Testing | P1 | 90 | — | — |
+| [93 — Property-test Object Storage sync safety](issues/93-sync-properties.md) | Testing | P0 | 90 | — | — |
+| [94 — Property-test multipart upload invariants](issues/94-multipart-properties.md) | Testing | P1 | 90 | — | — |
+| [95 — Verify self-update recovery state transitions](issues/95-update-transitions.md) | Verification | P1 | None | — | — |
+| [96 — Evaluate bounded Rust verification with Kani](issues/96-kani-pilot.md) | Research | P2 | None | — | — |
+| [97 — Model Object Storage synchronization with TLA+](issues/97-sync-tla.md) | Research | P2 | None | — | — |
+| [98 — Introduce agent instruction evaluation scenarios](issues/98-agent-evaluations.md) | Testing | P1 | None | — | — |
+| [99 — Detect duplicated and conflicting agent rules](issues/99-agent-rule-conflicts.md) | Tooling | P2 | None | — | — |
+| [100 — Introduce a unified agent verification command](issues/100-agent-verification.md) | Tooling | P0 | 10, 58, 81, 82, 83, 84, 85 | — | — |
