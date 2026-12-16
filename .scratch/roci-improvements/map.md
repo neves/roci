@@ -1,0 +1,127 @@
+# Roci improvements
+
+[Scope, verification and completion rules](spec.md)
+
+The 80 tickets below follow the approved dependency order. Ticket files carry the current status. Claim an open ticket only after its blockers are resolved. Priorities indicate suggested order and do not add dependencies. Replace the dash in the Answer column with a link to the completed ticket’s Answer section.
+
+**Initially unblocked (38)** — [01](issues/01-mise-toolchain.md), [13](issues/13-parity-json.md), [20](issues/20-compute-vnics.md), [21](issues/21-rover-image-validation.md), [23](issues/23-bucket-empty.md), [24](issues/24-invalid-inputs.md), [25](issues/25-body-fuzzing.md), [26](issues/26-ci-baseline.md), [32](issues/32-cargo-timings.md), [34](issues/34-ci-cancellation.md), [35](issues/35-reference-pins.md), [45](issues/45-startup.md), [46](issues/46-command-resolution.md), [47](issues/47-signed-request.md), [48](issues/48-peak-memory.md), [49](issues/49-binary-size.md), [50](issues/50-upload-throughput.md), [51](issues/51-download-throughput.md), [52](issues/52-compilation.md), [55](issues/55-advisories.md), [56](issues/56-licenses.md), [57](issues/57-dependency-sources.md), [59](issues/59-pin-check-actions.md), [60](issues/60-pin-release-actions.md), [61](issues/61-sbom.md), [63](issues/63-secret-diagnostics.md), [64](issues/64-linux-install.md), [65](issues/65-macos-install.md), [66](issues/66-windows-install.md), [67](issues/67-arm-musl.md), [68](issues/68-portable-parity.md), [69](issues/69-release-notes.md), [70](issues/70-reproducibility.md), [73](issues/73-update-recovery.md), [74](issues/74-doctor.md), [76](issues/76-completion.md), [78](issues/78-offline-search.md), [79](issues/79-update-diagnostics.md).
+
+## Developer experience (P0)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [01 — Introduce mise toolchain configuration](issues/01-mise-toolchain.md) | Tooling | None | — | — |
+| [02 — Add fast development builds](issues/02-fast-build.md) | Tooling | 01 | — | — |
+| [03 — Add release builds](issues/03-release-build.md) | Tooling | 01 | — | — |
+| [04 — Add workspace testing](issues/04-workspace-tests.md) | Tooling | 01 | — | — |
+| [05 — Add focused command-group testing](issues/05-group-tests.md) | Tooling | 01 | — | — |
+| [06 — Add formatting and lint tasks](issues/06-lint.md) | Tooling | 01 | — | — |
+| [07 — Add offline dependency preparation](issues/07-fetch.md) | Tooling | 01 | — | — |
+| [08 — Add full offline parity task](issues/08-offline-parity.md) | Tooling | 01 | — | — |
+| [09 — Add focused offline parity task](issues/09-focused-parity.md) | Tooling | 08 | — | — |
+| [10 — Add full local CI task](issues/10-local-ci.md) | Tooling | 01 | — | — |
+| [11 — Add developer environment diagnostics](issues/11-developer-doctor.md) | Tooling | 01 | — | — |
+| [12 — Refresh developer and agent documentation](issues/12-contributor-docs.md) | Documentation | 02, 03, 04, 05, 06, 07, 08, 09, 10, 11 | — | — |
+
+## Compatibility reporting and gap reduction (P0)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [13 — Export machine-readable parity results](issues/13-parity-json.md) | Reporting | None | — | — |
+| [14 — Generate service-level compatibility summaries](issues/14-service-summary.md) | Reporting | 13 | — | — |
+| [15 — Generate a compatibility Markdown report](issues/15-compatibility-markdown.md) | Reporting | 14 | — | — |
+| [16 — Publish compatibility reports in CI](issues/16-ci-compatibility.md) | CI | 15 | — | — |
+| [17 — Detect compatibility regressions](issues/17-parity-regressions.md) | CI | 13 | — | — |
+| [18 — Generate the unsupported-command backlog](issues/18-gap-inventory.md) | Reporting | 13 | — | — |
+| [19 — Generate individual compatibility tickets](issues/19-gap-tickets.md) | Tooling | 18 | — | — |
+| [20 — Implement Compute list-vnics](issues/20-compute-vnics.md) | Compatibility | None | — | — |
+| [21 — Implement Rover IMAGE workload validation](issues/21-rover-image-validation.md) | Compatibility | None | — | — |
+| [22 — Implement Rover IMAGE workload execution](issues/22-rover-image-execution.md) | Compatibility | 21 | — | — |
+| [23 — Implement Object Storage bucket-empty behavior](issues/23-bucket-empty.md) | Compatibility | None | — | — |
+| [24 — Expand unsupported-input parity testing](issues/24-invalid-inputs.md) | Compatibility | None | — | — |
+| [25 — Expand differential fuzzing beyond GET](issues/25-body-fuzzing.md) | Testing | None | — | — |
+
+## CI performance and reliability (P1)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [26 — Establish CI timing baselines](issues/26-ci-baseline.md) | Benchmark | None | — | — |
+| [27 — Measure dependency-cache effectiveness](issues/27-cache-effectiveness.md) | Benchmark | 26 | — | — |
+| [28 — Optimize coverage tooling installation](issues/28-coverage-install.md) | CI | 26 | — | — |
+| [29 — Separate formatting checks](issues/29-format-job.md) | CI | 26 | — | — |
+| [30 — Evaluate independent Clippy execution](issues/30-clippy-job.md) | Benchmark | 26 | — | — |
+| [31 — Eliminate redundant parity execution](issues/31-parity-duplication.md) | CI | 26 | — | — |
+| [32 — Publish Cargo build timing artifacts](issues/32-cargo-timings.md) | CI | None | — | — |
+| [33 — Optimize platform smoke checks](issues/33-platform-smoke.md) | CI | 26 | — | — |
+| [34 — Verify automatic CI cancellation](issues/34-ci-cancellation.md) | Verification | None | — | — |
+
+## Automated Oracle OCI CLI upgrades (P1)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [35 — Centralize reference version pins](issues/35-reference-pins.md) | Tooling | None | — | — |
+| [36 — Automate pinned reference installation](issues/36-reference-install.md) | Tooling | 01, 35 | — | — |
+| [37 — Detect available upstream versions](issues/37-upstream-detection.md) | Tooling | 35 | — | — |
+| [38 — Schedule upstream release detection](issues/38-upstream-schedule.md) | CI | 37 | — | — |
+| [39 — Build isolated candidate reference environments](issues/39-candidate-environment.md) | Tooling | 36 | — | — |
+| [40 — Compare command inventories](issues/40-inventory-diff.md) | Reporting | 39 | — | — |
+| [41 — Compare option and parameter behavior](issues/41-option-diff.md) | Reporting | 39 | — | — |
+| [42 — Stage candidate operation and fixture regeneration](issues/42-candidate-generation.md) | Tooling | 40, 41 | — | — |
+| [43 — Produce differential upgrade reports](issues/43-upgrade-report.md) | Reporting | 42 | — | — |
+| [44 — Automate reviewable upgrade proposals](issues/44-upgrade-proposal.md) | CI | 38, 43 | — | — |
+
+## Performance regression testing (P1)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [45 — Benchmark executable startup](issues/45-startup.md) | Benchmark | None | — | — |
+| [46 — Benchmark command resolution](issues/46-command-resolution.md) | Benchmark | None | — | — |
+| [47 — Benchmark signed request execution](issues/47-signed-request.md) | Benchmark | None | — | — |
+| [48 — Measure peak memory consumption](issues/48-peak-memory.md) | Benchmark | None | — | — |
+| [49 — Track release executable size](issues/49-binary-size.md) | Benchmark | None | — | — |
+| [50 — Benchmark Object Storage uploads](issues/50-upload-throughput.md) | Benchmark | None | — | — |
+| [51 — Benchmark Object Storage downloads](issues/51-download-throughput.md) | Benchmark | None | — | — |
+| [52 — Automate existing compilation benchmarks](issues/52-compilation.md) | Benchmark | None | — | — |
+| [53 — Store historical performance results](issues/53-performance-history.md) | Reporting | 45 | — | — |
+| [54 — Detect significant performance regressions](issues/54-performance-regressions.md) | Reporting | 53 | — | — |
+
+## Security and supply chain (P1)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [55 — Introduce dependency advisory checks](issues/55-advisories.md) | Security | None | — | — |
+| [56 — Introduce dependency license checks](issues/56-licenses.md) | Security | None | — | — |
+| [57 — Enforce dependency source policies](issues/57-dependency-sources.md) | Security | None | — | — |
+| [58 — Integrate dependency governance into CI](issues/58-dependency-ci.md) | CI | 55, 56, 57 | — | — |
+| [59 — Pin CI actions to immutable revisions](issues/59-pin-check-actions.md) | Security | None | — | — |
+| [60 — Pin release and installation actions](issues/60-pin-release-actions.md) | Security | None | — | — |
+| [61 — Generate release software bills of materials](issues/61-sbom.md) | Security | None | — | — |
+| [62 — Publish and verify release provenance](issues/62-release-provenance.md) | Security | 61 | — | — |
+| [63 — Prevent sensitive information in diagnostics](issues/63-secret-diagnostics.md) | Security | None | — | — |
+
+## Release engineering (P2)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [64 — Verify clean Linux installations](issues/64-linux-install.md) | Verification | None | — | — |
+| [65 — Verify clean macOS installations](issues/65-macos-install.md) | Verification | None | — | — |
+| [66 — Verify clean Windows installations](issues/66-windows-install.md) | Verification | None | — | — |
+| [67 — Verify ARM64 and musl compatibility](issues/67-arm-musl.md) | Verification | None | — | — |
+| [68 — Establish portable parity subsets](issues/68-portable-parity.md) | Testing | None | — | — |
+| [69 — Generate release changelog drafts](issues/69-release-notes.md) | Tooling | None | — | — |
+| [70 — Measure build reproducibility](issues/70-reproducibility.md) | Benchmark | None | — | — |
+| [71 — Make release archives reproducible](issues/71-reproducible-archives.md) | Release engineering | 70 | — | — |
+| [72 — Evaluate alternative release optimization profiles](issues/72-release-profiles.md) | Benchmark | 45, 49, 52 | — | — |
+| [73 — Verify interrupted updates and rollback](issues/73-update-recovery.md) | Verification | None | — | — |
+
+## User-facing improvements (P2)
+
+| Ticket | Type | Blocked by | Owner | Answer |
+| --- | --- | --- | --- | --- |
+| [74 — Introduce roci doctor](issues/74-doctor.md) | Feature | None | — | — |
+| [75 — Add machine-readable doctor results](issues/75-doctor-json.md) | Feature | 74 | — | — |
+| [76 — Introduce shell completion generation](issues/76-completion.md) | Feature | None | — | — |
+| [77 — Introduce command compatibility inspection](issues/77-compatibility-command.md) | Feature | 13 | — | — |
+| [78 — Add offline command search](issues/78-offline-search.md) | Feature | None | — | — |
+| [79 — Improve self-update diagnostics](issues/79-update-diagnostics.md) | Feature | None | — | — |
+| [80 — Verify Roci extension compatibility](issues/80-extension-compatibility.md) | Verification | 74, 75, 76, 77, 78, 79 | — | — |
