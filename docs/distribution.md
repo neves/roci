@@ -25,6 +25,22 @@ gh attestation verify roci-linux-x64.tar.gz --repo neves/roci \
 
 To roll back a direct install, verify the previous release archive and replace the executable with the one from that archive. Use the package manager's version selection for managed installs.
 
+## Draft release notes
+
+Generate a reviewable draft from an explicit revision range (the
+previous tag is resolved automatically when `--from` is omitted):
+
+```sh
+python3 scripts/release_notes.py --to HEAD --output /tmp/draft.md
+```
+
+Items are grouped by subject heuristics, keep their commit hash for
+tracing, and ambiguous entries land in a "Needs review" section.
+Regenerating preserves text between the manual-notes markers and
+refuses to overwrite a file without them, so curated changelog
+sections are never replaced automatically. The tool publishes nothing
+and creates no tags; move reviewed text into `CHANGELOG.md` manually.
+
 ## Update a direct install
 
 Run `roci update --check` to compare the installed version with the latest stable release. Run `roci update` to install it. The updater uses an authenticated GitHub CLI that supports `gh attestation verify`, and `tar` for extraction. It needs write access to the executable's directory.

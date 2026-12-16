@@ -108,7 +108,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [66 — Verify clean Windows installations](issues/66-windows-install.md) | Verification | None | — [Answer](issues/66-windows-install.md#answer) |
 | [67 — Verify ARM64 and musl compatibility](issues/67-arm-musl.md) | Verification | None | — [Answer](issues/67-arm-musl.md#answer) |
 | [68 — Establish portable parity subsets](issues/68-portable-parity.md) | Testing | None | — [Answer](issues/68-portable-parity.md#answer) |
-| [69 — Generate release changelog drafts](issues/69-release-notes.md) | Tooling | None | — | — |
+| [69 — Generate release changelog drafts](issues/69-release-notes.md) | Tooling | None | — [Answer](issues/69-release-notes.md#answer) |
 | [70 — Measure build reproducibility](issues/70-reproducibility.md) | Benchmark | None | — | — |
 | [71 — Make release archives reproducible](issues/71-reproducible-archives.md) | Release engineering | 70 | — | — |
 | [72 — Evaluate alternative release optimization profiles](issues/72-release-profiles.md) | Benchmark | 45, 49, 52 | — | — |
