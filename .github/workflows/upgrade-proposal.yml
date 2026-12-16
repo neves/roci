@@ -1,0 +1,124 @@
+name: Upgrade proposal
+
+# Reviewable OCI CLI upgrade proposals. The preview job runs the
+# whole pipeline (discovery, candidate preparation, inventory and
+# option comparison, staged generation, differential analysis) with
+# read-only permissions and no persisted credentials, and uploads
+# the proposal package as an artifact. The publish job is the only
+# job holding write credentials; it downloads the package, runs no
+# candidate code and no pipeline stage, and only runs when a
+# maintainer explicitly authorizes the write step. It reuses or
+# creates the identity branch and a draft pull request; it never
+# merges, publishes a release or accepts changed goldens. Proposal
+# identity comes from the accepted/candidate version pair, so a
+# retry reuses the same proposal instead of duplicating it.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_oci_cli:
+        description: Candidate OCI CLI version (exact X.Y.Z)
+        type: string
+        required: true
+      candidate_sdk:
+        description: Candidate OCI SDK version (exact X.Y.Z)
+        type: string
+        required: true
+      authorize_publish:
+        description: Authorize the isolated write step (draft PR)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-proposal-${{ inputs.candidate_oci_cli }}-${{ inputs.candidate_sdk }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      readiness: ${{ steps.proposal.outputs.readiness }}
+      slug: ${{ steps.proposal.outputs.slug }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Roci for differential analysis
+        run: cargo build --locked --profile fast
+      - name: Provision accepted reference
+        run: python3 scripts/reference_install.py
+      # Nonpublishing preview: candidate execution happens only
+      # here, with credential-bearing environment scrubbed by the
+      # script. Exit 1 means a blocked proposal was packaged; the
+      # package is still uploaded for review and publish refuses it.
+      - name: Generate upgrade proposal preview
+        id: proposal
+        env:
+          CANDIDATE_OCI_CLI: ${{ inputs.candidate_oci_cli }}
+          CANDIDATE_SDK: ${{ inputs.candidate_sdk }}
+        run: |
+          set +e
+          python3 scripts/upgrade_proposal.py preview \
+            --candidate-oci-cli "$CANDIDATE_OCI_CLI" \
+            --candidate-sdk "$CANDIDATE_SDK" \
+            --roci-bin target/fast/roci \
+            --differential-offline
+          status=$?
+          set -e
+          if [[ $status -gt 1 ]]; then
+            exit $status
+          fi
+          proposal=$(find target/upgrade-proposal -name proposal.json | head -n 1)
+          python3 - "$proposal" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          proposal = json.load(open(sys.argv[1]))
+          print(f"readiness={proposal['readiness']}")
+          print(f"slug={proposal['identity']['slug']}")
+          PY
+          cat "$(dirname "$proposal")/proposal.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload proposal package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-proposal-${{ steps.proposal.outputs.slug }}
+          path: target/upgrade-proposal/${{ steps.proposal.outputs.slug }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish:
+    needs: preview
+    if: inputs.authorize_publish && needs.preview.outputs.readiness == 'ready-for-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download proposal package
+        uses: actions/download-artifact@v4
+        with:
+          name: upgrade-proposal-${{ needs.preview.outputs.slug }}
+          path: target/upgrade-proposal/${{ needs.preview.outputs.slug }}/
+      # Isolated write step: consumes only the packaged proposal.
+      # No candidate environment is provisioned and no pipeline
+      # stage runs in this job.
+      - name: Publish draft proposal pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ needs.preview.outputs.slug }}
+        run: |
+          python3 scripts/upgrade_proposal.py publish \
+            --proposal-dir "target/upgrade-proposal/$SLUG" \
+            --authorize-write

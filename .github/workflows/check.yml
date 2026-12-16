@@ -16,6 +16,7 @@ on:
       - 'rust-toolchain.toml'
       - '.github/workflows/check.yml'
       - '.github/workflows/upstream-check.yml'
+      - '.github/workflows/upgrade-proposal.yml'
       - '!**/*.md'
       - '!data/NOTICE'
   pull_request:
@@ -33,6 +34,7 @@ on:
       - 'rust-toolchain.toml'
       - '.github/workflows/check.yml'
       - '.github/workflows/upstream-check.yml'
+      - '.github/workflows/upgrade-proposal.yml'
       - '!**/*.md'
       - '!data/NOTICE'
 permissions:

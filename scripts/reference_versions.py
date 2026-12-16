@@ -223,6 +223,7 @@ _CONSUMERS = (
     "scripts/option_diff.py",
     "scripts/candidate_generation.py",
     "scripts/upgrade_report.py",
+    "scripts/upgrade_proposal.py",
     "scripts/operations.py",
     "scripts/fuzz.py",
     "scripts/compatibility_report.py",

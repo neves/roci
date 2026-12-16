@@ -311,4 +311,45 @@ verify attribution and missing-evidence handling. Candidate
 expectations stay staged for review; no golden is accepted and no
 live service is contacted.
 
+Turn a detected release into one reviewable proposal with the
+nonpublishing preview (the default), which connects discovery,
+candidate preparation, inventory and option comparison, staged
+generation and differential analysis, or chains recorded stage
+artifacts with the `--reuse-*` options after validating their exact
+versions and digest chain:
+
+```sh
+python3 scripts/upgrade_proposal.py preview --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z>
+python3 scripts/upgrade_proposal.py publish --proposal-dir target/upgrade-proposal/<identity> --dry-run
+```
+
+The proposal identity derives only from the accepted and candidate
+versions, so retries reuse the same package under
+`target/upgrade-proposal/<identity>/` (`proposal.json`,
+`proposal.md`, `staged.patch` with the staged corpus change, and the
+stage artifacts), the same branch and the same title instead of
+duplicating the proposal. The package records exact versions, stage
+outcomes, the result summary, unresolved gaps (unsupported and
+manual commands, missing evidence, semantic differences, commands
+needing attention), reproduction instructions including one reported
+mismatch, how to discard the candidate, and an acceptance checklist:
+the staged patch is not mergeable until a reviewer explicitly
+accepts the changed goldens, updates the pins and duplicated
+declarations, resolves the gaps and runs full CI. Readiness is
+`ready-for-review` only when every stage completed and the
+differential report is complete; a failed or incomplete comparison
+packages a `blocked` proposal (exit 1) that the publish step
+refuses. Preview executes candidate code only through the pipeline
+stages with credential-bearing environment scrubbed and pushes
+nothing. `publish` is the isolated authorized write step: it
+consumes only the packaged proposal, runs no candidate code, is a
+dry run by default, and with `--authorize-write` only reuses or
+creates the identity branch and a draft pull request -- never an
+auto-merge, release or golden acceptance. The manually dispatched
+[Upgrade proposal workflow](.github/workflows/upgrade-proposal.yml)
+mirrors that split: a read-only preview job uploads the package,
+and a separate publish job holding the only write credentials runs
+only when `authorize_publish` is explicitly set and the proposal is
+ready for review.
+
 Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header, and its `network vcn create` exchange is recorded as a body regression. The recorded exchanges now run in the Rust parity suite. Omit `--command` to sample the GET corpus (seeded sampling is unchanged) plus the body operation, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--record`, the report also carries the normalized requests and results of every invocation, so a fixed seed can be run twice and the reports compared byte for byte. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`; staging is never automatic promotion. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI. String response fields beyond the recorded reply are not synthesized, because they may be enums whose allowed values the modeled data does not carry.

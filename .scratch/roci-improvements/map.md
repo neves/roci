@@ -68,7 +68,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [41 — Compare option and parameter behavior](issues/41-option-diff.md) | Reporting | 39 | — [Answer](issues/41-option-diff.md#answer) |
 | [42 — Stage candidate operation and fixture regeneration](issues/42-candidate-generation.md) | Tooling | 40, 41 | — [Answer](issues/42-candidate-generation.md#answer) |
 | [43 — Produce differential upgrade reports](issues/43-upgrade-report.md) | Reporting | 42 | — [Answer](issues/43-upgrade-report.md#answer) |
-| [44 — Automate reviewable upgrade proposals](issues/44-upgrade-proposal.md) | CI | 38, 43 | — | — |
+| [44 — Automate reviewable upgrade proposals](issues/44-upgrade-proposal.md) | CI | 38, 43 | — [Answer](issues/44-upgrade-proposal.md#answer) |
 
 ## Performance regression testing (P1)
 
