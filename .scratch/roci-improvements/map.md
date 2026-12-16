@@ -78,7 +78,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [46 — Benchmark command resolution](issues/46-command-resolution.md) | Benchmark | None | — [Answer](issues/46-command-resolution.md#answer) |
 | [47 — Benchmark signed request execution](issues/47-signed-request.md) | Benchmark | None | — [Answer](issues/47-signed-request.md#answer) |
 | [48 — Measure peak memory consumption](issues/48-peak-memory.md) | Benchmark | None | — [Answer](issues/48-peak-memory.md#answer) |
-| [49 — Track release executable size](issues/49-binary-size.md) | Benchmark | None | — | — |
+| [49 — Track release executable size](issues/49-binary-size.md) | Benchmark | None | — [Answer](issues/49-binary-size.md#answer) |
 | [50 — Benchmark Object Storage uploads](issues/50-upload-throughput.md) | Benchmark | None | — | — |
 | [51 — Benchmark Object Storage downloads](issues/51-download-throughput.md) | Benchmark | None | — | — |
 | [52 — Automate existing compilation benchmarks](issues/52-compilation.md) | Benchmark | None | — | — |

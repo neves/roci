@@ -13,6 +13,7 @@ from performance import (
     BenchmarkError,
     maxrss_unit,
     measure,
+    measure_archive,
     run_child_peak,
     signed_scenarios,
     summarize,
@@ -302,6 +303,78 @@ class PeakMemoryTests(unittest.TestCase):
         # cmd_memory rejects nonzero exits before storing peaks; the raw
         # helper still reports the exit so callers cannot mistake it.
         self.assertNotEqual(result["peak_bytes"], 0)
+
+
+class BinarySizeTests(unittest.TestCase):
+    def _archive(self, directory, platform, members):
+        import io
+        import tarfile
+
+        path = Path(directory) / f"roci-{platform}.tar.gz"
+        with tarfile.open(path, "w:gz") as tar:
+            for name, content in members.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
+        return path
+
+    def test_windows_and_linux_naming(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            win = self._archive(
+                tmp, "windows-x64",
+                {"roci.exe": b"MZ" + b"\0" * 100, "data/NOTICE": b"n"},
+            )
+            row = measure_archive(win, "windows-x64", "roci.exe")
+            self.assertEqual(row["executable_bytes"], 102)
+            self.assertEqual(row["target"], "x86_64-pc-windows-msvc")
+            self.assertGreater(row["archive_bytes"], 0)
+            linux = self._archive(
+                tmp, "linux-arm64", {"roci": b"\x7fELF" + b"\0" * 50}
+            )
+            row = measure_archive(linux, "linux-arm64", "roci")
+            self.assertEqual(row["executable_bytes"], 54)
+            self.assertEqual(row["target"], "aarch64-unknown-linux-gnu")
+
+    def test_wrong_executable_name_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._archive(tmp, "windows-x64", {"roci": b"x" * 10})
+            with self.assertRaises(BenchmarkError):
+                measure_archive(path, "windows-x64", "roci.exe")
+
+    def test_ambiguous_executables_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._archive(
+                tmp, "linux-x64", {"roci": b"x" * 10, "roci.exe": b"y" * 10}
+            )
+            with self.assertRaises(BenchmarkError):
+                measure_archive(path, "linux-x64", "roci")
+
+    def test_missing_executable_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._archive(tmp, "linux-x64", {"data/NOTICE": b"n"})
+            with self.assertRaises(BenchmarkError):
+                measure_archive(path, "linux-x64", "roci")
+
+    def test_incomplete_archive_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._archive(tmp, "linux-x64", {"roci": b"x" * 1000})
+            data = path.read_bytes()
+            path.write_bytes(data[: len(data) // 2])
+            with self.assertRaises(BenchmarkError):
+                measure_archive(path, "linux-x64", "roci")
+
+    def test_absent_platform_reported_not_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._archive(tmp, "linux-x64", {"roci": b"x" * 10})
+            proc = run_cli(
+                "binary-size", "--archive-dir", tmp, "--version", "0.0.1",
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            rows = {r["platform"]: r for r in json.loads(proc.stdout)["targets"]}
+            self.assertEqual(rows["linux-x64"]["status"], "present")
+            self.assertEqual(rows["linux-x64-musl"]["status"], "absent")
+            self.assertNotIn("executable_bytes", rows["linux-x64-musl"])
+            self.assertEqual(len(rows), 7)
 
 
 if __name__ == "__main__":

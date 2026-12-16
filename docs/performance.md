@@ -121,3 +121,39 @@ median peak RSS; forward and reverse order agree:
 | startup `--version` | 3.64 MiB | 3.65 MiB |
 | `iam region list` (45 rows) | 7.36 MiB | 7.39 MiB |
 | `iam region list` (5,000 rows) | 10.00 MiB | 10.04 MiB |
+
+## Release executable size
+
+`performance.py binary-size` reads staged release archives
+(`roci-<platform>.tar.gz`, as produced by `scripts/package-release.sh`)
+without rebuilding or altering them, and reports shipped executable
+bytes separately from compressed archive bytes for every target in the
+release matrix, with digests, target triple, version, revision,
+stripping policy (`strip = true`) and release profile. Missing or
+ambiguous executables and incomplete archives are rejected; absent
+platform artifacts are reported as `absent`, never as zero. Windows
+archives must contain `roci.exe`; Linux x64/arm64 and musl variants are
+distinct rows.
+
+```sh
+gh release download v0.0.1 --dir target/release-archives
+python3 scripts/performance.py binary-size \
+  --archive-dir target/release-archives --version 0.0.1 --revision v0.0.1
+```
+
+Measured from the published `v0.0.1` release (archive digests verified
+against its `SHA256SUMS`):
+
+| Platform | Target | Executable bytes | Archive bytes |
+| --- | --- | ---: | ---: |
+| linux-x64 | x86_64-unknown-linux-gnu | 18,108,664 | 9,144,246 |
+| linux-arm64 | aarch64-unknown-linux-gnu | 17,479,160 | 9,018,669 |
+| linux-x64-musl | x86_64-unknown-linux-musl | absent | absent |
+| linux-arm64-musl | aarch64-unknown-linux-musl | absent | absent |
+| darwin-x64 | x86_64-apple-darwin | 17,640,176 | 9,034,217 |
+| darwin-arm64 | aarch64-apple-darwin | 17,228,080 | 8,951,257 |
+| windows-x64 | x86_64-pc-windows-msvc | 17,447,936 | 8,933,200 |
+
+The musl targets are in the current release matrix but were not part of
+the `v0.0.1` release, hence `absent`. For comparison, a locally built
+release executable at revision `d191b0f` is 19,645,624 bytes.

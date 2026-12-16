@@ -22,6 +22,7 @@ import platform
 import statistics
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from pathlib import Path
@@ -750,6 +751,107 @@ def cmd_memory(args):
     }
 
 
+# Release matrix from .github/workflows/release.yml:
+# platform -> (target triple, executable member name in the archive)
+RELEASE_TARGETS = {
+    "linux-x64": ("x86_64-unknown-linux-gnu", "roci"),
+    "linux-arm64": ("aarch64-unknown-linux-gnu", "roci"),
+    "linux-x64-musl": ("x86_64-unknown-linux-musl", "roci"),
+    "linux-arm64-musl": ("aarch64-unknown-linux-musl", "roci"),
+    "darwin-x64": ("x86_64-apple-darwin", "roci"),
+    "darwin-arm64": ("aarch64-apple-darwin", "roci"),
+    "windows-x64": ("x86_64-pc-windows-msvc", "roci.exe"),
+}
+
+
+def measure_archive(archive_path, platform, executable_name):
+    """Executable and archive sizes for one staged release archive.
+
+    Reads the archive in place; nothing is rebuilt or altered. Missing or
+    ambiguous executables and incomplete archives are rejected.
+    """
+    archive_path = Path(archive_path)
+    archive_bytes = archive_path.stat().st_size
+    if archive_bytes == 0:
+        raise BenchmarkError(f"{platform}: empty archive {archive_path}")
+    try:
+        with tarfile.open(archive_path, "r:gz") as tar:
+            members = tar.getmembers()
+            executables = [
+                member for member in members
+                if Path(member.name).name in ("roci", "roci.exe")
+            ]
+            if len(executables) != 1:
+                raise BenchmarkError(
+                    f"{platform}: expected exactly one executable in "
+                    f"{archive_path.name}, found "
+                    f"{[m.name for m in executables]}"
+                )
+            member = executables[0]
+            if member.name != executable_name:
+                raise BenchmarkError(
+                    f"{platform}: executable member {member.name!r} != "
+                    f"expected {executable_name!r}"
+                )
+            if not member.isfile() or member.size <= 0:
+                raise BenchmarkError(
+                    f"{platform}: executable member is not a non-empty file"
+                )
+            extracted = tar.extractfile(member)
+            if extracted is None:
+                raise BenchmarkError(f"{platform}: cannot read executable member")
+            content = extracted.read()
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise BenchmarkError(f"{platform}: incomplete archive: {exc}")
+    if len(content) != member.size:
+        raise BenchmarkError(
+            f"{platform}: extracted {len(content)} bytes != member size "
+            f"{member.size} (incomplete archive)"
+        )
+    return {
+        "platform": platform,
+        "target": RELEASE_TARGETS[platform][0],
+        "status": "present",
+        "archive": archive_path.name,
+        "archive_bytes": archive_bytes,
+        "archive_sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+        "executable": member.name,
+        "executable_bytes": len(content),
+        "executable_sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
+def cmd_binary_size(args):
+    archive_dir = Path(args.archive_dir)
+    if not archive_dir.is_dir():
+        raise BenchmarkError(f"archive directory not found: {archive_dir}")
+    rows = []
+    for platform, (triple, executable_name) in RELEASE_TARGETS.items():
+        archive = archive_dir / f"roci-{platform}.tar.gz"
+        if not archive.is_file():
+            # Absent artifacts are reported explicitly, never as zero.
+            rows.append({
+                "platform": platform,
+                "target": triple,
+                "status": "absent",
+                "archive": archive.name,
+            })
+            continue
+        rows.append(measure_archive(archive, platform, executable_name))
+    return {
+        "schema": SCHEMA,
+        "benchmark": "binary-size",
+        "workload": "shipped executable size vs compressed archive size "
+                    "per release target (measured, not rebuilt)",
+        "version": args.version,
+        "revision": args.revision,
+        "profile": "release",
+        "stripping": "strip = true ([profile.release] in Cargo.toml)",
+        "archive_dir": str(archive_dir),
+        "targets": rows,
+    }
+
+
 def add_common(parser):
     parser.add_argument("--binary", required=True, help="path to the roci executable")
     parser.add_argument("--profile", default="release", help="build profile label")
@@ -798,6 +900,17 @@ def main(argv=None):
         help="run scenarios in reverse order (cumulative-accounting check)",
     )
     memory.set_defaults(func=cmd_memory)
+
+    binary_size = sub.add_parser(
+        "binary-size", help="executable vs archive size per release target"
+    )
+    binary_size.add_argument(
+        "--archive-dir", required=True,
+        help="directory holding staged roci-<platform>.tar.gz archives",
+    )
+    binary_size.add_argument("--version", required=True, help="release version")
+    binary_size.add_argument("--revision", default="unknown")
+    binary_size.set_defaults(func=cmd_binary_size)
 
     args = parser.parse_args(argv)
     try:
