@@ -7,11 +7,7 @@ use std::io::Read;
 use std::time::SystemTime;
 use url::{Position, Url};
 
-pub struct Identity {
-    pub region: String,
-    pub key_id: String,
-    pub key: RsaKeyPair,
-}
+pub use roci_cli_engine::client::Identity;
 
 fn metadata(agent: &ureq::Agent, base: &str, path: &str) -> Result<String> {
     agent

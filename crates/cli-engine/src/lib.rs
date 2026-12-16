@@ -4,10 +4,13 @@
 //! depend on the engine, never the reverse.
 
 pub mod auth;
+pub mod body;
+pub mod client;
 pub mod command;
 pub mod config;
 pub mod data_integration;
 pub mod datetime;
+pub mod download;
 pub mod endpoint;
 pub mod global_options;
 pub mod help;
@@ -22,9 +25,13 @@ pub mod pkcs11;
 pub mod query;
 pub mod rc;
 pub mod regions;
+pub mod request_id;
 pub mod service_error;
+pub mod signer;
 pub mod table;
 pub mod template;
+pub mod transport;
+pub mod waiter;
 
 pub const REFERENCE_VERSION: &str = "3.98.0";
 

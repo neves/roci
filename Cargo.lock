@@ -971,8 +971,11 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "chrono",
+ "httpdate",
  "jmespath",
  "miniz_oxide",
+ "rand",
+ "ring",
  "roci-command-data",
  "roci-oci-core",
  "rpassword",
@@ -980,9 +983,11 @@ dependencies = [
  "serde_json",
  "shlex",
  "tempfile",
+ "tiny_http",
  "unicode-width",
  "ureq",
  "url",
+ "uuid",
  "zeroize",
 ]
 

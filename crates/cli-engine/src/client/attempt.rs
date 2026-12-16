@@ -203,11 +203,11 @@ impl Sender {
     }
 }
 
-pub(crate) fn can_retry(attempt: i64, limit: i64, elapsed: Duration) -> bool {
+pub fn can_retry(attempt: i64, limit: i64, elapsed: Duration) -> bool {
     attempt < limit && elapsed < Duration::from_secs(600)
 }
 
-pub(crate) fn backoff(attempt: i64, jitter: f64) -> Duration {
+pub fn backoff(attempt: i64, jitter: f64) -> Duration {
     Duration::from_secs_f64((2f64.powi((attempt - 1).min(5) as i32) + jitter).min(30.0))
 }
 
