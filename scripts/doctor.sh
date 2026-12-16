@@ -41,13 +41,16 @@ fi
 echo "Reference (pinned OCI CLI, only for capturing new expectations)"
 if command -v python3 >/dev/null 2>&1; then
   py=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo unknown)
-  if [ "$py" = "3.12" ]; then
-    ok "python3 $py"
+  ref_py=$(python3 scripts/reference_versions.py python 2>/dev/null || echo "")
+  if [ -z "$ref_py" ]; then
+    bad "reference-versions.json — cannot resolve the pinned Python (python3 scripts/reference_versions.py check)"
+  elif [ "$py" = "$ref_py" ]; then
+    ok "python3 $py (pinned reference Python)"
   else
-    bad "python3 is $py, reference needs 3.12 — mise install, or install Python 3.12"
+    bad "python3 is $py, reference needs $ref_py (reference-versions.json) — mise install, or install Python $ref_py"
   fi
 else
-  bad "python3 — mise install, or install Python 3.12"
+  bad "python3 — mise install, or install the Python pinned in reference-versions.json"
 fi
 
 echo "Isolated tests (Linux loopback namespace)"

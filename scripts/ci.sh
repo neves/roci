@@ -3,6 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/test-offline.sh
 
+# Reference pins: duplicated declarations must match
+# reference-versions.json, and the loader must reject bad records,
+# incompatible interpreters and conflicting installed pins.
+python3 scripts/reference_versions.py check
+python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
+
 # Compatibility evidence from the single Linux replay below. The report
 # directory is cleared first so an older file can never be reused.
 compat_dir="${ROCI_COMPATIBILITY_DIR:-$PWD/target/compatibility}"

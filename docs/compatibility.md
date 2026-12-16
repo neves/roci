@@ -2,6 +2,8 @@
 
 roci targets **Oracle OCI CLI 3.98.0 on Python 3.12**. It uses the same OCI config and command vocabulary, with a standalone Rust executable. For example, change `oci iam region list` to `roci iam region list` while keeping your profile and options.
 
+The authoritative pin record is [`reference-versions.json`](../reference-versions.json) (Python, OCI CLI and SDK). Preparation and generation tools resolve it through `scripts/reference_versions.py` and fail before writing accepted data when the interpreter or installed distributions do not match; `python3 scripts/reference_versions.py check` verifies the unavoidable duplicated declarations (Rust version constants and client-version strings, the parity report reference block, the mise Python pin, and the target statements in this guide, `AGENTS.md` and the README). Production Rust does not depend on Python or the record at runtime. Historical snapshots — the changelog, plan, ticket specs, benchmark table and the snapshot counts below — describe past states and are not active configuration.
+
 ## Offline parity
 
 The snapshot below describes the repository at `c74d97b`. The [Rust manifest test](../tests/parity.rs) replays captured Oracle CLI cases with local fixtures and temporary credentials. It compares exit codes, stdout, stderr, expected output files and, when a case sends a request, the normalized request and its signature. Each verified command matched its recorded cases. Other inputs, real OCI service behavior and platform-specific behavior require separate verification.

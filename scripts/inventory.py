@@ -4,7 +4,6 @@ import inspect
 import multiprocessing as mp
 from collections import Counter
 from functools import lru_cache
-from importlib.metadata import version
 from textwrap import dedent
 
 import click
@@ -12,6 +11,7 @@ from oci_cli.cli import cli
 from oci_cli.cli_clients import CLIENT_MAP
 from oci_cli.dynamic_loader import load_service, load_service_dir
 from extract import ROOT, walk
+from reference_versions import require_reference_or_exit
 
 
 @lru_cache(None)
@@ -80,8 +80,7 @@ def audit(service):
 
 
 def main():
-    if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
-        raise SystemExit("Expected oci-cli 3.98.0 and oci 2.194.0")
+    require_reference_or_exit()
     paths = (ROOT / "data/commands.txt").read_text().splitlines()
     services = sorted({p.split()[0] for p in paths})
     with mp.get_context("fork").Pool(3, maxtasksperchild=1) as pool:

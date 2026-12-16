@@ -59,7 +59,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
-| [35 — Centralize reference version pins](issues/35-reference-pins.md) | Tooling | None | — | — |
+| [35 — Centralize reference version pins](issues/35-reference-pins.md) | Tooling | None | — [Answer](issues/35-reference-pins.md#answer) |
 | [36 — Automate pinned reference installation](issues/36-reference-install.md) | Tooling | 01, 35 | — | — |
 | [37 — Detect available upstream versions](issues/37-upstream-detection.md) | Tooling | 35 | — | — |
 | [38 — Schedule upstream release detection](issues/38-upstream-schedule.md) | CI | 37 | — | — |

@@ -5,7 +5,6 @@ import inspect
 import json
 import multiprocessing as mp
 from collections import defaultdict
-from importlib.metadata import version
 from textwrap import dedent
 
 import click
@@ -14,6 +13,7 @@ from oci_cli.dynamic_loader import load_service
 
 from extract import ROOT
 from inventory import classify
+from reference_versions import require_reference_or_exit
 
 ACTIONS = {"pop", "invoke", "get_client", "read", "write", "confirm",
            "prompt", "parse_json_parameter", "build_client", "render_response"}
@@ -81,8 +81,7 @@ def write_queue(results, output):
 
 
 def main():
-    if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
-        raise SystemExit("Expected oci-cli 3.98.0 and oci 2.194.0")
+    require_reference_or_exit()
     tasks = defaultdict(list)
     with (ROOT / "data/inventory.tsv").open() as source:
         for row in csv.DictReader(source, delimiter="\t"):

@@ -9,7 +9,6 @@ import argparse
 import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
@@ -20,8 +19,12 @@ import sys
 import tempfile
 from threading import Thread
 
+from reference_versions import (ReferenceVersionError,
+                                load_reference_versions, require_reference)
+
 ROOT = Path(__file__).resolve().parents[1]
-PINS = {"oci-cli": "3.98.0", "oci": "2.194.0"}
+REFERENCE = load_reference_versions()
+PINS = REFERENCE.pins
 REQUEST_HEADERS = (
     "accept", "content-type", "if-match", "if-none-match",
     "opc-compartment-id", "range",
@@ -407,11 +410,9 @@ def main():
                         help="include normalized requests and results in the report")
     args = parser.parse_args()
     try:
-        pinned = all(version(package) == pin for package, pin in PINS.items())
-    except PackageNotFoundError:
-        pinned = False
-    if not pinned:
-        parser.error("use a Python environment with oci-cli==3.98.0 and oci==2.194.0")
+        require_reference()
+    except ReferenceVersionError as error:
+        parser.error(str(error))
     binary = args.roci_bin.resolve()
     if not binary.is_file():
         parser.error(f"roci binary missing: {binary}")

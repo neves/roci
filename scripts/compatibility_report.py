@@ -15,6 +15,9 @@ import os
 import re
 import sys
 from decimal import Decimal, ROUND_HALF_UP
+from functools import lru_cache
+
+from reference_versions import load_reference_versions
 
 SCHEMA_VERSION = 1
 CLASSIFICATIONS = {
@@ -1516,6 +1519,14 @@ def _default_title(entry_records):
     return f"Implement {first} and {len(entry_records) - 1} related gap(s)"
 
 
+@lru_cache(maxsize=1)
+def _reference_defaults():
+    """Pinned reference from reference-versions.json, for reports that
+    do not carry their own reference block."""
+    versions = load_reference_versions()
+    return {"oci_cli": versions.oci_cli, "sdk": versions.sdk,
+            "python": versions.python}
+
 
 def render_gap_ticket(addition, reference=None, tested_revision=None):
     """One generated ticket in the existing tracker format."""
@@ -1530,9 +1541,10 @@ def render_gap_ticket(addition, reference=None, tested_revision=None):
     if addition["overlap_reason"]:
         marker["overlap_reason"] = addition["overlap_reason"]
     reference = reference or {}
+    defaults = _reference_defaults()
     ref_label = (
-        f"Oracle OCI CLI {reference.get('oci_cli', '3.98.0')} on Python "
-        f"{reference.get('python', '3.12')}"
+        f"Oracle OCI CLI {reference.get('oci_cli', defaults['oci_cli'])} "
+        f"on Python {reference.get('python', defaults['python'])}"
     )
     lines = [
         f"# {addition['number']:02d}: {addition['title']}",

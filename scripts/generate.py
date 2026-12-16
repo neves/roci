@@ -15,7 +15,6 @@ import sys
 import tempfile
 import warnings
 from collections import Counter, defaultdict
-from importlib.metadata import version
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -31,6 +30,7 @@ import operations
 from custom import analyze, delegate
 from inventory import classify
 import parameters
+from reference_versions import require_reference_or_exit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1211,8 +1211,7 @@ def batch(entry):
 
 
 def main():
-    if version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
-        raise SystemExit("Unexpected reference version")
+    require_reference_or_exit()
     tasks = defaultdict(list)
     custom = set((ROOT / "data/custom-routes.txt").read_text().splitlines())
     previous = ROOT / "target/generated.json"

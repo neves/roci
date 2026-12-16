@@ -53,6 +53,14 @@ tools with `mise ls` and `mise exec -- cargo --version` /
 `mise exec -- python --version`; resolution also works from nested
 directories. Python is only for the pinned OCI CLI reference, whose packages
 stay in a separate virtual environment (see Differential fuzzing below).
+`reference-versions.json` at the repository root is the authoritative
+record of the pinned Python, OCI CLI and SDK versions: preparation and
+generation tools resolve it through `scripts/reference_versions.py`, and
+`python3 scripts/reference_versions.py check` verifies the declarations
+that cannot consume it (Rust constants, the mise Python pin and these
+instructions). Historical snapshots such as the benchmark table above
+and the changelog describe past measurements and releases, not the
+active pins.
 Without mise, any normal Rust stable installation works with the direct
 Cargo commands in this section. The mise tasks are thin wrappers:
 
@@ -133,7 +141,7 @@ The opt-in runner samples modeled GET commands from the generated parity corpus 
 
 ```sh
 python3.12 -m venv target/reference
-target/reference/bin/pip install 'oci-cli==3.98.0' 'oci==2.194.0'
+target/reference/bin/pip install $(python3 scripts/reference_versions.py pip-requirements)
 cargo build --locked --release
 unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "compute instance list" --iterations 1 --promote'
 unshare -Urn bash -ec 'ip link set lo up; target/reference/bin/python scripts/fuzz.py --seed 42 --command "network vcn create" --iterations 5 --record'

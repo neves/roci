@@ -5,7 +5,7 @@ import inspect
 import json
 from pathlib import Path
 import textwrap
-from importlib.metadata import version
+from reference_versions import require_reference_or_exit
 
 import oci
 import oci.core
@@ -112,8 +112,7 @@ def operation(client, method):
 
 
 def store():
-    if version("oci") != "2.194.0":
-        raise SystemExit("Expected oci 2.194.0")
+    require_reference_or_exit(distributions=("oci",))
     data = {key: operation(*args) for key, args in ENABLED.items()}
     out = Path(__file__).resolve().parents[1] / "data/operations.json"
     out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")

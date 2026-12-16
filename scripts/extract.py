@@ -1,5 +1,4 @@
 """Walk the final Click tree offline, after all service overrides have run."""
-from importlib.metadata import version
 from pathlib import Path
 import sys
 import subprocess
@@ -14,6 +13,8 @@ from oci_cli.cli import cli
 from oci_cli.custom_types.cli_datetime import CliDatetime
 from oci_cli.dynamic_loader import load_service, service_mapping
 import multiprocessing as mp
+
+from reference_versions import require_reference_or_exit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,8 +40,7 @@ def inventory(service):
 
 
 def main():
-    if sys.version_info[:2] != (3, 12) or version("oci-cli") != "3.98.0" or version("oci") != "2.194.0":
-        raise SystemExit("Expected Python 3.12, oci-cli 3.98.0 and oci 2.194.0")
+    require_reference_or_exit()
     operations.store()
     (ROOT / "data/datetime.txt").write_text(CliDatetime.VALID_DATETIME_EXCEPTION_MESSAGE.rstrip(), encoding="utf-8", newline="\n")
     options = sorted(f"{name} {'flag' if param.is_flag else 'value'}\n"

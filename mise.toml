@@ -3,6 +3,8 @@
 # Review this file, then run `mise trust` and `mise install`.
 # Python is only for the pinned OCI CLI reference environment, which
 # stays in its own virtual environment (see README "Development").
+# This pin duplicates reference-versions.json (mise cannot read it);
+# scripts/reference_versions.py check verifies they agree.
 [tools]
 rust = { version = "stable", components = "rustfmt,clippy,llvm-tools-preview" }
 python = "3.12"
