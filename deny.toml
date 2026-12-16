@@ -61,3 +61,19 @@ exceptions = [
     # re-review if a UEFI target is ever shipped.
     { allow = ["LGPL-2.1-or-later"], name = "r-efi" },
 ]
+
+[sources]
+# Reviewed inventory: every locked package comes from crates.io or a
+# workspace path. Any other registry or Git source is unreviewed and
+# fails until a maintainer adds it here with rationale.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
+
+[bans]
+# Duplicate versions are reviewable diagnostics, not build blockers:
+# they are usually forced by transitive requirements. Each duplicate
+# pair is listed in docs/dependencies.md with its chains; a new pair
+# shows up as a warning here for review.
+multiple-versions = "warn"

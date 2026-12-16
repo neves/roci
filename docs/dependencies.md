@@ -64,3 +64,23 @@ target is ever shipped. Unresolved: no third-party license bundle is
 generated for release archives yet (see the SBOM workstream); the
 embedded OCI command data notice in `data/NOTICE` is preserved
 unchanged.
+
+## Source policy and duplicates
+
+`scripts/dependency-check.sh sources` allows only crates.io and
+workspace paths; any other registry or Git source fails until a
+maintainer reviews and adds it to `deny.toml` with rationale. At
+review time all 185 registry packages in `Cargo.lock` came from
+crates.io and there were no Git dependencies.
+
+Duplicate versions warn (`check bans`) without blocking, because
+they are normally forced by transitive requirements. Current pairs
+(2026-12-16), each with the chain that requires the older copy:
+`getrandom` 0.2 (rand_core ← pkcs8 ← rsa) and 0.4 (tempfile);
+`io-lifetimes` 2/3 (cap-std generations); `syn` 2 and 3
+(displaydoc/ICU proc-macros); `windows-sys` 0.52/0.61 (target-only
+transitives); `webpki-roots` 0.26/1.0. A duplicate is acceptable
+while both copies are maintained, permissively licensed, and free of
+advisories; it becomes blocking when any copy fails those tests or a
+reviewer judges the size/compile cost material. Re-check the list
+whenever the warning output changes.

@@ -4,7 +4,7 @@
 # the checks themselves run offline against the locked graph, so a
 # missing or unusable database fails instead of reading as clean.
 #
-# Usage: scripts/dependency-check.sh [advisories|licenses|sources|all]
+# Usage: scripts/dependency-check.sh [advisories|licenses|sources|bans|all]
 #        scripts/dependency-check.sh fetch   # only fetch databases
 set -euo pipefail
 cd "$(dirname "$0")/.."
