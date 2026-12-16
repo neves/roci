@@ -46,6 +46,10 @@ Linux x86-64, Intel Core i3-7100. Times are median process runtimes over 30 fres
 
 ## Development
 
+To reuse compiled dependencies across local worktrees, install `sccache` and set
+`export RUSTC_WRAPPER=sccache` in your shell. Check hits with `sccache --show-stats`.
+The offline test runner disables the wrapper to keep compilation inside the traced namespace.
+
 ```sh
 cargo test --locked --workspace
 cargo test --locked --release --test parity manifest_status -- --nocapture
