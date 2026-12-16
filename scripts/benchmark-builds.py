@@ -38,9 +38,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EDITS = {
-    "object-storage": "src/object_storage/copy.rs",
+    "object-storage": "crates/object-storage/src/copy.rs",
     "compute": "src/compute/volume_attachment_list.rs",
-    "shared": "src/client/attempt.rs",
+    "shared": "crates/cli-engine/src/client/attempt.rs",
 }
 MARKER = "\n// benchmark edit (reverted by scripts/benchmark-builds.py)\n"
 

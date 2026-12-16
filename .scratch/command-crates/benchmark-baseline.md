@@ -81,3 +81,59 @@ effects after the clean build; reps 2–3 are the steady state.
 - Link time is not separable from the binary artifact timing.
 - One machine, one toolchain; rerun ticket 11 on the same machine and
   toolchain for a valid comparison.
+
+## Ticket 11 comparison (after Object Storage extraction)
+
+Repeated 2026-12-15 on the same machine/toolchain (rustc 1.100.1),
+`python3 scripts/benchmark-builds.py --reps 3`, revision `a717d7b`
+plus the benchmark script's edit-target paths updated to the migrated
+files (`crates/object-storage/src/copy.rs`,
+`crates/cli-engine/src/client/attempt.rs`; Compute target unchanged).
+Same profiles, disposable target dirs, sccache disabled, comment edits
+reverted byte-for-byte.
+
+| Profile | Scenario | Baseline median | After median | After range | Rebuilt after |
+| --- | --- | ---: | ---: | --- | --- |
+| dev | clean | 86.666 | 90.036 | 89.367–91.624 | 182 targets |
+| dev | warm | 0.259 | 0.216 | 0.216–1.563 | none |
+| dev | edit object-storage | 1.763 | 1.869 | 1.800–2.042 | `roci_object_storage(lib)`, `roci(lib)`, `roci(bin)` |
+| dev | edit compute | 1.892 | 1.558 | 1.306–2.701 | `roci(bin)` |
+| dev | edit shared | 1.727 | 2.474 | 2.014–5.312 | `roci_cli_engine(lib)`, `roci_object_storage(lib)`, `roci(lib)`, `roci(bin)` |
+| release | clean | 176.036 | 186.055 | 181.740–186.447 | 187 targets |
+| release | warm | 0.244 | 0.204 | 0.196–0.974 | none |
+| release | edit object-storage | 83.893 | 86.848 | 85.338–87.463 | `roci_object_storage(lib)`, `roci(lib)`, `roci(bin)` |
+| release | edit compute | 82.830 | 81.306 | 75.900–83.681 | `roci(bin)` |
+| release | edit shared | 83.834 | 92.824 | 91.704–93.640 | `roci_cli_engine(lib)`, `roci_object_storage(lib)`, `roci(lib)`, `roci(bin)` |
+
+### Reading the comparison
+
+- **Isolation works structurally.** An Object Storage edit rebuilds
+  only `roci_object_storage(lib)` plus the executable's lib/bin;
+  engine, OCI core, and command data stay fresh (Cargo
+  `fresh == false` artifact evidence, sccache disabled, so these are
+  not cache hits). The reverse holds: a Compute edit rebuilds only
+  `roci(bin)` and leaves Object Storage fresh. A shared engine edit
+  rebuilds engine + Object Storage + executable, as expected from the
+  dependency direction.
+- **Elapsed gains are absent.** The Object Storage edit median got
+  slightly worse in both profiles (dev 1.763→1.869s, release
+  83.893→86.848s); ranges overlap the baseline spread, so any
+  difference is indistinguishable from noise and certainly not an
+  improvement. Clean builds regressed ~4% (dev) and ~6% (release),
+  consistent with two more workspace crates to compile/link.
+- **Final executable cost dominates release.** Every release edit,
+  whatever its location, still pays ThinLTO + relink of `roci(bin)`
+  (~76–94s); crate extraction cannot avoid that while one standalone
+  executable ships. The benefit that does exist is independent
+  build/test of the group (`cargo test -p roci-object-storage`), not
+  edit-to-executable time on this machine.
+
+### Decision: reconsider before expanding (gate not passed)
+
+Per ticket 11's gate, expansion to Compute/Database/Setup/Session
+(tickets 12–15) stays **blocked** pending review: isolation is real,
+but measured build-time gains are indistinguishable from noise and
+clean builds regressed. Proceeding would need a justification other
+than compilation speed (e.g. independent group testing/ownership) or
+a design change that attacks the release relink cost. Ticket 11 is
+left claimed, not resolved as proceed.
