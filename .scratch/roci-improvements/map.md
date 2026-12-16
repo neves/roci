@@ -28,7 +28,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
 | [13 — Export machine-readable parity results](issues/13-parity-json.md) | Reporting | None | — [Answer](issues/13-parity-json.md#answer) |
-| [14 — Generate service-level compatibility summaries](issues/14-service-summary.md) | Reporting | 13 | — | — |
+| [14 — Generate service-level compatibility summaries](issues/14-service-summary.md) | Reporting | 13 | — [Answer](issues/14-service-summary.md#answer) |
 | [15 — Generate a compatibility Markdown report](issues/15-compatibility-markdown.md) | Reporting | 14 | — | — |
 | [16 — Publish compatibility reports in CI](issues/16-ci-compatibility.md) | CI | 15 | — | — |
 | [17 — Detect compatibility regressions](issues/17-parity-regressions.md) | CI | 13 | — | — |
