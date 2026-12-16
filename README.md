@@ -281,4 +281,34 @@ digests). Nothing is published in place, no baseline is replaced
 and no live service is contacted; accepting a candidate remains a
 separate reviewed upgrade.
 
+Explain how the candidate changes observable behavior, and which
+Roci cases need attention, with a differential upgrade report over
+the staged affected commands:
+
+```sh
+python3 scripts/upgrade_report.py --candidate-oci-cli <X.Y.Z> --candidate-sdk <X.Y.Z> --staging-dir target/candidate-generation/<accepted>-vs-<candidate>/staging
+```
+
+For each affected command it replays equivalent cases -- the
+recorded argv and a validation variant with its first option
+dropped, both against matching loopback fixture responses with
+isolated temporary homes and credentials -- against the supported
+reference, the candidate reference and Roci (`--roci-bin`, default
+`target/release/roci`; run on Linux inside the loopback-only
+namespace above). The report (schema version 1 JSON plus Markdown
+under `target/upgrade-report/<accepted>-vs-<candidate>/`, seed and
+version/input digests recorded for reproduction) classifies
+status, output, validation-order, signed-request and file
+differences per pair, keeps new and removed commands separate from
+the semantic diff over common commands with two valid reference
+outcomes, and distinguishes upgrade differences from pre-existing
+Roci differences. A replay that cannot run is explicit missing
+evidence (exit 1), never an empty diff; `--equivalent-reference
+--staging-dir ...` replays the supported reference on both sides
+as a control whose semantic diff must be empty, and
+`--inject-change SIDE:KIND` / `--inject-replay-failure SIDE`
+verify attribution and missing-evidence handling. Candidate
+expectations stay staged for review; no golden is accepted and no
+live service is contacted.
+
 Seed 42 exposed the missing streaming media type in the pagination request's `Accept` header, and its `network vcn create` exchange is recorded as a body regression. The recorded exchanges now run in the Rust parity suite. Omit `--command` to sample the GET corpus (seeded sampling is unchanged) plus the body operation, or repeat it to select several commands. The runner writes `target/fuzz/<seed>.json` and exits nonzero on differences or execution failures. With `--record`, the report also carries the normalized requests and results of every invocation, so a fixed seed can be run twice and the reports compared byte for byte. With `--promote`, it also stages replayable OCI goldens in `target/fuzz/<seed>-cases.json`; staging is never automatic promotion. Review those cases before appending them to `tests/fuzz-regressions.json`, then run `cargo test --locked --release --test parity fuzz_regressions -- --exact`. PR checks replay the recorded fixtures without Python or the OCI CLI. String response fields beyond the recorded reply are not synthesized, because they may be enums whose allowed values the modeled data does not carry.
