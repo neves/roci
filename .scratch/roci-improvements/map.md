@@ -51,7 +51,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [29 — Separate formatting checks](issues/29-format-job.md) | CI | 26 | — [Answer](issues/29-format-job.md#answer) |
 | [30 — Evaluate independent Clippy execution](issues/30-clippy-job.md) | Benchmark | 26 | — [Answer](issues/30-clippy-job.md#answer) |
 | [31 — Eliminate redundant parity execution](issues/31-parity-duplication.md) | CI | 26 | — [Answer](issues/31-parity-duplication.md#answer) |
-| [32 — Publish Cargo build timing artifacts](issues/32-cargo-timings.md) | CI | None | — | — |
+| [32 — Publish Cargo build timing artifacts](issues/32-cargo-timings.md) | CI | None | — [Answer](issues/32-cargo-timings.md#answer) |
 | [33 — Optimize platform smoke checks](issues/33-platform-smoke.md) | CI | 26 | — | — |
 | [34 — Verify automatic CI cancellation](issues/34-ci-cancellation.md) | Verification | None | — | — |
 

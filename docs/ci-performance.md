@@ -166,3 +166,20 @@ hosted saving not yet observed. Intentional failures in a
 disposable worktree: corrupted case stdout fails `manifest_status`
 under llvm-cov (exit 101, named case), and an uncovered function
 fails the zero-uncovered report gate (exit 1).
+
+## Cargo timing artifacts (ticket 32, 2026-12-16)
+
+Existing builds now emit timing reports: the linux release build in
+`scripts/ci.sh` and the first platform-smoke test invocation use
+`--timings` (no second build). Each job clears
+`target/cargo-timings` before building, writes `metadata.txt`
+(revision, attempt, runner, Cargo version, profile) afterwards, and
+uploads `cargo-timings-<job>-<runner>-<sha>-<attempt>` with 14-day
+retention, `if: always()`, `if-no-files-found: ignore`, so a failed
+or fully cached build cannot be attributed a stale report and the
+upload cannot mask the original status. Warm builds report only
+units that actually recompiled. Local verification: fresh
+`roci-compute` release build report lists roci-compute,
+roci-cli-engine, and roci-oci-core units; a planted compile error
+exits 101 and leaves only that attempt's report. Downloading a
+hosted artifact awaits the next push.

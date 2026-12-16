@@ -69,6 +69,8 @@ jobs:
           rustup component add llvm-tools-preview rustfmt clippy
           bash scripts/install-cargo-llvm-cov.sh
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+      - name: Clear stale Cargo timing reports
+        run: rm -rf target/cargo-timings
       - name: Verify and measure coverage with only loopback available
         env:
           ROCI_COMPATIBILITY_DIR: ${{ github.workspace }}/compatibility-report
@@ -91,6 +93,28 @@ jobs:
           name: compatibility-${{ github.sha }}-${{ github.run_attempt }}
           path: compatibility-report/
           if-no-files-found: warn
+      # Timing report from the release build inside ci.sh; never a
+      # second build. Missing report (failed/cached build) must not
+      # hide the original status.
+      - name: Record Cargo timing metadata
+        if: always()
+        run: |
+          mkdir -p target/cargo-timings
+          {
+            echo "revision: ${{ github.sha }}"
+            echo "attempt: ${{ github.run_attempt }}"
+            echo "runner: ${{ runner.os }}-${{ runner.arch }}"
+            echo "cargo: $(cargo --version)"
+            echo "profile: release"
+          } > target/cargo-timings/metadata.txt
+      - name: Upload Cargo timing report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-timings-linux-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/cargo-timings/
+          if-no-files-found: ignore
+          retention-days: 14
 
   platform-smoke:
     strategy:
@@ -107,11 +131,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
+      - name: Clear stale Cargo timing reports
+        shell: bash
+        run: rm -rf target/cargo-timings
       - name: Verify CLI startup and signed loopback requests
-        run: cargo test --locked --offline --release --test iam_smoke startup_smoke -- --exact
+        run: cargo test --locked --offline --release --timings --test iam_smoke startup_smoke -- --exact
       - name: Verify download replacement
         run: cargo test --locked --offline --release --test download download_replaces_existing_file_without_prompting -- --exact
       - name: Verify session storage
         run: cargo test --locked --offline --release -p roci-session --lib store::tests
       - name: Verify platform permission behavior
         run: cargo test --locked --offline --release --test config platform_permission_warnings -- --exact
+      - name: Record Cargo timing metadata
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p target/cargo-timings
+          {
+            echo "revision: ${{ github.sha }}"
+            echo "attempt: ${{ github.run_attempt }}"
+            echo "runner: ${{ runner.os }}-${{ runner.arch }}"
+            echo "cargo: $(cargo --version)"
+            echo "profile: release"
+          } > target/cargo-timings/metadata.txt
+      - name: Upload Cargo timing report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-timings-platform-smoke-${{ matrix.runner }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/cargo-timings/
+          if-no-files-found: ignore
+          retention-days: 14

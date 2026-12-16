@@ -13,7 +13,7 @@ rm -f "$compat_dir/parity-report.json" \
 scripts/offline.sh bash -ec '
   cargo fmt --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
-  cargo build --locked --release
+  cargo build --locked --release --timings
 '
 
 # Optimized execution check with the fast profile (no ThinLTO relink):
