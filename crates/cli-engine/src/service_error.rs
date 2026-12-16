@@ -75,7 +75,7 @@ pub fn format_status(
         "client_version":format!("Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/{}",crate::REFERENCE_VERSION),
         "code":body["code"],
         "logging_tips":"Please run the OCI CLI command using --debug flag to find more debug information.",
-        "message":body["message"],
+        "message":body["message"].as_str().map(crate::redact::redact).map(Value::String).unwrap_or_else(|| body["message"].clone()),
         "opc-request-id":id,
         "operation_name":operation,
         "request_endpoint":format!("{method} {endpoint}"),
@@ -112,6 +112,22 @@ fn render(kind: &str, data: Value) -> Box<dyn std::error::Error> {
 #[cfg(test)]
 mod tests {
     use super::format_status;
+
+    #[test]
+    fn service_messages_are_redacted() {
+        let (_, error) = format_status(
+            400,
+            "POST",
+            "identity",
+            "create_user",
+            "request-2",
+            "https://identity.example/users",
+            r#"{"code":"InvalidParameter","message":"bad pass_phrase=MARKER-SECRET"}"#.into(),
+        );
+        let text = error.to_string();
+        assert!(!text.contains("MARKER-SECRET"), "{text}");
+        assert!(text.contains("pass_phrase=[REDACTED]"), "{text}");
+    }
 
     #[test]
     fn status_errors_render_without_the_cli() {

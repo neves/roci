@@ -595,11 +595,11 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         Err(error) if error.is::<output::StdoutError>() => {
-            println!("{error}");
+            println!("{}", roci_cli_engine::redact::redact(&error.to_string()));
             ExitCode::FAILURE
         }
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", roci_cli_engine::redact::redact(&error.to_string()));
             if error.is::<waiter::Timeout>() {
                 ExitCode::from(2)
             } else {

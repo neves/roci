@@ -27,6 +27,7 @@ pub mod pkcs11;
 pub mod profile_list;
 pub mod query;
 pub mod rc;
+pub mod redact;
 pub mod regions;
 pub mod request_id;
 pub mod service_error;

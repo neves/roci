@@ -97,7 +97,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [60 — Pin release and installation actions](issues/60-pin-release-actions.md) | Security | None | — [Answer](issues/60-pin-release-actions.md#answer) |
 | [61 — Generate release software bills of materials](issues/61-sbom.md) | Security | None | — [Answer](issues/61-sbom.md#answer) |
 | [62 — Publish and verify release provenance](issues/62-release-provenance.md) | Security | 61 | — [Answer](issues/62-release-provenance.md#answer) |
-| [63 — Prevent sensitive information in diagnostics](issues/63-secret-diagnostics.md) | Security | None | — | — |
+| [63 — Prevent sensitive information in diagnostics](issues/63-secret-diagnostics.md) | Security | None | — [Answer](issues/63-secret-diagnostics.md#answer) |
 
 ## Release engineering (P2)
 
