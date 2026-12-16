@@ -188,6 +188,130 @@ def cmd_startup(args):
     }
 
 
+# Help workloads: (label, argv, expected exit, stream, required fragments).
+# The service level renders to stderr with exit 2, matching the reference;
+# the others render to stdout with exit 0. Fragments pin the intended page
+# (usage heading plus a representative flag/command) so a wrong page is
+# rejected even when it exits quickly.
+HELP_CASES = [
+    (
+        "root",
+        ["--help"],
+        0,
+        "stdout",
+        ["Usage: oci [OPTIONS] [COMMAND] [ARGS]...", "oci iam user list"],
+    ),
+    (
+        "service iam",
+        ["iam", "--help"],
+        2,
+        "stderr",
+        ["Usage: oci iam [OPTIONS] COMMAND [ARGS]...", "availability-domain"],
+    ),
+    (
+        "generated iam availability-domain list",
+        ["iam", "availability-domain", "list", "--help"],
+        0,
+        "stdout",
+        [
+            "Usage: oci iam availability-domain list [OPTIONS]",
+            "--compartment-id",
+            "--all",
+        ],
+    ),
+    (
+        "custom compute volume-attachment list",
+        ["compute", "volume-attachment", "list", "--help"],
+        0,
+        "stdout",
+        [
+            "Usage: oci compute volume-attachment list [OPTIONS]",
+            "--instance-id",
+        ],
+    ),
+]
+
+
+def snapshot_tree(root):
+    """Relative paths under root, for side-effect detection."""
+    return sorted(
+        str(path.relative_to(root)) for path in Path(root).rglob("*")
+    )
+
+
+def cmd_help(args):
+    cases = HELP_CASES
+    if args.case:
+        cases = [case for case in HELP_CASES if case[0] == args.case]
+        if not cases:
+            raise BenchmarkError(f"unknown help case: {args.case}")
+    results = []
+    with tempfile.TemporaryDirectory(prefix="roci-bench-home-") as home:
+        env = isolated_env(home)
+        for label, argv, exit_code, stream, fragments in cases:
+            byte_counts = []
+
+            def validate(proc, label=label, exit_code=exit_code,
+                         stream=stream, fragments=fragments):
+                if proc.returncode != exit_code:
+                    raise BenchmarkError(
+                        f"{label}: exit {proc.returncode} != {exit_code}"
+                    )
+                rendered = proc.stdout if stream == "stdout" else proc.stderr
+                other = proc.stderr if stream == "stdout" else proc.stdout
+                if other:
+                    raise BenchmarkError(
+                        f"{label}: unexpected output on the other stream"
+                    )
+                text = rendered.decode("utf-8", errors="replace")
+                for fragment in fragments:
+                    if fragment not in text:
+                        raise BenchmarkError(
+                            f"{label}: help page missing {fragment!r}"
+                        )
+                byte_counts.append(len(rendered))
+
+            before = snapshot_tree(home)
+            raw = measure(
+                [args.binary, *argv],
+                env,
+                warmups=args.warmups,
+                samples=args.samples,
+                timeout_s=args.timeout,
+                validate=validate,
+            )
+            after = snapshot_tree(home)
+            if after != before:
+                raise BenchmarkError(
+                    f"{label}: help created files in isolated home: "
+                    f"{sorted(set(after) - set(before))}"
+                )
+            if len(set(byte_counts)) != 1:
+                raise BenchmarkError(
+                    f"{label}: help byte count varied: {sorted(set(byte_counts))}"
+                )
+            results.append({
+                "case": label,
+                "argv": argv,
+                "exit_code": exit_code,
+                "stream": stream,
+                "output_bytes": byte_counts[0],
+                "samples_ms": raw,
+                "summary": summarize(raw),
+            })
+    return {
+        "schema": SCHEMA,
+        "benchmark": "command-resolution",
+        "workload": "help rendering (resolution plus rendering, not isolated parser CPU)",
+        "binary": binary_context(args.binary, args.profile, args.revision),
+        "host": host_context(),
+        "cache_state": "warm OS page cache after build and warm-ups",
+        "warmups": args.warmups,
+        "timeout_s": args.timeout,
+        "cases": results,
+    }
+
+
 def add_common(parser):
     parser.add_argument("--binary", required=True, help="path to the roci executable")
     parser.add_argument("--profile", default="release", help="build profile label")
@@ -205,6 +329,15 @@ def main(argv=None):
     add_common(startup)
     startup.add_argument("--expected-version", default=None)
     startup.set_defaults(func=cmd_startup)
+
+    help_parser = sub.add_parser(
+        "help", help="command resolution plus help rendering latency"
+    )
+    add_common(help_parser)
+    help_parser.add_argument(
+        "--case", default=None, help="run only the named help case"
+    )
+    help_parser.set_defaults(func=cmd_help)
 
     args = parser.parse_args(argv)
     try:

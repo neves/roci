@@ -33,3 +33,29 @@ executable 19,645,624 bytes.
 Run-to-run median variation on this shared-CPU host is ~1.3 ms (~20%), so
 treat single-run medians as approximate and compare repeated runs on the
 same machine before calling a change a regression.
+
+## Command resolution plus help rendering
+
+`performance.py help` renders help at four levels of the command tree in
+fresh processes with an isolated home. The metric is resolution plus
+rendering, not isolated parser CPU time. Each sample must return the
+intended page (usage heading plus representative flags, expected stream
+and exit status — service help renders to stderr with exit 2, matching
+the reference), byte counts must be stable, and the isolated home must
+stay empty, so no configuration side effects or requests occur.
+
+```sh
+python3 scripts/performance.py help \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 30 --warmups 3
+```
+
+Baseline at revision `74b0e8f`, same host/profile as startup above,
+30 samples per case, two runs:
+
+| Case | Bytes | Median run 1 | Median run 2 | Spread range |
+| --- | ---: | ---: | ---: | ---: |
+| root `--help` | 25,782 | 7.22 ms | 6.31 ms | 1.18–3.29 ms |
+| service `iam --help` | 2,892 | 12.36 ms | 11.81 ms | 8.45–9.94 ms |
+| generated `iam availability-domain list --help` | 2,569 | 10.55 ms | 10.41 ms | 2.31–4.34 ms |
+| custom `compute volume-attachment list --help` | 3,775 | 12.54 ms | 11.90 ms | 4.02–6.35 ms |

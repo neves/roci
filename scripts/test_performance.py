@@ -123,5 +123,60 @@ class StartupTests(unittest.TestCase):
             )
 
 
+class HelpTests(unittest.TestCase):
+    def test_wrong_help_page_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = fake_executable(
+                tmp, "echo 'Usage: oci [OPTIONS] [COMMAND] [ARGS]...'\n"
+                "echo 'oci iam user list'\n",
+            )
+            proc = run_cli(
+                "help", "--binary", binary,
+                "--case", "generated iam availability-domain list",
+                "--samples", "2", "--warmups", "0",
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("missing", proc.stderr)
+
+    def test_misspelled_path_fixture_rejected(self):
+        # A binary answering a misspelled path with an error page must not
+        # be accepted as the intended help, however fast it exits.
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = fake_executable(
+                tmp, "echo \"No such command 'availabilty-domain'\" >&2; exit 2\n",
+            )
+            proc = run_cli(
+                "help", "--binary", binary,
+                "--case", "generated iam availability-domain list",
+                "--samples", "2", "--warmups", "0",
+            )
+            self.assertEqual(proc.returncode, 1)
+
+    def test_side_effects_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = fake_executable(
+                tmp,
+                "mkdir -p \"$HOME/.oci\"; touch \"$HOME/.oci/config\"\n"
+                "echo 'Usage: oci [OPTIONS] [COMMAND] [ARGS]...'\n"
+                "echo 'oci iam user list'\n",
+            )
+            proc = run_cli(
+                "help", "--binary", binary, "--case", "root",
+                "--samples", "2", "--warmups", "1",
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("created files", proc.stderr)
+
+    def test_unknown_case_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = fake_executable(tmp, "echo hi\n")
+            proc = run_cli(
+                "help", "--binary", binary, "--case", "nope",
+                "--samples", "1", "--warmups", "0",
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("unknown help case", proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

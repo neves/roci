@@ -75,7 +75,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
 | [45 — Benchmark executable startup](issues/45-startup.md) | Benchmark | None | — [Answer](issues/45-startup.md#answer) |
-| [46 — Benchmark command resolution](issues/46-command-resolution.md) | Benchmark | None | — | — |
+| [46 — Benchmark command resolution](issues/46-command-resolution.md) | Benchmark | None | — [Answer](issues/46-command-resolution.md#answer) |
 | [47 — Benchmark signed request execution](issues/47-signed-request.md) | Benchmark | None | — | — |
 | [48 — Measure peak memory consumption](issues/48-peak-memory.md) | Benchmark | None | — | — |
 | [49 — Track release executable size](issues/49-binary-size.md) | Benchmark | None | — | — |
