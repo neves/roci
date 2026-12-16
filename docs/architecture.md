@@ -1,0 +1,164 @@
+# Architecture and crate boundaries
+
+Roci ships as one standalone executable. Internally it is a Cargo
+workspace so a contributor can build and test one command group without
+recompiling unrelated groups. This document records the dependency
+rules for that split; the migration plan and its tickets live under
+`.scratch/command-crates/`.
+
+## Vocabulary
+
+- **Executable** — the `roci` binary crate (root package). It owns
+  `main`, process exit codes, and composition: which command groups are
+  linked in. It contains no command behavior of its own once a group
+  has migrated.
+- **CLI engine** — shared invocation machinery used by every command:
+  argument scanning and parsing, rc-file handling, command resolution
+  and aliases, global options, operation resolution, request execution
+  (signing, retries, waiters, pagination), and output/error rendering.
+  Today this is `src/parser.rs`, `src/command.rs`, `src/parameters.rs`,
+  `src/rc.rs`, `src/global_options.rs`, `src/operation.rs`,
+  `src/client.rs` (+ `src/client/attempt.rs`), `src/waiter.rs`, and
+  `src/output.rs`; tickets 03–07 extract it into its own crate.
+- **Command group** — a crate owning the custom behavior of one service
+  area (Object Storage first, then Compute, Database, Setup, Session).
+  A group validates its own inputs, prepares requests, performs its
+  side effects (file reads/writes, prompts), and renders its results
+  through engine services.
+- **Command data** — `roci-command-data` (`crates/command-data`): the
+  generated operation records, command paths, help, parameters, and
+  templates, embedded at build time. Generated operations stay together
+  here; they are never split per service.
+- **OCI core** — `roci-oci-core` (`crates/oci-core`): reusable OCI
+  behavior with no CLI policy — federation identity, region catalog and
+  routing, URL targets/origins, signing, RSA key decoding, token
+  handling, session keys, login validation, HTTP/TLS/proxy construction.
+- **Adapter** — a temporary forwarding layer that lets a migrated route
+  and an existing handler coexist during migration. An adapter is
+  retired when its final caller moves (see below).
+
+## Dependency graph
+
+Dependencies point one way only; the graph is acyclic:
+
+```
+roci (executable)
+  -> command groups (object-storage, compute, database, setup, session)
+       -> CLI engine
+            -> roci-command-data
+            -> roci-oci-core
+       -> roci-oci-core        (direct use allowed)
+  -> CLI engine                 (composition and generated commands)
+```
+
+Rules:
+
+1. The engine never imports a command group. Group behavior reaches
+   the engine only through a handler trait (or registration table)
+   defined by the engine and implemented by the group; the executable
+   registers each group's handlers at startup. This inversion is what
+   keeps the engine buildable and testable without any service crate.
+2. Command groups never import each other. Shared needs move down into
+   the engine or OCI core, never sideways.
+3. `roci-command-data` and `roci-oci-core` import nothing from the
+   workspace. Generated data stays in command data even when only one
+   group consumes a record.
+4. Only the executable depends on every group. Adding a group means
+   adding one dependency and one registration call there.
+
+Check the direction with Cargo:
+
+```sh
+cargo tree --locked --workspace --edges normal --depth 1
+cargo metadata --locked --no-deps --format-version 1
+```
+
+No workspace crate may appear as a dependency of the engine, command
+data, or OCI core, and no group may list another group.
+
+## How a command runs today
+
+### Generated: `iam availability-domain list`
+
+1. `parser::scan` (`src/parser.rs`) splits global flags from the
+   command words; `rc::RcFile::load` reads the rc file.
+2. `command::resolve` (`src/command.rs`) applies rc aliases and finds
+   the canonical leaf `iam availability-domain list`.
+3. `parameters::parse` (`src/parameters.rs`) validates leaf arguments
+   against the generated parameter table from command data
+   (`--compartment-id` is required here).
+4. `operation::registry` + `operation::generated`
+   (`src/operation.rs`) decode the generated record from
+   `roci-command-data`: `GET /20160918/availabilityDomains`,
+   `compartmentId` query, paginated array response.
+5. `global_options::resolve` (`src/global_options.rs`) merges flags,
+   rc defaults, and environment, and selects authentication.
+6. `client::execute` (`src/client.rs`) loads credentials, resolves the
+   identity endpoint through OCI core routing, signs via OCI core
+   signing, sends through `client::attempt::Sender` (retries, waiter
+   and pagination handling in `src/waiter.rs` / the client loop), and
+   renders the envelope through `output::write_envelope`
+   (`src/output.rs`). `main` maps the result to an exit code.
+
+Ownership: validation is parameters + global options; the request is
+the generated record executed by the client; the only side effect is
+stdout/stderr and the exit status. No service-specific code runs, so
+generated commands need no command group — the engine executes them
+directly from command data, before and after migration.
+
+### Custom: `os object put`
+
+1. Steps 1–3 as above; the leaf is `os object put`, a custom route
+   (`data/custom-routes.txt`, callback in `data/operations.json`).
+2. `object_storage::transfer_operation` maps the leaf to the
+   `os ns get` operation record so namespace resolution and credential
+   loading reuse the shared path; `main` applies Object Storage
+   specific validation before execution.
+3. `client::execute` builds the signer/agent, then branches on
+   `TransferKind::from_command` (`src/object_storage.rs`) and hands a
+   `TransferClient` to `object_storage::transfer`.
+4. `transfer` resolves the namespace (a signed `GET /n` when not
+   supplied), then `transfer::put` (`src/object_storage/transfer.rs`,
+   multipart in `transfer/multipart.rs`) reads the file or stdin,
+   chooses single-part vs multipart, uploads parts with checksums and
+   retries, and renders the result through `output` formatting.
+
+Ownership: argument validation is shared, but file reading, multipart
+decisions, part scheduling, and resume state are Object Storage side
+effects — exactly what moves into the Object Storage group crate. The
+group receives engine services (signed sender, output format, global
+options) through the handler interface instead of reaching into
+`client.rs` internals.
+
+## Coexistence during migration
+
+- **One owner per invocation.** Dispatch resolves a canonical command
+  path to exactly one handler: a migrated group's registration wins
+  for its paths, and the legacy route for the same path is removed in
+  the same change. A path must never be reachable through both the
+  group dispatch table and the legacy `main`/`client` branching;
+  registration is the single source of truth, and a duplicate
+  registration is a startup error, not a silent override.
+- **Generated commands do not move.** They stay engine-executed from
+  command data throughout; only custom behavior migrates into groups.
+- **Adapters are temporary.** Where a group still needs a legacy
+  helper (or the engine still calls a not-yet-migrated handler), a
+  narrow adapter forwards across the boundary. Each adapter names the
+  ticket that removes it and is deleted when its final caller moves —
+  not kept as a permanent compatibility layer. Public imports that
+  predate the migration (`roci::federation`, `roci::session`) are the
+  exception: they are compatibility surface, not adapters.
+- **Behavior is pinned.** Every migration step preserves exit status,
+  stdout, stderr, signed requests, validation order, and side effects,
+  verified against the recorded OCI CLI 3.98.0 cases (see
+  [compatibility](compatibility.md)).
+
+## Placing new behavior
+
+- Reusable OCI protocol behavior with no CLI policy → OCI core.
+- Generated operation data → command data (via the generator, never
+  hand-edited records).
+- Invocation machinery every command shares → CLI engine.
+- One service's validation, preparation, or side effects → that
+  service's command group.
+- Composition and exit codes only → executable.
