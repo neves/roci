@@ -44,13 +44,21 @@ fn known_unimplemented_commands_fail_without_config() {
     let output = Command::new(env!("CARGO_BIN_EXE_roci"))
         .env_remove("HOME")
         .env_remove("OCI_CLI_RC_FILE")
-        .args(["compute", "instance", "list-vnics"])
+        .args([
+            "rover",
+            "device",
+            "data-sync",
+            "task",
+            "list",
+            "--task-definition-id",
+            "task-definition-1",
+        ])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(3));
     assert_eq!(
         output.stderr,
-        b"roci: compute instance list-vnics is not implemented yet\n"
+        b"roci: rover device data-sync task list is not implemented yet\n"
     );
 }
 

@@ -78,6 +78,15 @@ pub fn parse(
     transfer_namespace: bool,
 ) -> Result<Values, Failure> {
     let mut params = for_leaf(path);
+    if path == "compute instance list-vnics" {
+        // The pinned CLI's final command processor adds this shortcut
+        // after the parameter capture the embedded data comes from.
+        for param in &mut params {
+            if param.name == "compartment_id" {
+                param.flags.push("-c".into());
+            }
+        }
+    }
     for param in &mut params {
         rc.aliases(&mut param.flags);
     }

@@ -10,6 +10,11 @@
     "cases": "compute-volume-attachment-list.json"
   },
   {
+    "key": "compute instance list-vnics",
+    "kind": "leaf",
+    "cases": "compute-instance-list-vnics.json"
+  },
+  {
     "key": "profile diagnose",
     "kind": "leaf",
     "cases": "profile-diagnose.json"

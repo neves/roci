@@ -39,7 +39,7 @@ Separate integration tests exercise the [Object Storage transfer commands](../te
 | Area | Behavior in roci |
 | --- | --- |
 | Version and help | `roci --version` reports the roci release. OCI-compatible help uses the upstream `oci` command name. |
-| Unimplemented commands | Commands such as `compute instance list-vnics` appear in the pinned inventory. Running them exits with status 3 and a diagnostic. roci does not invoke the Oracle CLI as a fallback. |
+| Unimplemented commands | Commands such as `rover device data-sync task list` appear in the pinned inventory. Running them exits with status 3 and a diagnostic. roci does not invoke the Oracle CLI as a fallback. |
 | Self-update | `roci update` and `roci update --check` are roci extensions for managing direct installs. |
 | Object Storage | `os bucket delete --empty` exits with status 3. The manifest covers ordinary bucket deletion separately. |
 | Object Storage sync | With `--delete`, roci preserves local symlinks and skips deletion when transfers fail. |

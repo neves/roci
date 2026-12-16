@@ -29,6 +29,22 @@ pub enum ListingAdvance {
     Done(serde_json::Value),
 }
 
+/// Outcome of advancing the Compute `list-vnics` follow-up: read the
+/// next VNIC, or render the collected VNICs with the attachment
+/// listing's next-page token. A message is reported on stderr first.
+#[derive(Debug)]
+pub enum VnicsAdvance {
+    Fetch {
+        message: Option<String>,
+        vnic_id: String,
+    },
+    Done {
+        message: Option<String>,
+        data: serde_json::Value,
+        next: Option<String>,
+    },
+}
+
 /// Context handed to the caller-owned transfer implementation.
 pub struct TransferContext<'a> {
     pub agent: ureq::Agent,
@@ -59,6 +75,7 @@ pub trait ExecutionHooks: Sync {
     type Listing;
     type Preflight;
     type Cache;
+    type Vnics;
 
     fn is_copy(&self, op: &Operation) -> bool;
     fn validate_copy(&self, op: &Operation, args: &crate::parameters::Values) -> Result<()>;
@@ -138,6 +155,23 @@ pub trait ExecutionHooks: Sync {
         params: &mut crate::parameters::Values,
         data: &serde_json::Value,
     );
+    fn vnics_start(
+        &self,
+        canonical: &str,
+        params: &crate::parameters::Values,
+    ) -> Option<Self::Vnics>;
+    fn vnics_attachments(
+        &self,
+        state: &mut Self::Vnics,
+        rows: Vec<serde_json::Value>,
+        next: Option<String>,
+    ) -> Result<VnicsAdvance>;
+    fn vnics_fetched(
+        &self,
+        state: &mut Self::Vnics,
+        data: serde_json::Value,
+    ) -> Result<VnicsAdvance>;
+    fn vnics_not_found(&self, state: &mut Self::Vnics) -> Result<VnicsAdvance>;
     fn rover_node_lookup(&self, op: &Operation) -> Option<Operation>;
     fn rover_update_body(
         &self,
@@ -246,7 +280,9 @@ pub fn execute<H: ExecutionHooks>(
     } else {
         limit
     };
-    if all && total.is_some() {
+    // The pinned callbacks reject `--all` with a truthy `--limit`;
+    // `--limit 0` is sent as the page size instead.
+    if all && limit.is_some_and(|limit| limit != 0) {
         return Err(
             "UsageError: If you provide the --all option you cannot provide the --limit option"
                 .into(),
@@ -560,6 +596,8 @@ pub fn execute<H: ExecutionHooks>(
         op = lookup;
         lookup_instance_compartment = true;
     }
+    let mut vnics = hooks.vnics_start(canonical, &params);
+    let mut fetching_vnic = false;
     let rover_node_read = hooks.rover_node_lookup(op);
     let mut lookup_rover_node = rover_node_read.is_some();
     if let Some(lookup) = &rover_node_read {
@@ -584,12 +622,17 @@ pub fn execute<H: ExecutionHooks>(
             }
         }
         let head = object_probe && !lookup_namespace;
-        if !database_list && !lookup_instance_compartment {
-            if let Some(limit) = total
-                .map(|n| n - rows.len() as i64)
-                .map(|n| n.min(size.unwrap_or(i64::MAX)))
-                .or(if all { size } else { None })
-            {
+        if !database_list && !lookup_instance_compartment && !fetching_vnic {
+            // `--all` pages at `--page-size`, falling back to a
+            // provided `--limit 0`; otherwise fetch up to the limit.
+            let page_limit = if all {
+                size.or(limit)
+            } else {
+                total
+                    .map(|n| n - rows.len() as i64)
+                    .map(|n| n.min(size.unwrap_or(i64::MAX)))
+            };
+            if let Some(limit) = page_limit {
                 params.insert("limit".into(), vec![limit.to_string()]);
             }
         }
@@ -655,15 +698,32 @@ pub fn execute<H: ExecutionHooks>(
                 operation: if head { "head_object" } else { op.name },
                 retryable: op.method == "GET" || object_metadata,
                 not_modified_is_error: object_metadata && method == "HEAD",
-                accept_not_found: waiter
-                    .as_ref()
-                    .is_some_and(|wait| wait.accepts_not_found(404)),
+                accept_not_found: fetching_vnic
+                    || waiter
+                        .as_ref()
+                        .is_some_and(|wait| wait.accepts_not_found(404)),
             },
             &mut signer,
             &refresh,
         )? {
             attempt::Outcome::Response(response) => *response,
-            attempt::Outcome::AcceptedNotFound => return Ok(()),
+            attempt::Outcome::AcceptedNotFound => {
+                if !fetching_vnic {
+                    return Ok(());
+                }
+                let step = hooks.vnics_not_found(vnics.as_mut().expect("VNIC follow-up state"))?;
+                if let Some(result) = vnics_step(
+                    step,
+                    &mut op,
+                    &mut params,
+                    &mut fetching_vnic,
+                    reads,
+                    &format,
+                ) {
+                    return result;
+                }
+                continue;
+            }
             attempt::Outcome::Failed(err) => {
                 if let Some(parameter) =
                     namespace_parameter.filter(|parameter| *parameter != "destination_namespace")
@@ -779,6 +839,20 @@ pub fn execute<H: ExecutionHooks>(
             hooks.set_instance_compartment(&mut params, &data);
             lookup_instance_compartment = false;
             op = operation;
+            continue;
+        }
+        if fetching_vnic {
+            let step = hooks.vnics_fetched(vnics.as_mut().expect("VNIC follow-up state"), data)?;
+            if let Some(result) = vnics_step(
+                step,
+                &mut op,
+                &mut params,
+                &mut fetching_vnic,
+                reads,
+                &format,
+            ) {
+                return result;
+            }
             continue;
         }
         if let Some(listing) = &mut database_listing {
@@ -989,8 +1063,15 @@ pub fn execute<H: ExecutionHooks>(
         if let Some(items) = values.as_array_mut() {
             rows.append(items);
         }
-        if let Some(limit) = total.filter(|_| !object_listing) {
-            rows.truncate(limit.max(0) as usize);
+        if let Some(limit) = total.filter(|_| !object_listing && !all) {
+            // The pinned up-to-limit helper slices `rows[:limit]`, so a
+            // negative limit drops rows from the end.
+            let keep = if limit < 0 {
+                rows.len().saturating_sub(limit.unsigned_abs() as usize)
+            } else {
+                limit as usize
+            };
+            rows.truncate(keep);
         }
         if all || total.is_some_and(|limit| limit > rows.len() as i64) {
             if let Some(token) = next {
@@ -1001,6 +1082,20 @@ pub fn execute<H: ExecutionHooks>(
                 params.insert(cursor.into(), vec![token]);
                 continue;
             }
+        }
+        if let Some(state) = vnics.as_mut() {
+            let step = hooks.vnics_attachments(state, std::mem::take(&mut rows), next)?;
+            if let Some(result) = vnics_step(
+                step,
+                &mut op,
+                &mut params,
+                &mut fetching_vnic,
+                reads,
+                &format,
+            ) {
+                return result;
+            }
+            continue;
         }
         if stream_listing {
             return crate::output::finish_object_stream(&mut std::io::stdout().lock(), &prefixes);
@@ -1027,6 +1122,44 @@ pub fn execute<H: ExecutionHooks>(
             *values = rows.into();
         }
         return crate::output::write(&mut std::io::stdout().lock(), data, next, &format);
+    }
+}
+
+/// Apply one `list-vnics` follow-up step: fetch the next VNIC, or
+/// render the collected VNICs and finish.
+fn vnics_step<'a>(
+    step: VnicsAdvance,
+    op: &mut &'a Operation,
+    params: &mut crate::parameters::Values,
+    fetching_vnic: &mut bool,
+    reads: &'a std::collections::HashMap<&str, Operation>,
+    format: &crate::output::Format,
+) -> Option<Result<()>> {
+    match step {
+        VnicsAdvance::Fetch { message, vnic_id } => {
+            if let Some(message) = message {
+                eprintln!("{message}");
+            }
+            params.insert("vnic_id".into(), vec![vnic_id]);
+            *op = &reads["network vnic get"];
+            *fetching_vnic = true;
+            None
+        }
+        VnicsAdvance::Done {
+            message,
+            data,
+            next,
+        } => {
+            if let Some(message) = message {
+                eprintln!("{message}");
+            }
+            Some(crate::output::write(
+                &mut std::io::stdout().lock(),
+                data,
+                next,
+                format,
+            ))
+        }
     }
 }
 

@@ -65,6 +65,11 @@ pub fn format_status(
         };
         json!({"message": message})
     });
+    // The SDK reports the request endpoint without its query string.
+    let endpoint = match endpoint.split_once('?') {
+        Some((path, _)) => path,
+        None => endpoint,
+    };
     let now = DateTime::<Utc>::from(SystemTime::now());
     let data = json!({
         "client_version":format!("Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/{}",crate::REFERENCE_VERSION),

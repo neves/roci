@@ -1,0 +1,1956 @@
+[
+  {
+    "id": "compute-instance-list-vnics-missing",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics"
+    ],
+    "stdout": "",
+    "stderr": "UsageError: --compartment-id or --instance-id must be provided\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-missing-all-limit",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-all-limit-compartment",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--limit",
+      "5"
+    ],
+    "stdout": "",
+    "stderr": "UsageError: If you provide the --all option you cannot provide the --limit option\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-all-limit-zero",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--limit",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=0",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-populated-compartment",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "-c",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-x",
+          "vnicId": "vnic-x",
+          "lifecycleState": "ATTACHING",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-y",
+          "vnicId": "vnic-y",
+          "lifecycleState": "DETACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": false,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": false,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-compartment",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-instance",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1",
+        "compartmentId": "compartment-2"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-2&instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": []
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "No VNICs found for this instance. Please check that the instance is in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-nonattached-instance",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1",
+        "compartmentId": "compartment-2"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-2&instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-x",
+              "vnicId": "vnic-x",
+              "lifecycleState": "ATTACHING",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "No VNICs found for this instance. Please check that the instance is in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-by-instance",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id",
+      "instance-1",
+      "--availability-domain",
+      "Uocm:PHX-AD-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1",
+        "compartmentId": "compartment-2"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?availabilityDomain=Uocm%3APHX-AD-1&compartmentId=compartment-2&instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-1",
+              "vnicId": "vnic-1",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-both-ids",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&instanceId=instance-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-page-and-next",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--page",
+      "page-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&page=page-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ],\n  \"opc-next-page\": \"page-2\"\n}\n",
+    "stderr": "WARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-all-pages",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--page-size",
+      "1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=1&page=page-2",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-2",
+              "vnicId": "vnic-2",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-all-no-pagesize",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-1&page=page-2",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-2",
+              "vnicId": "vnic-2",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-pages",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "3",
+      "--page-size",
+      "2"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=2",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=1&page=page-2",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-3",
+              "vnicId": "vnic-3",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            },
+            {
+              "id": "att-vnic-4",
+              "vnicId": "vnic-4",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-3",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-3",
+            "displayName": "name-vnic-3",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-3\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-3\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-single-truncate",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ],\n  \"opc-next-page\": \"page-2\"\n}\n",
+    "stderr": "WARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-zero",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=0",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-page-size-alone",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--page-size",
+      "7"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-404-skip",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "code": "NotAuthorizedOrNotFound",
+            "message": "not found"
+          },
+          "status": 404
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "Either VNIC with ID vnic-1 does not exist or you are not authorized to access it.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-404-all-instance",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1",
+        "compartmentId": "compartment-2"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-2&instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-1",
+              "vnicId": "vnic-1",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "reply": {
+            "code": "NotAuthorizedOrNotFound",
+            "message": "not found"
+          },
+          "status": 404
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "Either VNIC with ID vnic-1 does not exist or you are not authorized to access it.\nNo VNICs found for this instance. Please check that the instance is in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-400-abort",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--no-retry",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "code": "InvalidParameter",
+            "message": "bad thing"
+          },
+          "status": 400
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"InvalidParameter\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"bad thing\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"get_vnic\",\n    \"request_endpoint\": \"GET {url}/20160918/vnics/vnic-1\",\n    \"status\": 400,\n    \"target_service\": \"virtual_network\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-instance-lookup-404",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--no-retry",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "code": "NotAuthorizedOrNotFound",
+        "message": "not found"
+      },
+      "status": 404
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"NotAuthorizedOrNotFound\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"not found\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"get_instance\",\n    \"request_endpoint\": \"GET {url}/20160918/instances/instance-1\",\n    \"status\": 404,\n    \"target_service\": \"compute\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-attachments-400",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--no-retry",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": {
+        "code": "InvalidParameter",
+        "message": "bad thing"
+      },
+      "status": 400
+    },
+    "stdout": "",
+    "stderr": "ServiceError:\n{\n    \"client_version\": \"Oracle-PythonSDK/2.194.0, Oracle-PythonCLI/3.98.0\",\n    \"code\": \"InvalidParameter\",\n    \"logging_tips\": \"Please run the OCI CLI command using --debug flag to find more debug information.\",\n    \"message\": \"bad thing\",\n    \"opc-request-id\": \"test-request\",\n    \"operation_name\": \"list_vnic_attachments\",\n    \"request_endpoint\": \"GET {url}/20160918/vnicAttachments\",\n    \"status\": 400,\n    \"target_service\": \"compute\",\n    \"timestamp\": \"{timestamp}\",\n    \"troubleshooting_tips\": \"See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message.\"\n}\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-instance-id",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--instance-id",
+      ""
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&instanceId=",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-compartment-with-instance",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1",
+        "compartmentId": "compartment-2"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-2&instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-1",
+              "vnicId": "vnic-1",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-both",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "",
+      "--instance-id",
+      ""
+    ],
+    "stdout": "",
+    "stderr": "UsageError: --compartment-id or --instance-id must be provided\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-query",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--query",
+      "data[0].id"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "\"vnic-1\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-table",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--output",
+      "table"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "+---------------------+----------------+--------------+--------------+---------------+----------------+--------+----------------+------------+-----------------+-------------+---------+------------+-----------+----------------+---------------------+------------------------+-----------+-------------+--------------+---------+\n| availability-domain | compartment-id | defined-tags | display-name | freeform-tags | hostname-label | id     | ipv6-addresses | is-primary | lifecycle-state | mac-address | nsg-ids | private-ip | public-ip | route-table-id | security-attributes | skip-source-dest-check | subnet-id | system-tags | time-created | vlan-id |\n+---------------------+----------------+--------------+--------------+---------------+----------------+--------+----------------+------------+-----------------+-------------+---------+------------+-----------+----------------+---------------------+------------------------+-----------+-------------+--------------+---------+\n| Uocm:PHX-AD-1       | compartment-1  | None         | name-vnic-1  | None          | None           | vnic-1 | None           | True       | AVAILABLE       | None        | None    | 10.0.0.2   | None      | None           | None                | None                   | subnet-1  | None        | None         | None    |\n+---------------------+----------------+--------------+--------------+---------------+----------------+--------+----------------+------------+-----------------+-------------+---------+------------+-----------+----------------+---------------------+------------------------+-----------+-------------+--------------+---------+\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-all-with-page",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--page",
+      "page-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&page=page-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-1&page=page-2",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-2",
+              "vnicId": "vnic-2",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-with-page",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "5",
+      "--page",
+      "page-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=5&page=page-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-next",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [],
+      "next": "page-2"
+    },
+    "stdout": "{\n  \"opc-next-page\": \"page-2\"\n}\n",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\nWARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-query-empty",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--query",
+      "data"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-table-empty",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--output",
+      "table"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-negative",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-vnic-2",
+          "vnicId": "vnic-2",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-all-pagesize-zero",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--page-size",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-pagesize-zero",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "5",
+      "--page-size",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=5",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-id-null",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-1",
+          "lifecycleState": "ATTACHED"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ValueError: Parameter vnicId cannot be None, whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-instance-no-compartment",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--instance-id",
+      "instance-1"
+    ],
+    "request": {
+      "path": "/20160918/instances/instance-1",
+      "reply": {
+        "id": "instance-1"
+      },
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?instanceId=instance-1",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": []
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "No VNICs found for this instance. Please check that the instance is in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-empty-instance-empty-result",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--instance-id",
+      ""
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&instanceId=",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": []
+    },
+    "stdout": "",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-id-empty",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-",
+          "vnicId": "",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ValueError: Parameter vnicId cannot be None, whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-id-whitespace",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-  ",
+          "vnicId": "  ",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ValueError: Parameter vnicId cannot be None, whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-id-number",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "a",
+          "vnicId": 123,
+          "lifecycleState": "ATTACHED"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/123",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "123",
+            "displayName": "name-123",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-123\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"123\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-limit-zero-items-next",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--limit",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=0",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2"
+    },
+    "stdout": "{\n  \"opc-next-page\": \"page-2\"\n}\n",
+    "stderr": "No VNICs found under this compartment. Please check that the compartment has instances in RUNNING state.\nWARNING: This operation supports pagination and not all resources were returned.  Re-run using the --all option to auto paginate and list all resources.\n",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-all-limit-zero-pages",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1",
+      "--all",
+      "--limit",
+      "0"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=0",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        }
+      ],
+      "next": "page-2",
+      "pages": [
+        {
+          "path": "/20160918/vnicAttachments?compartmentId=compartment-1&limit=0&page=page-2",
+          "headers": {
+            "accept": "application/json, application/x-json-stream"
+          },
+          "reply": [
+            {
+              "id": "att-vnic-2",
+              "vnicId": "vnic-2",
+              "lifecycleState": "ATTACHED",
+              "compartmentId": "compartment-1",
+              "instanceId": "instance-1"
+            }
+          ]
+        },
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        },
+        {
+          "path": "/20160918/vnics/vnic-2",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-2",
+            "displayName": "name-vnic-2",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "{\n  \"data\": [\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-1\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-1\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    },\n    {\n      \"availability-domain\": \"Uocm:PHX-AD-1\",\n      \"compartment-id\": \"compartment-1\",\n      \"defined-tags\": null,\n      \"display-name\": \"name-vnic-2\",\n      \"freeform-tags\": null,\n      \"hostname-label\": null,\n      \"id\": \"vnic-2\",\n      \"ipv6-addresses\": null,\n      \"is-primary\": true,\n      \"lifecycle-state\": \"AVAILABLE\",\n      \"mac-address\": null,\n      \"nsg-ids\": null,\n      \"private-ip\": \"10.0.0.2\",\n      \"public-ip\": null,\n      \"route-table-id\": null,\n      \"security-attributes\": null,\n      \"skip-source-dest-check\": null,\n      \"subnet-id\": \"subnet-1\",\n      \"system-tags\": null,\n      \"time-created\": null,\n      \"vlan-id\": null\n    }\n  ]\n}\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "id": "compute-instance-list-vnics-second-vnic-id-null",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-2",
+          "lifecycleState": "ATTACHED"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "id": "vnic-1",
+            "displayName": "name-vnic-1",
+            "lifecycleState": "AVAILABLE",
+            "privateIp": "10.0.0.2",
+            "isPrimary": true,
+            "compartmentId": "compartment-1",
+            "availabilityDomain": "Uocm:PHX-AD-1",
+            "subnetId": "subnet-1"
+          }
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "ValueError: Parameter vnicId cannot be None, whitespace or empty string\n",
+    "exitCode": 1
+  },
+  {
+    "id": "compute-instance-list-vnics-vnic-404-then-invalid-id",
+    "argv": [
+      "compute",
+      "instance",
+      "list-vnics",
+      "--compartment-id",
+      "compartment-1"
+    ],
+    "request": {
+      "path": "/20160918/vnicAttachments?compartmentId=compartment-1",
+      "headers": {
+        "accept": "application/json, application/x-json-stream"
+      },
+      "reply": [
+        {
+          "id": "att-vnic-1",
+          "vnicId": "vnic-1",
+          "lifecycleState": "ATTACHED",
+          "compartmentId": "compartment-1",
+          "instanceId": "instance-1"
+        },
+        {
+          "id": "att-2",
+          "lifecycleState": "ATTACHED"
+        }
+      ],
+      "pages": [
+        {
+          "path": "/20160918/vnics/vnic-1",
+          "headers": {
+            "accept": "application/json"
+          },
+          "reply": {
+            "code": "NotAuthorizedOrNotFound",
+            "message": "not found"
+          },
+          "status": 404
+        }
+      ]
+    },
+    "stdout": "",
+    "stderr": "Either VNIC with ID vnic-1 does not exist or you are not authorized to access it.\nValueError: Parameter vnicId cannot be None, whitespace or empty string\n",
+    "exitCode": 1
+  }
+]

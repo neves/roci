@@ -7,6 +7,7 @@
 
 use roci_cli_engine::client::{
     CopyStart, ExecutionHooks, Identity, ListingAdvance, NamespaceBind, TransferContext,
+    VnicsAdvance,
 };
 use roci_cli_engine::operation::Operation;
 use roci_cli_engine::parameters::Values;
@@ -20,6 +21,7 @@ impl ExecutionHooks for Hooks {
     type Listing = roci_database::listing::Listing;
     type Preflight = roci_database::patch::Preflight;
     type Cache = crate::functions::EndpointCache;
+    type Vnics = roci_compute::ListVnics;
 
     fn is_copy(&self, op: &Operation) -> bool {
         roci_object_storage::copy::Copy::is_copy(op)
@@ -161,6 +163,27 @@ impl ExecutionHooks for Hooks {
     }
     fn set_instance_compartment(&self, params: &mut Values, data: &serde_json::Value) {
         roci_compute::set_instance_compartment(params, data);
+    }
+    fn vnics_start(&self, canonical: &str, params: &Values) -> Option<Self::Vnics> {
+        roci_compute::vnics_start(canonical, params)
+    }
+    fn vnics_attachments(
+        &self,
+        state: &mut Self::Vnics,
+        rows: Vec<serde_json::Value>,
+        next: Option<String>,
+    ) -> Result<VnicsAdvance> {
+        state.attachments(rows, next).map_err(Into::into)
+    }
+    fn vnics_fetched(
+        &self,
+        state: &mut Self::Vnics,
+        data: serde_json::Value,
+    ) -> Result<VnicsAdvance> {
+        state.fetched(data).map_err(Into::into)
+    }
+    fn vnics_not_found(&self, state: &mut Self::Vnics) -> Result<VnicsAdvance> {
+        state.not_found().map_err(Into::into)
     }
     fn rover_node_lookup(&self, op: &Operation) -> Option<Operation> {
         crate::rover::add_workload::node_lookup(op)

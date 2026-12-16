@@ -77,8 +77,8 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler
 }
 
 /// Compute commands owned by `roci-compute` (ticket 12):
-/// volume-attachment list, registered and validated by the group,
-/// executed through the shared engine path.
+/// volume-attachment list and instance list-vnics, registered and
+/// validated by the group, executed through the shared engine path.
 /// Database commands owned by `roci-database` (ticket 13): database
 /// listing and patch preflight, executed through the shared engine
 /// path whose hooks delegate to the group crate.

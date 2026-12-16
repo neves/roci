@@ -34,7 +34,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [17 — Detect compatibility regressions](issues/17-parity-regressions.md) | CI | 13 | — [Answer](issues/17-parity-regressions.md#answer) |
 | [18 — Generate the unsupported-command backlog](issues/18-gap-inventory.md) | Reporting | 13 | — [Answer](issues/18-gap-inventory.md#answer) |
 | [19 — Generate individual compatibility tickets](issues/19-gap-tickets.md) | Tooling | 18 | — [Answer](issues/19-gap-tickets.md#answer) |
-| [20 — Implement Compute list-vnics](issues/20-compute-vnics.md) | Compatibility | None | — | — |
+| [20 — Implement Compute list-vnics](issues/20-compute-vnics.md) | Compatibility | None | — [Answer](issues/20-compute-vnics.md#answer) |
 | [21 — Implement Rover IMAGE workload validation](issues/21-rover-image-validation.md) | Compatibility | None | — | — |
 | [22 — Implement Rover IMAGE workload execution](issues/22-rover-image-execution.md) | Compatibility | 21 | — | — |
 | [23 — Implement Object Storage bucket-empty behavior](issues/23-bucket-empty.md) | Compatibility | None | — | — |
