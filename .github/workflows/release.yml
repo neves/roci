@@ -51,6 +51,17 @@ jobs:
           tag="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "roci") | .version')"
           if [[ "$GITHUB_REF_TYPE" = tag ]]; then tag="$GITHUB_REF_NAME"; fi
           bash scripts/package-release.sh "$tag" "$ROCI_RELEASE_PLATFORM"
+      - name: Verify clean Linux installation
+        if: ${{ startsWith(matrix.platform, 'linux-') }}
+        shell: bash
+        env:
+          ROCI_RELEASE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "roci") | .version')
+          python3 scripts/verify_clean_install.py \
+            "dist/roci-$ROCI_RELEASE_PLATFORM.tar.gz" \
+            --platform "$ROCI_RELEASE_PLATFORM" \
+            --expected-version "$version"
       - name: Smoke test on Alpine
         if: ${{ endsWith(matrix.platform, '-musl') }}
         env:

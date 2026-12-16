@@ -13,6 +13,8 @@ The [Release workflow](../.github/workflows/release.yml) builds locked release a
 
 Scoop and AUR packages and musl download assets become available with the first release published by this workflow.
 
+Before publishing, the Release workflow verifies each staged Linux archive as a clean installation with `scripts/verify_clean_install.py`: it extracts into a temporary directory with a fresh home and restricted PATH, checks archive contents and executable permissions, and runs version, nested help, a validation failure, and a signed loopback request with disposable credentials. The same check can be run locally against a staged archive without publishing anything.
+
 Download `SHA256SUMS` alongside a direct-install archive for a checksum check. To verify its build provenance, use the tag you downloaded, for example:
 
 ```sh
