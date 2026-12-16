@@ -10,7 +10,7 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 
 | Ticket | Blocked by |
 | --- | --- |
-| [01 — Benchmark compilation performance](issues/01-baseline.md) | None |
+| [01 — Benchmark compilation performance](issues/01-baseline.md) | None | — [Answer](issues/01-baseline.md#answer)
 | [02 — Document crate boundaries](issues/02-boundaries.md) | None |
 
 ## Shared CLI engine
