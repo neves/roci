@@ -854,6 +854,7 @@ class TransferServer:
         self.fault = None
         self.events = []
         self.stored_parts = {}
+        self.download_payload = b""
         self._failed_once = False
         self._lock = threading.Lock()
         outer = self
@@ -870,7 +871,9 @@ class TransferServer:
                 self.send_response(status)
                 for name, value in (headers or {}).items():
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(body)))
+                if not any(name.lower() == "content-length"
+                           for name in (headers or {})):
+                    self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 if body:
                     self.wfile.write(body)
@@ -935,7 +938,43 @@ class TransferServer:
                 self._record("abort", self._read_body())
                 self._respond(204)
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            def do_HEAD(self):
+                self._record("head", b"")
+                self._respond(200, headers={
+                    "etag": TRANSFER_ETAG,
+                    "Content-Length": str(len(outer.download_payload)),
+                })
+
+            def do_GET(self):
+                payload = outer.download_payload
+                body = payload
+                if outer.fault == "short-response":
+                    # Declare the full length, deliver less, then close.
+                    body = payload[:-1000] if len(payload) > 1000 else b""
+                self._record("get", body)
+                self.send_response(200)
+                self.send_header("etag", TRANSFER_ETAG)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                try:
+                    if body:
+                        self.wfile.write(body)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # Client rejected the destination and hung up.
+                if outer.fault == "short-response":
+                    self.close_connection = True
+
+        class Server(http.server.ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                # A client that fails its destination closes early; that
+                # is the behavior under test, not a fixture failure.
+                if not isinstance(sys.exc_info()[1],
+                                  (BrokenPipeError, ConnectionResetError)):
+                    super().handle_error(request, client_address)
+
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever,
                                        daemon=True)
 
@@ -943,12 +982,14 @@ class TransferServer:
     def endpoint(self):
         return f"http://127.0.0.1:{self.server.server_address[1]}"
 
-    def reset(self, fault=None):
+    def reset(self, fault=None, payload=None):
         with self._lock:
             self.fault = fault
             self.events = []
             self.stored_parts = {}
             self._failed_once = False
+            if payload is not None:
+                self.download_payload = payload
 
     def __enter__(self):
         self.thread.start()
@@ -1204,6 +1245,345 @@ def cmd_upload(args):
     }
 
 
+def download_cases():
+    """Empty/small/large payloads to a file and to streamed stdout."""
+    return [
+        {"case": "empty download to file (0 bytes)",
+         "destination_mode": "file", "payload_bytes": 0},
+        {"case": "small download to file (64 KiB)",
+         "destination_mode": "file", "payload_bytes": 64 * 1024},
+        {"case": "large download to file (8 MiB)",
+         "destination_mode": "file", "payload_bytes": 8 * MIB},
+        {"case": "empty download to streamed stdout (0 bytes)",
+         "destination_mode": "streamed-stdout", "payload_bytes": 0},
+        {"case": "large download to streamed stdout (8 MiB)",
+         "destination_mode": "streamed-stdout", "payload_bytes": 8 * MIB},
+    ]
+
+
+def run_sample_streaming(argv, env, timeout_s):
+    """Run one fresh process, draining stdout while digesting it.
+
+    Streamed output is consumed promptly in chunks (never buffered
+    whole, never rendered to a terminal); stderr is drained on its own
+    thread so a full pipe cannot stall the child.
+    """
+    start = time.perf_counter()
+    try:
+        proc = subprocess.Popen(
+            argv, env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+    except OSError as exc:
+        raise BenchmarkError(f"cannot execute {argv[0]}: {exc}")
+    drained = {}
+
+    def drain_stdout():
+        digest = hashlib.sha256()
+        count = 0
+        while True:
+            chunk = proc.stdout.read(64 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+            count += len(chunk)
+        drained["stdout_bytes"] = count
+        drained["stdout_sha256"] = digest.hexdigest()
+
+    def drain_stderr():
+        drained["stderr"] = proc.stderr.read()
+
+    threads = [threading.Thread(target=drain_stdout, daemon=True),
+               threading.Thread(target=drain_stderr, daemon=True)]
+    for thread in threads:
+        thread.start()
+    try:
+        returncode = proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise BenchmarkError(
+            f"sample timed out after {timeout_s}s: {' '.join(map(str, argv))}"
+        )
+    for thread in threads:
+        thread.join(timeout=timeout_s)
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    return elapsed_ms, {
+        "returncode": returncode,
+        "stdout_bytes": drained.get("stdout_bytes", 0),
+        "stdout_sha256": drained.get(
+            "stdout_sha256", hashlib.sha256(b"").hexdigest()
+        ),
+        "stderr": drained.get("stderr", b""),
+    }
+
+
+def validate_download_sample(case, payload, events, result, dest_bytes):
+    """Accept a sample only if bytes, digest and CLI result all match.
+
+    ``dest_bytes`` is the destination file's content read after timing
+    (None for streamed stdout, whose drained digest is checked).
+    """
+    label = case["case"]
+    if result["returncode"] != 0:
+        raise BenchmarkError(
+            f"{label}: exit {result['returncode']}: {result['stderr']!r}; "
+            "invalid samples are excluded, never reported as throughput"
+        )
+    kinds = [event["kind"] for event in events]
+    expected_path = (f"/n/{TRANSFER_NAMESPACE}/b/{TRANSFER_BUCKET}"
+                     f"/o/{TRANSFER_OBJECT}")
+    if kinds != ["head", "get"] or \
+            [e["path"] for e in events] != [expected_path, expected_path]:
+        raise BenchmarkError(
+            f"{label}: request sequence {kinds} "
+            f"{[e['path'] for e in events]}"
+        )
+    digest = hashlib.sha256(payload).hexdigest()
+    if case["destination_mode"] == "file":
+        if result["stderr"] != b"Downloading object\n":
+            raise BenchmarkError(f"{label}: stderr {result['stderr']!r}")
+        if result["stdout_bytes"] != 0:
+            raise BenchmarkError(
+                f"{label}: {result['stdout_bytes']} stdout bytes in file mode"
+            )
+        if dest_bytes is None or len(dest_bytes) != len(payload) or \
+                hashlib.sha256(dest_bytes).hexdigest() != digest:
+            raise BenchmarkError(
+                f"{label}: destination bytes/digest do not match source "
+                f"({len(payload)} bytes, sha256 {digest})"
+            )
+    else:
+        if result["stderr"]:
+            raise BenchmarkError(f"{label}: stderr {result['stderr']!r}")
+        if result["stdout_bytes"] != len(payload) or \
+                result["stdout_sha256"] != digest:
+            raise BenchmarkError(
+                f"{label}: streamed {result['stdout_bytes']} bytes sha256 "
+                f"{result['stdout_sha256']} != source {len(payload)} "
+                f"bytes sha256 {digest}"
+            )
+    return {"request_count": len(events), "completion_status": "complete"}
+
+
+def cmd_download(args):
+    if args.samples < 1 or args.warmups < 0:
+        raise BenchmarkError("samples must be >= 1 and warmups >= 0")
+    fault = args.inject_fault
+    cases = download_cases()
+    if fault:
+        cases = [case for case in cases
+                 if case["payload_bytes"] == 8 * MIB
+                 and case["destination_mode"] == "file"]
+    results = []
+    temp_dirs = []
+    with tempfile.TemporaryDirectory(prefix="roci-bench-home-") as home, \
+            tempfile.TemporaryDirectory(prefix="roci-bench-download-") as work:
+        temp_dirs = [home, work]
+        prepare_signed_home(home)
+        env = isolated_env(home)
+        # Deterministic payloads are prepared outside timed sections.
+        payloads = {
+            case["case"]: deterministic_payload(case["payload_bytes"],
+                                                case["case"])
+            for case in cases
+        }
+        with TransferServer() as server:
+            def invoke(case, payload, destination, fault_name):
+                server.reset(fault_name, payload)
+                argv = [
+                    args.binary, "os", "object", "get",
+                    "-ns", TRANSFER_NAMESPACE, "-bn", TRANSFER_BUCKET,
+                    "--name", TRANSFER_OBJECT, "--file", destination,
+                    "--endpoint", server.endpoint, "--no-retry",
+                ]
+                return run_sample_streaming(argv, env, args.timeout)
+
+            if fault == "short-response":
+                case = cases[0]
+                payload = payloads[case["case"]]
+                observations = []
+                # Fresh destination: no file and no temp leftovers.
+                fresh = Path(work) / "fresh"
+                fresh.mkdir()
+                _, result = invoke(case, payload,
+                                   str(fresh / "object.bin"), fault)
+                observations.append(
+                    f"fresh destination exit {result['returncode']}, "
+                    f"files {sorted(p.name for p in fresh.iterdir())}"
+                )
+                if result["returncode"] == 0 or list(fresh.iterdir()):
+                    raise BenchmarkError(
+                        "short response was accepted or left files: "
+                        + observations[-1]
+                    )
+                # Pre-existing destination: original content intact
+                # (atomic temp-file save), no temp leftovers.
+                existing = Path(work) / "existing"
+                existing.mkdir()
+                destination = existing / "object.bin"
+                destination.write_bytes(b"original content")
+                _, result = invoke(case, payload, str(destination), fault)
+                observations.append(
+                    f"existing destination exit {result['returncode']}, "
+                    f"content {destination.read_bytes()!r}, files "
+                    f"{sorted(p.name for p in existing.iterdir())}"
+                )
+                if result["returncode"] == 0 or \
+                        destination.read_bytes() != b"original content" or \
+                        [p.name for p in existing.iterdir()] != ["object.bin"]:
+                    raise BenchmarkError(
+                        "short response damaged the destination: "
+                        + observations[-1]
+                    )
+                # Streamed: partial stdout is emitted, then the CLI
+                # fails; the invalid sample is excluded.
+                _, result = invoke(case, payload, "-", fault)
+                observations.append(
+                    f"streamed exit {result['returncode']}, partial "
+                    f"stdout {result['stdout_bytes']} of "
+                    f"{len(payload)} bytes"
+                )
+                if result["returncode"] == 0 or \
+                        result["stdout_bytes"] != len(payload) - 1000:
+                    raise BenchmarkError(
+                        "short streamed response not as documented: "
+                        + observations[-1]
+                    )
+                raise BenchmarkError(
+                    "injected short response: " + "; ".join(observations)
+                    + "; invalid samples excluded, no throughput reported"
+                )
+            if fault == "failed-destination":
+                case = cases[0]
+                payload = payloads[case["case"]]
+                missing_parent = Path(work) / "missing"
+                _, result = invoke(
+                    case, payload,
+                    str(missing_parent / "object.bin"), None,
+                )
+                if result["returncode"] == 0 or missing_parent.exists():
+                    raise BenchmarkError(
+                        "missing-parent destination was accepted: exit "
+                        f"{result['returncode']}, parent exists "
+                        f"{missing_parent.exists()}"
+                    )
+                directory = Path(work) / "a-directory"
+                directory.mkdir()
+                _, result = invoke(case, payload, str(directory), None)
+                if result["returncode"] == 0 or list(directory.iterdir()):
+                    raise BenchmarkError(
+                        "directory destination was accepted: exit "
+                        f"{result['returncode']}, contents "
+                        f"{list(directory.iterdir())}"
+                    )
+                raise BenchmarkError(
+                    "injected failed destination: missing parent and "
+                    "directory destinations both exited nonzero, nothing "
+                    "created, directory intact and empty; invalid "
+                    "samples excluded, no throughput reported"
+                )
+            for case in cases:
+                payload = payloads[case["case"]]
+                cleanup_verified = True
+                request_count = None
+
+                def run_once(case=case, payload=payload, index=[0]):
+                    nonlocal cleanup_verified, request_count
+                    index[0] += 1
+                    # Fresh temporary destination per sample, created
+                    # before timing; checks run after timing.
+                    sample_dir = Path(work) / f"sample-{index[0]}"
+                    sample_dir.mkdir()
+                    destination = sample_dir / "object.bin"
+                    target = (str(destination)
+                              if case["destination_mode"] == "file" else "-")
+                    elapsed_ms, result = invoke(case, payload, target, None)
+                    dest_bytes = None
+                    if case["destination_mode"] == "file":
+                        if not destination.is_file():
+                            raise BenchmarkError(
+                                f"{case['case']}: destination not created"
+                            )
+                        dest_bytes = destination.read_bytes()
+                    elif list(sample_dir.iterdir()):
+                        raise BenchmarkError(
+                            f"{case['case']}: streamed download created "
+                            f"files {list(sample_dir.iterdir())}"
+                        )
+                    info = validate_download_sample(
+                        case, payload, server.events, result, dest_bytes
+                    )
+                    request_count = info["request_count"]
+                    # Confirm cleanup of this sample's destination.
+                    for path in sample_dir.iterdir():
+                        path.unlink()
+                    sample_dir.rmdir()
+                    if sample_dir.exists():
+                        cleanup_verified = False
+                    return elapsed_ms
+
+                for _ in range(args.warmups):
+                    run_once()
+                raw = [run_once() for _ in range(args.samples)]
+                if case["payload_bytes"]:
+                    throughput = [
+                        case["payload_bytes"] / (elapsed_ms / 1000.0)
+                        for elapsed_ms in raw
+                    ]
+                    throughput_summary = summarize_throughput(throughput)
+                else:
+                    # Zero useful bytes: a rate would be meaningless.
+                    throughput = None
+                    throughput_summary = None
+                results.append({
+                    "case": case["case"],
+                    "destination_mode": case["destination_mode"],
+                    "argv": [
+                        "os", "object", "get", "-ns", TRANSFER_NAMESPACE,
+                        "-bn", TRANSFER_BUCKET, "--name", TRANSFER_OBJECT,
+                        "--file", "<fresh-destination>"
+                        if case["destination_mode"] == "file" else "-",
+                        "--endpoint", "<loopback>", "--no-retry",
+                    ],
+                    "payload_bytes": case["payload_bytes"],
+                    "payload_sha256": hashlib.sha256(payload).hexdigest(),
+                    "request_count": request_count,
+                    "completion_status": "complete",
+                    "cleanup_verified": cleanup_verified,
+                    "samples_ms": raw,
+                    "summary": summarize(raw),
+                    "samples_verified_useful_bytes_per_second": throughput,
+                    "throughput": throughput_summary,
+                })
+    removed = all(not Path(directory).exists() for directory in temp_dirs)
+    if not removed:
+        raise BenchmarkError("temporary download files were not removed")
+    return {
+        "schema": SCHEMA,
+        "benchmark": "download-throughput",
+        "workload": "Object Storage download from a loopback fixture to "
+                    "a fresh file or drained streamed stdout (whole CLI "
+                    "invocation; no real bucket, no terminal rendering, "
+                    "not real OCI service performance)",
+        "binary": binary_context(args.binary, args.profile, args.revision),
+        "host": host_context(),
+        "cache_state": "warm OS page cache after build and warm-ups; "
+                       "payloads, keys, server and destinations prepared "
+                       "outside timed sections; byte/digest checks after "
+                       "timing",
+        "warmups": args.warmups if not fault else 0,
+        "timeout_s": args.timeout,
+        "fault_injection": fault,
+        "endpoint": "http://127.0.0.1:<ephemeral>",
+        "namespace": TRANSFER_NAMESPACE,
+        "bucket": TRANSFER_BUCKET,
+        "object": TRANSFER_OBJECT,
+        "temporary_files_removed": removed,
+        "cases": results,
+    }
+
+
 # Release matrix from .github/workflows/release.yml:
 # platform -> (target triple, executable member name in the archive)
 RELEASE_TARGETS = {
@@ -1366,6 +1746,19 @@ def main(argv=None):
         help="rehearsal only: failed-part must fail the run without a "
              "sample; duplicate-part redelivers one part via retry and "
              "must count its bytes once",
+    )
+
+    download = sub.add_parser(
+        "download", help="Object Storage download throughput (loopback)"
+    )
+    add_common(download)
+    download.set_defaults(func=cmd_download, samples=10, warmups=2)
+    download.add_argument(
+        "--inject-fault",
+        choices=["short-response", "failed-destination"],
+        default=None,
+        help="rehearsal only: the run must fail, verify the documented "
+             "file state, and report no sample",
     )
 
     binary_size = sub.add_parser(

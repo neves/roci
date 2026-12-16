@@ -170,6 +170,59 @@ request and no sample reported. Temporary payload files and the
 isolated home are removed after every run (`temporary_files_removed`
 is verified, not assumed).
 
+## Object Storage download throughput
+
+`performance.py download` serves deterministic payloads from the same
+loopback fixture and downloads them with `os object get` (a HEAD probe
+plus the GET, 2 requests per sample) to a fresh temporary file per
+sample, or to streamed stdout (`--file -`) which the harness drains
+promptly in chunks while computing its SHA-256 — no terminal rendering
+is measured. Payload generation, destination creation and the
+post-run byte/digest/CLI-result checks sit outside the timed interval;
+the timed interval is the whole CLI invocation. Payload size,
+destination mode, elapsed samples (raw, median, spread), request
+count, completion status and verified useful bytes per second are
+recorded per case; empty payloads report no rate rather than a
+manufactured zero. Cleanup of every sample destination is verified.
+
+```sh
+python3 scripts/performance.py download \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 10 --warmups 2
+# Rehearsals: both must fail the run, verify file state, report no sample
+python3 scripts/performance.py download --binary target/release/roci \
+  --inject-fault short-response
+python3 scripts/performance.py download --binary target/release/roci \
+  --inject-fault failed-destination
+```
+
+Baseline at revision `da62bc6`, same host/profile as startup above,
+10 samples per case, two runs, median verified useful throughput:
+
+| Case | Median run 1 | Median run 2 |
+| --- | ---: | ---: |
+| empty to file (0 bytes) | 19.70 ms | 19.75 ms |
+| small to file (64 KiB) | 3.2 MiB/s (19.63 ms) | 3.2 MiB/s (19.46 ms) |
+| large to file (8 MiB) | 67.6 MiB/s (118.36 ms) | 67.5 MiB/s (118.55 ms) |
+| empty to streamed stdout (0 bytes) | 19.94 ms | 19.20 ms |
+| large to streamed stdout (8 MiB) | 47.5 MiB/s (168.57 ms) | 47.5 MiB/s (168.35 ms) |
+
+Empty/small latency is the two signed requests plus startup, not
+transfer. The streamed rate includes the harness draining and hashing
+stdout in Python; the file rate includes the CLI's atomic
+temp-file-then-persist save. Large-case spread was 1.5–1.8 ms (file)
+and ~51–52 ms (streamed) on this shared-CPU host.
+
+Documented failure behavior, verified by the rehearsals (both exit 1
+and report no sample): a short response (full `Content-Length`
+declared, 1,000 bytes withheld) leaves a fresh destination absent with
+no temp leftovers and a pre-existing destination's content intact,
+while streamed mode emits the partial bytes before the CLI fails; a
+failed destination (missing parent directory, or the destination is a
+directory) exits nonzero, creates nothing, and leaves the directory
+intact and empty. Invalid samples are always excluded, never reported
+as throughput.
+
 ## Release executable size
 
 `performance.py binary-size` reads staged release archives

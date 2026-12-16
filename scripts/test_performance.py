@@ -17,10 +17,13 @@ from performance import (
     measure,
     measure_archive,
     run_child_peak,
+    download_cases,
+    run_sample_streaming,
     signed_scenarios,
     summarize,
     summarize_throughput,
     upload_cases,
+    validate_download_sample,
     validate_signed_sample,
     validate_upload_sample,
 )
@@ -480,6 +483,100 @@ class UploadValidationTests(unittest.TestCase):
         self.assertEqual(summary["spread_bytes_per_second"], 200.0)
         with self.assertRaises(BenchmarkError):
             summarize_throughput([])
+
+
+class DownloadValidationTests(unittest.TestCase):
+    """Synthetic HEAD/GET events at the sample-validation boundary."""
+
+    def _events(self):
+        path = "/n/store/b/demo/o/bench-object"
+        return [{"kind": "head", "path": path},
+                {"kind": "get", "path": path}]
+
+    def _result(self, case, payload, returncode=0, stdout=None):
+        import hashlib
+
+        streamed = case["destination_mode"] == "streamed-stdout"
+        body = payload if stdout is None else stdout
+        return {
+            "returncode": returncode,
+            "stdout_bytes": len(body) if streamed else 0,
+            "stdout_sha256": hashlib.sha256(body).hexdigest(),
+            "stderr": b"" if streamed else b"Downloading object\n",
+        }
+
+    def test_empty_small_large_file_and_stream_validate(self):
+        for case in download_cases():
+            payload = deterministic_payload(
+                min(case["payload_bytes"], 4096), case["case"]
+            )
+            case = {**case, "payload_bytes": len(payload)}
+            dest = payload if case["destination_mode"] == "file" else None
+            info = validate_download_sample(
+                case, payload, self._events(),
+                self._result(case, payload), dest,
+            )
+            self.assertEqual(info["request_count"], 2)
+            self.assertEqual(info["completion_status"], "complete")
+
+    def test_short_file_destination_rejected(self):
+        case = download_cases()[2]
+        payload = deterministic_payload(4096, case["case"])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_download_sample(
+                case, payload, self._events(),
+                self._result(case, payload), payload[:-100],
+            )
+        self.assertIn("destination", str(ctx.exception))
+
+    def test_short_streamed_output_rejected(self):
+        case = download_cases()[4]
+        payload = deterministic_payload(4096, case["case"])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_download_sample(
+                case, payload, self._events(),
+                self._result(case, payload, stdout=payload[:-100]), None,
+            )
+        self.assertIn("streamed", str(ctx.exception))
+
+    def test_failed_cli_result_excluded(self):
+        case = download_cases()[1]
+        payload = deterministic_payload(1024, case["case"])
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_download_sample(
+                case, payload, self._events(),
+                self._result(case, payload, returncode=1), payload,
+            )
+        self.assertIn("excluded", str(ctx.exception))
+
+    def test_wrong_request_sequence_rejected(self):
+        case = download_cases()[1]
+        payload = deterministic_payload(1024, case["case"])
+        events = [{"kind": "get", "path": "/n/store/b/demo/o/bench-object"}]
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_download_sample(
+                case, payload, events, self._result(case, payload), payload
+            )
+        self.assertIn("request sequence", str(ctx.exception))
+
+    def test_streaming_runner_drains_and_digests(self):
+        import hashlib
+
+        size = 4 * 1024 * 1024
+        elapsed_ms, result = run_sample_streaming(
+            [sys.executable, "-c",
+             f"import sys; sys.stdout.buffer.write(b'x' * {size});"
+             "sys.stderr.write('note')"],
+            dict(os.environ), timeout_s=30,
+        )
+        self.assertGreater(elapsed_ms, 0)
+        self.assertEqual(result["returncode"], 0)
+        self.assertEqual(result["stdout_bytes"], size)
+        self.assertEqual(
+            result["stdout_sha256"],
+            hashlib.sha256(b"x" * size).hexdigest(),
+        )
+        self.assertEqual(result["stderr"], b"note")
 
 
 class BinarySizeTests(unittest.TestCase):
