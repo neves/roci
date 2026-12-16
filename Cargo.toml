@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/cli-engine", "crates/command-data", "crates/object-storage", "crates/oci-core"]
+members = [".", "crates/cli-engine", "crates/compute", "crates/command-data", "crates/object-storage", "crates/oci-core"]
 default-members = ["."]
 resolver = "2"
 
@@ -16,6 +16,7 @@ panic = "abort"
 
 [dependencies]
 roci-cli-engine = { path = "crates/cli-engine" }
+roci-compute = { path = "crates/compute" }
 roci-command-data = { path = "crates/command-data" }
 roci-oci-core = { path = "crates/oci-core" }
 roci-object-storage = { path = "crates/object-storage" }

@@ -36,7 +36,7 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 
 | Ticket | Blocked by |
 | --- | --- |
-| [12 — Extract Compute commands](issues/12-compute.md) | 11 |
+| [12 — Extract Compute commands](issues/12-compute.md) | 11 | — [Answer](issues/12-compute.md#answer)
 | [13 — Extract Database commands](issues/13-database.md) | 11 |
 | [14 — Extract Setup commands](issues/14-setup.md) | 11 |
 | [15 — Extract Session commands](issues/15-session.md) | 11 |

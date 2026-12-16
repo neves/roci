@@ -1,11 +1,11 @@
-use crate::operation::{self, Operation};
-use crate::parameters::Values;
+use roci_cli_engine::operation::{self, Operation};
+use roci_cli_engine::parameters::Values;
 use std::collections::HashMap;
 
-const COMMAND: &str = "compute volume-attachment list";
+pub const COMMAND: &str = "compute volume-attachment list";
 const INSTANCE_GET: &str = "compute instance get";
 
-pub(crate) fn validate(command: &str, values: &Values) -> Result<(), &'static str> {
+pub fn validate(command: &str, values: &Values) -> Result<(), &'static str> {
     if command == COMMAND
         && !has_value(values, "compartment_id")
         && !has_value(values, "instance_id")
@@ -19,7 +19,7 @@ fn has_value(values: &Values, name: &str) -> bool {
     values.get(name).is_some_and(|value| !value[0].is_empty())
 }
 
-pub(crate) fn register(leaf: Option<&str>, operations: &mut HashMap<&'static str, Operation>) {
+pub fn register(leaf: Option<&str>, operations: &mut HashMap<&'static str, Operation>) {
     if leaf != Some(COMMAND) {
         return;
     }
@@ -48,7 +48,7 @@ pub(crate) fn register(leaf: Option<&str>, operations: &mut HashMap<&'static str
     operations.insert(INSTANCE_GET, instance);
 }
 
-pub(crate) fn instance_lookup<'a>(
+pub fn instance_lookup<'a>(
     command: &str,
     values: &Values,
     reads: &'a HashMap<&str, Operation>,
@@ -56,7 +56,7 @@ pub(crate) fn instance_lookup<'a>(
     (command == COMMAND && !has_value(values, "compartment_id")).then(|| &reads[INSTANCE_GET])
 }
 
-pub(crate) fn set_instance_compartment(params: &mut Values, data: &serde_json::Value) {
+pub fn set_instance_compartment(params: &mut Values, data: &serde_json::Value) {
     if let Some(compartment_id) = data["compartment-id"].as_str() {
         params.insert("compartment_id".into(), vec![compartment_id.to_owned()]);
     }

@@ -2,7 +2,6 @@ mod auth;
 mod body;
 mod client;
 mod command;
-mod compute;
 mod config;
 mod data_flow;
 mod database;
@@ -127,12 +126,12 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler
     }
 }
 
-/// Custom-registered commands (today: Compute volume-attachment list,
-/// whose operation is registered by its owner in ticket 05) dispatch
-/// through the same engine path until the Compute group crate lands.
-struct CustomHandler;
+/// Compute commands owned by `roci-compute` (ticket 12):
+/// volume-attachment list, registered and validated by the group,
+/// executed through the shared engine path.
+struct ComputeHandler;
 
-impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for CustomHandler {
+impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ComputeHandler {
     fn handle(&self, invocation: Invocation<'_>) -> Result<()> {
         client::execute(
             invocation.op,
@@ -260,7 +259,7 @@ fn main() -> ExitCode {
             known,
             roci_object_storage::transfer::transfer_operation(known),
             |operations| {
-                compute::volume_attachment_list::register(leaf, operations);
+                roci_compute::register(leaf, operations);
             },
         )
         .map(|(operations, key)| (known, operations, key))
@@ -295,7 +294,7 @@ fn main() -> ExitCode {
         eprintln!("UsageError: Specify exactly one of --file or --local-file");
         return ExitCode::FAILURE;
     }
-    if let Err(message) = compute::volume_attachment_list::validate(path, &values) {
+    if let Err(message) = roci_compute::validate(path, &values) {
         eprintln!("{message}");
         return ExitCode::FAILURE;
     }
@@ -533,8 +532,8 @@ fn main() -> ExitCode {
     let handler: Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'_>>> =
         if roci_object_storage::owns(canonical) {
             Box::new(ObjectStorageHandler)
-        } else if canonical == "compute volume-attachment list" {
-            Box::new(CustomHandler)
+        } else if roci_compute::owns(canonical) {
+            Box::new(ComputeHandler)
         } else {
             Box::new(GeneratedHandler)
         };

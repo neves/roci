@@ -159,10 +159,10 @@ impl ExecutionHooks for Hooks {
         params: &Values,
         reads: &'a std::collections::HashMap<&str, Operation>,
     ) -> Option<&'a Operation> {
-        crate::compute::volume_attachment_list::instance_lookup(canonical, params, reads)
+        roci_compute::instance_lookup(canonical, params, reads)
     }
     fn set_instance_compartment(&self, params: &mut Values, data: &serde_json::Value) {
-        crate::compute::volume_attachment_list::set_instance_compartment(params, data);
+        roci_compute::set_instance_compartment(params, data);
     }
     fn rover_node_lookup(&self, op: &Operation) -> Option<Operation> {
         crate::rover::add_workload::node_lookup(op)
