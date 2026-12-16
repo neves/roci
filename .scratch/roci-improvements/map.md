@@ -45,7 +45,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 
 | Ticket | Type | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- |
-| [26 — Establish CI timing baselines](issues/26-ci-baseline.md) | Benchmark | None | — | — |
+| [26 — Establish CI timing baselines](issues/26-ci-baseline.md) | Benchmark | None | — [Answer](issues/26-ci-baseline.md#answer) |
 | [27 — Measure dependency-cache effectiveness](issues/27-cache-effectiveness.md) | Benchmark | 26 | — | — |
 | [28 — Optimize coverage tooling installation](issues/28-coverage-install.md) | CI | 26 | — | — |
 | [29 — Separate formatting checks](issues/29-format-job.md) | CI | 26 | — | — |
