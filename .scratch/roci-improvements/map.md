@@ -110,7 +110,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [68 — Establish portable parity subsets](issues/68-portable-parity.md) | Testing | None | — [Answer](issues/68-portable-parity.md#answer) |
 | [69 — Generate release changelog drafts](issues/69-release-notes.md) | Tooling | None | — [Answer](issues/69-release-notes.md#answer) |
 | [70 — Measure build reproducibility](issues/70-reproducibility.md) | Benchmark | None | — [Answer](issues/70-reproducibility.md#answer) |
-| [71 — Make release archives reproducible](issues/71-reproducible-archives.md) | Release engineering | 70 | — | — |
+| [71 — Make release archives reproducible](issues/71-reproducible-archives.md) | Release engineering | 70 | — [Answer](issues/71-reproducible-archives.md#answer) |
 | [72 — Evaluate alternative release optimization profiles](issues/72-release-profiles.md) | Benchmark | 45, 49, 52 | — | — |
 | [73 — Verify interrupted updates and rollback](issues/73-update-recovery.md) | Verification | None | — | — |
 

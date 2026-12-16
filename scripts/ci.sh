@@ -20,6 +20,7 @@ python3 -m unittest discover -s scripts -p 'test_benchmark_builds.py'
 python3 -m unittest discover -s scripts -p 'test_performance_history.py'
 python3 -m unittest discover -s scripts -p 'test_release_notes.py'
 python3 -m unittest discover -s scripts -p 'test_reproducibility.py'
+python3 -m unittest discover -s scripts -p 'test_package_archive.py'
 
 # Compatibility evidence from the single Linux replay below. The report
 # directory is cleared first so an older file can never be reused.

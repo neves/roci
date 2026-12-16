@@ -35,7 +35,14 @@ if [[ "$tag" != "v$version" ]]; then
 fi
 
 mkdir -p dist
-tar -czf "dist/roci-$platform.tar.gz" -C "$build_dir" "$binary" -C "$PWD" data/NOTICE
+# Deterministic packaging (ticket 71): normalized order, ownership,
+# modes and timestamps; see scripts/package_archive.py.
+python3 scripts/package_archive.py \
+    --output "dist/roci-$platform.tar.gz" \
+    --binary "$build_dir/$binary" \
+    --member "$binary" \
+    --notice data/NOTICE \
+    --tag "$tag"
 
 case "$platform" in
     linux-x64) triple=x86_64-unknown-linux-gnu ;;

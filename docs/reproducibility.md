@@ -39,8 +39,25 @@ owners match; member mtimes are the file modification times and the
 gzip header carries the packaging time. Member owner (`root:nogroup`
 here) and modes (`0o770`/`0o660` under this umask) are inherited from
 the packaging environment, so they would differ across runners even
-with identical inputs. Ticket 71 normalizes the packaging layer;
-that does not by itself prove full build reproducibility elsewhere.
+with identical inputs.
+
+## Deterministic packaging (ticket 71)
+
+`scripts/package-release.sh` now packages through
+`scripts/package_archive.py`, which normalizes entry order
+(executable, then `data/NOTICE`), ownership (uid/gid 0, empty names),
+permissions (`0o755`/`0o644`), member timestamps and the gzip header.
+The stable timestamp is `SOURCE_DATE_EPOCH` when set, otherwise the
+release tag's commit time. Identical staged inputs packaged in
+different directories at different times produce byte-identical
+archives; changing one input changes the digest. Archive naming,
+executable mode, the notice and platform member names are unchanged,
+and Python 3 is already required on release runners.
+
+This is packaging determinism only: inherited binary nondeterminism
+on unmeasured targets would still flow into the archive digest.
+Compression uses Python's zlib at level 9; a different zlib version
+could in principle emit a different stream for the same input.
 
 ## Repeat the measurement
 
