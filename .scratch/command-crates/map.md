@@ -1,0 +1,43 @@
+# Command crate migration
+
+[Scope and verification](spec.md)
+
+Start with 01 and 02. A ready-for-agent ticket can be claimed once its blockers are resolved. Work in number order among eligible tickets. Record results under Answer in each ticket and link the answer here on completion.
+
+Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
+
+## Baseline and design
+
+| Ticket | Blocked by |
+| --- | --- |
+| [01 — Benchmark compilation performance](issues/01-baseline.md) | None |
+| [02 — Document crate boundaries](issues/02-boundaries.md) | None |
+
+## Shared CLI engine
+
+| Ticket | Blocked by |
+| --- | --- |
+| [03 — Extract command resolution and argument parsing](issues/03-resolution.md) | 02 |
+| [04 — Extract output and error handling](issues/04-output.md) | 02 |
+| [05 — Extract operation resolution](issues/05-operations.md) | 03 |
+| [06 — Extract request execution](issues/06-execution.md) | 04, 05 |
+| [07 — Introduce command group dispatch](issues/07-dispatch.md) | 06 |
+
+## Object Storage pilot
+
+| Ticket | Blocked by |
+| --- | --- |
+| [08 — Extract Object Storage operations](issues/08-object-operations.md) | 07 |
+| [09 — Extract uploads and multipart transfers](issues/09-uploads.md) | 08 |
+| [10 — Extract bulk operations and sync](issues/10-bulk.md) | 09 |
+| [11 — Measure compilation isolation](issues/11-isolation.md) | 01, 10 |
+
+## Expansion and verification
+
+| Ticket | Blocked by |
+| --- | --- |
+| [12 — Extract Compute commands](issues/12-compute.md) | 11 |
+| [13 — Extract Database commands](issues/13-database.md) | 11 |
+| [14 — Extract Setup commands](issues/14-setup.md) | 11 |
+| [15 — Extract Session commands](issues/15-session.md) | 11 |
+| [16 — Verify workspace architecture and parity](issues/16-verify.md) | 12, 13, 14, 15 |
