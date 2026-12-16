@@ -106,3 +106,16 @@ unchanged: same pinned version, full offline coverage run
 100.00% (19,156 regions / 1,663 functions / 16,221 lines, 0
 missed). Hosted-runner timing of the new cache step itself is not
 yet observed; expected cost is a ~5 MB restore, seconds at most.
+
+## Formatting job (ticket 29, 2026-12-16)
+
+`check.yml` gains a `format` job (checkout + rustfmt component +
+`cargo fmt --all --check` only); triggers, concurrency group, and
+read permissions unchanged, so a formatting failure fails the
+workflow. The linux job and local `scripts/ci.sh` keep their
+formatting check. Previously the first formatting result arrived
+inside the linux verify step, after queue, cache restore, and tool
+preparation (ticket 26 medians: ~4s + 15s + 24s before ci.sh even
+starts); the format job needs only checkout and rustfmt. Locally
+the check itself takes 1.7s clean and 0.8s to report a defect.
+Hosted timing not yet observed (no push in this batch).
