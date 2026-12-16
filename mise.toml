@@ -14,3 +14,10 @@ run = "cargo build --locked --profile fast"
 [tasks.release]
 description = "Build the optimized standalone CLI (target/release/roci, or $CARGO_TARGET_DIR/release/roci); compilation only, no packaging"
 run = "cargo build --locked --release"
+
+[tasks.test]
+description = "Run all workspace tests offline in a loopback-only namespace (Linux; fetch dependencies first with mise run fetch)"
+run = """
+mkdir -p target/tmp
+unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked --workspace'
+"""

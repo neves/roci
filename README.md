@@ -61,7 +61,8 @@ To reuse compiled dependencies across local worktrees, install `sccache` and set
 The offline test runner disables the wrapper to keep compilation inside the traced namespace.
 
 ```sh
-cargo test --locked --workspace
+mise run test   # Linux: every workspace member, offline in a loopback-only namespace
+cargo test --locked --workspace   # direct equivalent without isolation
 cargo test --locked --release --test parity manifest_status -- --nocapture
 cargo test --locked --release --test iam_smoke startup_benchmark -- --ignored --nocapture
 ```
