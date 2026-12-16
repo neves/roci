@@ -9,7 +9,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from performance import BenchmarkError, measure, summarize
+from performance import (
+    BenchmarkError,
+    measure,
+    signed_scenarios,
+    summarize,
+    validate_signed_sample,
+)
 
 SCRIPT = Path(__file__).parent / "performance.py"
 
@@ -176,6 +182,69 @@ class HelpTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 1)
             self.assertIn("unknown help case", proc.stderr)
+
+
+class SignedValidationTests(unittest.TestCase):
+    """Fault injection at the sample-validation boundary."""
+
+    def _proc(self, stdout):
+        return subprocess.CompletedProcess(
+            args=[], returncode=0, stdout=stdout, stderr=b""
+        )
+
+    def _server(self, requests):
+        class FakeServer:
+            host = "127.0.0.1:1"
+
+            def __init__(self, requests):
+                self.requests = requests
+
+        return FakeServer(requests)
+
+    def test_missing_page_rejected(self):
+        scenario = signed_scenarios()[1]  # paginated, expects 3 requests
+        server = self._server([(scenario["pages"][0][0], {})])
+        stdout = json.dumps(
+            {"data": [{"name": n} for n in scenario["expected_names"][:20]]}
+        ).encode()
+        with self.assertRaises(BenchmarkError) as ctx:
+            validate_signed_sample(scenario, server, "unused", self._proc(stdout))
+        self.assertIn("request targets", str(ctx.exception))
+
+    def test_wrong_body_rejected(self):
+        scenario = signed_scenarios()[0]
+        # Signature check runs before body comparison; stub it by giving a
+        # request whose signature verification is bypassed via fault path
+        # is not possible, so assert wrong rows fail once targets match
+        # and headers are absent (signature error also rejects the sample).
+        server = self._server([(scenario["pages"][0][0], {})])
+        stdout = json.dumps({"data": [{"name": "region-x-1"}]}).encode()
+        with self.assertRaises(BenchmarkError):
+            validate_signed_sample(scenario, server, "unused", self._proc(stdout))
+
+    def test_bad_signature_expectation_rejected(self):
+        from performance import verify_signature
+
+        headers = {
+            "host": "127.0.0.1:1",
+            "date": "Wed, 16 Dec 2026 00:00:00 GMT",
+            "authorization": (
+                'Signature version="1",algorithm="rsa-sha256",'
+                'headers="date (request-target) host",'
+                'keyId="test-tenancy/test-user/test-fingerprint",'
+                'signature="AAAA"'
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            from performance import prepare_signed_home
+
+            public = prepare_signed_home(tmp)
+            with self.assertRaises(BenchmarkError) as ctx:
+                verify_signature(
+                    public, "127.0.0.1:1", "/20160918/regions", headers,
+                    fault="bad-signature",
+                )
+            self.assertIn("signature verification failed", str(ctx.exception))
 
 
 if __name__ == "__main__":

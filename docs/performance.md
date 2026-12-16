@@ -59,3 +59,33 @@ Baseline at revision `74b0e8f`, same host/profile as startup above,
 | service `iam --help` | 2,892 | 12.36 ms | 11.81 ms | 8.45–9.94 ms |
 | generated `iam availability-domain list --help` | 2,569 | 10.55 ms | 10.41 ms | 2.31–4.34 ms |
 | custom `compute volume-attachment list --help` | 3,775 | 12.54 ms | 11.90 ms | 4.02–6.35 ms |
+
+## Signed request, pagination and rendering
+
+`performance.py signed` extends the IAM loopback benchmark
+(`tests/iam_smoke.rs`) with deterministic scenarios served by a local
+fixture server; keys and server are prepared outside timed sections and
+each sample is a fresh process. Every request's target sequence is
+checked exactly and its rsa-sha256 signature is cryptographically
+verified with OpenSSL against the temporary key; rendered rows must match
+the fixture before a timing is accepted. This measures user-visible
+latency under controlled local conditions only — no Internet latency, no
+inference about real OCI service performance.
+
+```sh
+python3 scripts/performance.py signed \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 20 --warmups 3
+# Rehearsal: each injected fault must fail the run
+python3 scripts/performance.py signed --binary target/release/roci \
+  --samples 2 --warmups 0 --inject-fault missing-page
+```
+
+Baseline at revision `436ade8`, same host/profile, 20 samples per case,
+two runs:
+
+| Case | Requests | Response bytes | Median run 1 | Median run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| one-page `iam region list` (JSON, 45 rows) | 1 | 1,735 | 18.59 ms | 18.20 ms |
+| paginated `iam user list --all` (JSON, 3×20 rows) | 3 | 2,920 | 53.79 ms | 54.88 ms |
+| one-page `iam region list` (table, 45 rows) | 1 | 1,735 | 11.75 ms | 11.96 ms |

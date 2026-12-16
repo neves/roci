@@ -12,7 +12,10 @@ See docs/performance.md for the procedure and recorded baselines.
 """
 
 import argparse
+import base64
 import hashlib
+import http.server
+import threading
 import json
 import os
 import platform
@@ -312,6 +315,265 @@ def cmd_help(args):
     }
 
 
+REGIONS = [{"key": f"R{i}", "name": f"region-{i}-1"} for i in range(45)]
+USERS = [
+    {"id": f"ocid1.user.oc1..{i}", "name": f"user-{i}"} for i in range(60)
+]
+PAGE_SIZE = 20
+COMPARTMENT = "ocid1.compartment.oc1..benchmark"
+
+
+def signed_scenarios():
+    """Deterministic loopback scenarios: argv builder, pages, expectations.
+
+    Each page is (expected request target, response rows, next-page token).
+    """
+    region_page = [("/20160918/regions", REGIONS, None)]
+    user_pages = []
+    for start in range(0, len(USERS), PAGE_SIZE):
+        token = f"tok{start // PAGE_SIZE + 2}" if start + PAGE_SIZE < len(USERS) else None
+        target = f"/20160918/users?compartmentId={COMPARTMENT}"
+        if start:
+            target += f"&page=tok{start // PAGE_SIZE + 1}"
+        user_pages.append((target, USERS[start:start + PAGE_SIZE], token))
+    return [
+        {
+            "case": "signed one-page iam region list (json)",
+            "argv": ["iam", "region", "list"],
+            "pages": region_page,
+            "rendering": "json",
+            "expected_names": [row["name"] for row in REGIONS],
+        },
+        {
+            "case": "signed paginated iam user list --all (json)",
+            "argv": [
+                "iam", "user", "list",
+                "--compartment-id", COMPARTMENT, "--all",
+            ],
+            "pages": user_pages,
+            "rendering": "json",
+            "expected_names": [row["name"] for row in USERS],
+        },
+        {
+            "case": "signed one-page iam region list (table)",
+            "argv": ["iam", "region", "list", "--output", "table"],
+            "pages": region_page,
+            "rendering": "table",
+            "expected_names": [row["name"] for row in REGIONS],
+        },
+    ]
+
+
+class FixtureServer:
+    """Loopback server serving one scenario's pages in exact order."""
+
+    def __init__(self, fault=None):
+        self.fault = fault
+        self.requests = []  # (target, headers dict)
+        self.pages = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                outer.requests.append((self.path, dict(self.headers)))
+                index = len(outer.requests) - 1
+                if index < len(outer.pages):
+                    _, rows, token = outer.pages[index]
+                else:
+                    rows, token = [], None
+                if outer.fault == "wrong-body":
+                    rows = [{"key": "RX", "name": "region-x-1"}]
+                if outer.fault == "missing-page":
+                    token = None
+                body = json.dumps(rows).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                if token:
+                    self.send_header("opc-next-page", token)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    @property
+    def endpoint(self):
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    @property
+    def host(self):
+        return f"127.0.0.1:{self.server.server_address[1]}"
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def prepare_signed_home(home):
+    """Create temp credentials outside timed sections; return public key."""
+    oci_dir = Path(home) / ".oci"
+    oci_dir.mkdir(parents=True)
+    key = oci_dir / "key.pem"
+    subprocess.run(
+        ["openssl", "genrsa", "-out", str(key), "2048"],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    public = oci_dir / "key.pub.pem"
+    subprocess.run(
+        ["openssl", "rsa", "-in", str(key), "-pubout", "-out", str(public)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    (oci_dir / "config").write_text(
+        "[DEFAULT]\n"
+        "tenancy=test-tenancy\nuser=test-user\n"
+        "fingerprint=test-fingerprint\nregion=us-ashburn-1\n"
+        "key_file=~/.oci/key.pem\n"
+    )
+    for path in (key, oci_dir / "config"):
+        path.chmod(0o600)
+    return public
+
+
+def verify_signature(public_key, host, target, headers, fault=None):
+    """Verify the OCI rsa-sha256 signature over date/target/host."""
+    lowered = {name.lower(): value for name, value in headers.items()}
+    auth = lowered.get("authorization", "")
+    if not auth.startswith("Signature "):
+        raise BenchmarkError(f"missing Signature authorization for {target}")
+    fields = {}
+    for pair in auth[len("Signature "):].split(","):
+        name, _, value = pair.strip().partition("=")
+        fields[name] = value.strip('"')
+    expected = {
+        "version": "1",
+        "algorithm": "rsa-sha256",
+        "headers": "date (request-target) host",
+        "keyId": "test-tenancy/test-user/test-fingerprint",
+    }
+    for name, value in expected.items():
+        if fields.get(name) != value:
+            raise BenchmarkError(f"authorization {name}={fields.get(name)!r} != {value!r}")
+    if lowered.get("host") != host:
+        raise BenchmarkError(f"host header {lowered.get('host')!r} != {host!r}")
+    date = lowered.get("date")
+    if not date:
+        raise BenchmarkError("missing date header")
+    message = f"date: {date}\n(request-target): get {target}\nhost: {host}"
+    if fault == "bad-signature":
+        message += "\n(injected wrong expectation)"
+    try:
+        signature = base64.b64decode(fields["signature"], validate=True)
+    except (KeyError, ValueError) as exc:
+        raise BenchmarkError(f"invalid signature encoding: {exc}")
+    with tempfile.TemporaryDirectory(prefix="roci-bench-sig-") as tmp:
+        sig_path = Path(tmp) / "signature.bin"
+        msg_path = Path(tmp) / "message.txt"
+        sig_path.write_bytes(signature)
+        msg_path.write_text(message)
+        proc = subprocess.run(
+            [
+                "openssl", "dgst", "-sha256", "-verify", str(public_key),
+                "-signature", str(sig_path), str(msg_path),
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+    if proc.returncode != 0:
+        raise BenchmarkError(f"signature verification failed for {target}")
+
+
+def validate_signed_sample(scenario, server, public_key, proc, fault=None):
+    label = scenario["case"]
+    if proc.returncode != 0:
+        raise BenchmarkError(f"{label}: exit {proc.returncode}: {proc.stderr!r}")
+    if proc.stderr:
+        raise BenchmarkError(f"{label}: stderr not empty: {proc.stderr!r}")
+    expected_targets = [page[0] for page in scenario["pages"]]
+    actual_targets = [target for target, _ in server.requests]
+    if actual_targets != expected_targets:
+        raise BenchmarkError(
+            f"{label}: request targets {actual_targets} != {expected_targets}"
+        )
+    for target, headers in server.requests:
+        verify_signature(public_key, server.host, target, headers, fault)
+    stdout = proc.stdout.decode("utf-8", errors="replace")
+    if scenario["rendering"] == "json":
+        try:
+            data = json.loads(stdout)["data"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise BenchmarkError(f"{label}: invalid JSON output: {exc}")
+        names = [row.get("name") for row in data]
+        if names != scenario["expected_names"]:
+            raise BenchmarkError(
+                f"{label}: rendered rows {names[:3]}... != expected "
+                f"{scenario['expected_names'][:3]}... ({len(names)} rows)"
+            )
+    else:
+        for name in scenario["expected_names"]:
+            if name not in stdout:
+                raise BenchmarkError(f"{label}: table output missing {name}")
+
+
+def cmd_signed(args):
+    results = []
+    with tempfile.TemporaryDirectory(prefix="roci-bench-home-") as home:
+        public_key = prepare_signed_home(home)
+        env = isolated_env(home)
+        with FixtureServer(fault=args.inject_fault) as server:
+            for scenario in signed_scenarios():
+                server.pages = scenario["pages"]
+
+                def run_once():
+                    server.requests = []
+                    argv = [
+                        args.binary, *scenario["argv"],
+                        "--endpoint", server.endpoint,
+                    ]
+                    elapsed_ms, proc = run_sample(argv, env, args.timeout)
+                    validate_signed_sample(
+                        scenario, server, public_key, proc,
+                        fault=args.inject_fault,
+                    )
+                    return elapsed_ms
+
+                for _ in range(args.warmups):
+                    run_once()
+                raw = [run_once() for _ in range(args.samples)]
+                response_bytes = sum(
+                    len(json.dumps(page[1]).encode())
+                    for page in scenario["pages"]
+                )
+                results.append({
+                    "case": scenario["case"],
+                    "argv": scenario["argv"],
+                    "rendering": scenario["rendering"],
+                    "request_count": len(scenario["pages"]),
+                    "response_bytes": response_bytes,
+                    "samples_ms": raw,
+                    "summary": summarize(raw),
+                })
+    return {
+        "schema": SCHEMA,
+        "benchmark": "signed-request",
+        "workload": "signed loopback request, pagination and rendering "
+                    "(no Internet latency; not real OCI performance)",
+        "binary": binary_context(args.binary, args.profile, args.revision),
+        "host": host_context(),
+        "cache_state": "warm OS page cache after build and warm-ups; "
+                       "keys and server prepared outside timed sections",
+        "warmups": args.warmups,
+        "timeout_s": args.timeout,
+        "cases": results,
+    }
+
+
 def add_common(parser):
     parser.add_argument("--binary", required=True, help="path to the roci executable")
     parser.add_argument("--profile", default="release", help="build profile label")
@@ -338,6 +600,18 @@ def main(argv=None):
         "--case", default=None, help="run only the named help case"
     )
     help_parser.set_defaults(func=cmd_help)
+
+    signed = sub.add_parser(
+        "signed", help="signed loopback request/pagination/rendering latency"
+    )
+    add_common(signed)
+    signed.add_argument(
+        "--inject-fault",
+        choices=["bad-signature", "missing-page", "wrong-body"],
+        default=None,
+        help="rehearsal only: corrupt one expectation; the run must fail",
+    )
+    signed.set_defaults(func=cmd_signed)
 
     args = parser.parse_args(argv)
     try:
