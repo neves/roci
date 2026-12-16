@@ -1,22 +1,22 @@
 use std::collections::VecDeque;
 
-use crate::operation::Operation;
-use crate::output::StdoutError;
-use crate::parameters::Values;
+use roci_cli_engine::operation::Operation;
+use roci_cli_engine::output::StdoutError;
+use roci_cli_engine::parameters::Values;
 
 /// Source and destination customer-encryption keys for an object copy,
 /// applied as headers on the signed copy request.
 #[derive(Default)]
 pub struct CopyEncryption {
-    destination: Option<crate::download::CustomerKey>,
-    source: Option<crate::download::CustomerKey>,
+    destination: Option<roci_cli_engine::download::CustomerKey>,
+    source: Option<roci_cli_engine::download::CustomerKey>,
 }
 
 impl CopyEncryption {
-    pub fn load(args: &Values) -> crate::Result<Self> {
+    pub fn load(args: &Values) -> roci_cli_engine::Result<Self> {
         let key = |name| {
             args.get(name)
-                .map(|values| crate::download::CustomerKey::load_compatible(&values[0]))
+                .map(|values| roci_cli_engine::download::CustomerKey::load_compatible(&values[0]))
                 .transpose()
         };
         Ok(Self {
@@ -79,7 +79,9 @@ pub fn bind_namespace(
         .pop_front()
         .expect("bind_namespace called for a queued lookup");
     let Some(namespace) = data.as_str().filter(|namespace| !namespace.is_empty()) else {
-        return Err(crate::namespace::missing_namespace(command, parameter));
+        return Err(roci_cli_engine::namespace::missing_namespace(
+            command, parameter,
+        ));
     };
     params.insert(parameter.into(), vec![namespace.to_owned()]);
     if !queue.is_empty() {
@@ -127,7 +129,7 @@ impl Copy {
         operation: &Operation,
         args: &Values,
         params: &mut Values,
-    ) -> crate::Result<Option<(Self, Option<Vec<u8>>)>> {
+    ) -> roci_cli_engine::Result<Option<(Self, Option<Vec<u8>>)>> {
         if !Self::is_copy(operation) {
             return Ok(None);
         }
@@ -165,7 +167,7 @@ impl Copy {
         &mut self,
         operation: &Operation,
         params: &mut Values,
-    ) -> crate::Result<Option<Vec<u8>>> {
+    ) -> roci_cli_engine::Result<Option<Vec<u8>>> {
         if !params.contains_key("destination_region") {
             let region = self
                 .default_region
@@ -180,9 +182,9 @@ impl Copy {
         &mut self,
         operation: &Operation,
         params: &Values,
-    ) -> crate::Result<Option<Vec<u8>>> {
+    ) -> roci_cli_engine::Result<Option<Vec<u8>>> {
         self.encryption = CopyEncryption::load(params)?;
-        Ok(crate::body::serialize(operation, params)?.map(String::into_bytes))
+        Ok(roci_cli_engine::body::serialize(operation, params)?.map(String::into_bytes))
     }
 
     pub fn apply_encryption(&self, request: ureq::Request) -> ureq::Request {
@@ -202,7 +204,7 @@ mod tests {
     }
 
     fn copy_operation() -> Operation {
-        crate::operation::generated("os object copy").unwrap()
+        roci_cli_engine::operation::generated("os object copy").unwrap()
     }
 
     #[test]

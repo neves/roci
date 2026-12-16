@@ -949,6 +949,7 @@ dependencies = [
  "ring",
  "roci-cli-engine",
  "roci-command-data",
+ "roci-object-storage",
  "roci-oci-core",
  "rpassword",
  "rsa",
@@ -996,6 +997,17 @@ name = "roci-command-data"
 version = "0.1.0"
 dependencies = [
  "lz4_flex",
+]
+
+[[package]]
+name = "roci-object-storage"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "roci-cli-engine",
+ "roci-oci-core",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

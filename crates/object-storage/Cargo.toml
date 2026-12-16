@@ -1,0 +1,12 @@
+[package]
+name = "roci-object-storage"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+roci-cli-engine = { path = "../cli-engine" }
+roci-oci-core = { path = "../oci-core" }
+chrono = { version = "0.4.42", default-features = false, features = ["std"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = { version = "2.12", default-features = false, features = ["tls"] }

@@ -1,7 +1,10 @@
 //! Temporary execution adapter: service preflight and response decisions
 //! stay with their current owners while the shared request path runs in
-//! the CLI engine. Each hook is retired as its command group migrates
-//! (tickets 08-15); when the last hook moves, this file goes away.
+//! the CLI engine. Object Storage copy/head/restore hooks delegate to
+//! `roci-object-storage` (ticket 08); transfer hooks stay with the
+//! executable until tickets 09-10. Each remaining hook is retired as its
+//! command group migrates (tickets 09-15); when the last hook moves, this
+//! file goes away.
 
 pub use roci_cli_engine::client::{backoff, can_retry, durations};
 
@@ -16,16 +19,16 @@ use crate::Result;
 struct Hooks;
 
 impl ExecutionHooks for Hooks {
-    type Copy = crate::object_storage::copy::Copy;
+    type Copy = roci_object_storage::copy::Copy;
     type Listing = crate::database::listing::Listing;
     type Preflight = crate::database::patch::Preflight;
     type Cache = crate::functions::EndpointCache;
 
     fn is_copy(&self, op: &Operation) -> bool {
-        crate::object_storage::copy::Copy::is_copy(op)
+        roci_object_storage::copy::Copy::is_copy(op)
     }
     fn validate_copy(&self, op: &Operation, args: &Values) -> Result<()> {
-        crate::object_storage::copy::Copy::validate(op, args).map_err(Into::into)
+        roci_object_storage::copy::Copy::validate(op, args).map_err(Into::into)
     }
     fn copy_start(
         &self,
@@ -33,7 +36,7 @@ impl ExecutionHooks for Hooks {
         args: &Values,
         params: &mut Values,
     ) -> CopyStart<Self::Copy> {
-        crate::object_storage::copy::Copy::start(op, args, params)
+        roci_object_storage::copy::Copy::start(op, args, params)
     }
     fn copy_set_default_region(&self, copy: &mut Self::Copy, region: Option<String>) {
         copy.set_default_region(region);
@@ -56,7 +59,7 @@ impl ExecutionHooks for Hooks {
         copy: bool,
         params: &Values,
     ) -> std::collections::VecDeque<&'static str> {
-        crate::object_storage::copy::namespace_parameters(op, namespace, copy, params)
+        roci_object_storage::copy::namespace_parameters(op, namespace, copy, params)
     }
     fn bind_namespace(
         &self,
@@ -65,10 +68,10 @@ impl ExecutionHooks for Hooks {
         data: &serde_json::Value,
         command: &str,
     ) -> Result<NamespaceBind> {
-        crate::object_storage::copy::bind_namespace(params, queue, data, command)
+        roci_object_storage::copy::bind_namespace(params, queue, data, command)
             .map(|bind| match bind {
-                crate::object_storage::copy::Bind::Pending => NamespaceBind::Pending,
-                crate::object_storage::copy::Bind::Resolved(source) => {
+                roci_object_storage::copy::Bind::Pending => NamespaceBind::Pending,
+                roci_object_storage::copy::Bind::Resolved(source) => {
                     NamespaceBind::Resolved(source)
                 }
             })
@@ -107,11 +110,10 @@ impl ExecutionHooks for Hooks {
         args: &Values,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<String> {
-        crate::object_storage::restore_status(state, time_of_archival, args, now)
-            .map_err(Into::into)
+        roci_object_storage::restore_status(state, time_of_archival, args, now).map_err(Into::into)
     }
     fn head_metadata(&self, response: &ureq::Response) -> serde_json::Value {
-        crate::object_storage::head_metadata(response)
+        roci_object_storage::head_metadata(response)
     }
     fn listing_start(
         &self,

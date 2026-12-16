@@ -110,6 +110,26 @@ impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for GeneratedHandler {
     }
 }
 
+/// Object Storage operations migrated to `roci-object-storage`
+/// (ticket 08): copy, head, restore and restore-status. They execute
+/// through the existing shared client path, whose copy/head/restore
+/// hooks delegate to the group crate; transfer leaves keep their
+/// existing owner until tickets 09-10.
+struct ObjectStorageHandler;
+
+impl roci_cli_engine::dispatch::Handler<Invocation<'_>> for ObjectStorageHandler {
+    fn handle(&self, invocation: Invocation<'_>) -> Result<()> {
+        client::execute(
+            invocation.op,
+            invocation.operations,
+            invocation.options,
+            invocation.values,
+            invocation.display,
+            invocation.path,
+        )
+    }
+}
+
 /// Custom-registered commands (today: Compute volume-attachment list,
 /// whose operation is registered by its owner in ticket 05) dispatch
 /// through the same engine path until the Compute group crate lands.
@@ -514,7 +534,9 @@ fn main() -> ExitCode {
     let canonical = leaf.expect("resolved leaf");
     let mut registry = roci_cli_engine::dispatch::Registry::new();
     let handler: Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'_>>> =
-        if canonical == "compute volume-attachment list" {
+        if roci_object_storage::owns(canonical) {
+            Box::new(ObjectStorageHandler)
+        } else if canonical == "compute volume-attachment list" {
             Box::new(CustomHandler)
         } else {
             Box::new(GeneratedHandler)
