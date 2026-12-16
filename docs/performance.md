@@ -323,3 +323,66 @@ keeps the edit cycle near a second. The disposable work directory
 (~1.9 GiB after this run) is kept for inspection and `--skip-clean`
 reuse; delete `target/benchmark-compilation/` to reclaim disk, or pass
 `--remove-work-after`.
+
+## History
+
+`scripts/performance_history.py` stores benchmark output so comparable
+samples can be retrieved over time. Each imported measurement becomes one
+immutable, versioned record (schema 1) with metric, unit, direction
+(`lower-is-better` latency/size/memory, `higher-is-better` throughput),
+workload, revision, timestamp, environment, profile, sample count and the
+raw values; summary statistics are always recomputed from the raw values
+on retrieval, never trusted from the source document. The startup
+benchmark was the first family imported; the same format covers
+command-resolution, signed-request, peak-memory, upload/download latency
+and throughput, binary size (absent platforms are skipped, never stored
+as zero; an empty payload's missing throughput rate likewise), and
+compilation (the JSON-lines output of `benchmark-builds.py`, which needs
+`--revision` because it carries none). Future families can either add a
+metric to the registry in the script or emit schema-1 records directly:
+unregistered metrics are accepted with their declared unit and direction,
+while a registered metric arriving with an incompatible unit or
+direction (milliseconds vs seconds, say) is rejected, as are malformed
+records (empty/non-finite/negative samples, a sample count that disagrees
+with the raw values, a timezone-less timestamp, unknown fields).
+
+```sh
+python3 scripts/performance.py startup \
+  --binary target/release/roci --profile release \
+  --revision "$(git rev-parse --short HEAD)" --samples 50 --warmups 5 \
+  > target/startup.json
+python3 scripts/performance_history.py import target/startup.json
+python3 scripts/performance_history.py list --metric startup.latency
+python3 scripts/performance_history.py series --metric startup.latency
+python3 scripts/performance_history.py show <run-id>
+python3 scripts/performance_history.py verify
+```
+
+The history directory defaults to `target/performance-history/`
+(`--history` overrides) and holds one write-once artifact per run under
+`runs/<run-id>.json` (read-only files) plus a derived `index.json`.
+Run identity is content-addressed — a digest of metric, unit, direction,
+workload, revision, profile, environment and raw values, excluding the
+timestamp and source path — so retrying an import of the same benchmark
+output is an idempotent no-op that keeps the first timestamp, while an
+explicit `--run-id` (single-record imports, e.g. to keep a distinct run
+whose integer values happen to repeat) that collides with different
+content is an error, never an overwrite. The index is rebuilt from the
+artifacts on every import and on demand with `reindex`, so a crash
+between artifact and index writes, or a lost/corrupt index, heals
+without ambiguity; `verify` checks index/artifact consistency and
+hashes.
+
+Records are only combined into one series when they are compatible: same
+metric, unit, direction, workload and profile, and the same platform
+(environment system + machine). Use `--environment-label` at import time
+to distinguish runner pools of the same platform; the label is part of
+comparability. Incomparable records remain stored and individually
+retrievable (`list`, `show`) and appear as separate series, never merged.
+
+Retention: the tool never modifies or deletes artifacts. Records are
+small JSON documents, so keep the whole history — as a CI artifact, a
+committed directory, or an archived tarball. To prune, delete whole
+artifact files and run `reindex`; never edit an artifact in place.
+No regression thresholds are defined here; detection builds on this
+history separately.
