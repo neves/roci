@@ -90,3 +90,17 @@ CI runs these as the dedicated `dependencies` job in
 manifest, lockfile, `deny.toml`, and script changes). Each category
 is labelled and summarized independently; one failure neither hides
 nor is hidden by another, and exception approvals stay outside CI.
+
+## GitHub Action pins
+
+External actions in `.github/workflows/check.yml` are pinned to full
+40-character commit SHAs with a trailing version comment (for example
+`actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4`).
+Pinning records the exact reviewed code; the comment records which
+release it came from. Updating a pin is a reviewed change: resolve the
+new release tag against its upstream repository
+(`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, dereferencing
+annotated tags to the commit), confirm the commit is the intended
+release, replace SHA and comment together, and run
+`scripts/check-action-pins.py .github/workflows/check.yml`. Never move
+a pin to a newer major version silently in an unrelated change.
