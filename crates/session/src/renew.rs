@@ -1,6 +1,6 @@
 //! Reauthentication is a separate action. Never retry the interrupted operation.
 use crate::Result;
-use roci::session::{
+use crate::{
     login::{Login, Session},
     reauthenticate_region,
     store::valid_profile,
@@ -31,7 +31,7 @@ fn prompt(text: &str) -> Option<String> {
 
 fn passphrase() -> Result<(Option<Zeroizing<String>>, bool)> {
     let secret = |msg| {
-        crate::input::secret(msg)
+        roci_cli_engine::input::secret(msg)
             .map(Zeroizing::new)
             .map_err(|_| "Abort: ")
     };
@@ -46,7 +46,7 @@ fn passphrase() -> Result<(Option<Zeroizing<String>>, bool)> {
         if first.as_str() == "N/A" {
             return Ok((None, false));
         }
-        let remember = roci::session::confirm(
+        let remember = crate::confirm(
             "Do you want to write your passphrase to the config file? (If not, you will need to enter it when prompted each time you run an oci command)",
             false,
             &mut prompt,
@@ -72,7 +72,7 @@ fn launch(url: &str) -> bool {
         .is_ok()
 }
 
-pub(crate) fn complete_login(login: Login) -> Result<Session> {
+pub fn complete_login(login: Login) -> Result<Session> {
     if launch(login.url.as_str()) {
         println!("    Please switch to newly opened browser window to log in!");
         println!("    You can also open the following URL in a web browser window to continue:");
@@ -97,7 +97,7 @@ pub fn run(config: &Path, profile: &str, region: Option<&str>, protected: bool) 
     let login = Login::start(&region, 8181)?;
     complete_login(login).and_then(|session| {
         let (pass, remember) = if protected { passphrase()? } else { (None, false) };
-        crate::config::expand("~/.oci/sessions").and_then(|root| {
+        roci_cli_engine::config::expand("~/.oci/sessions").and_then(|root| {
             session.persist(config, &root, profile, pass.as_ref().map(|s| s.as_str()), remember).map_err(Into::into)
         }).map(|_| {
             let path = config.display();

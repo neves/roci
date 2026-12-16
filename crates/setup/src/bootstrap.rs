@@ -27,12 +27,10 @@ pub struct BootstrapSession {
 }
 
 /// Why starting browser login failed, preserving bootstrap's reporting:
-/// invalid region and other start failures are stdout diagnostics,
-/// completion failures propagate as-is.
+/// invalid region and other start failures are stdout diagnostics.
 pub enum LoginFailure {
     InvalidRegion,
     Stdout(String),
-    Other(Box<dyn std::error::Error>),
 }
 
 /// A started browser login, completed after bootstrap has built its
@@ -339,7 +337,6 @@ pub fn run(
             .into());
         }
         Err(LoginFailure::Stdout(error)) => return Err(StdoutError(error).into()),
-        Err(LoginFailure::Other(error)) => return Err(error),
     };
     let explicit = opts.endpoint.as_deref();
     let timeouts = client::durations(opts.connect, opts.read)?;

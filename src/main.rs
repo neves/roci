@@ -29,7 +29,6 @@ mod waiter;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod release;
-mod renew;
 
 use std::{env, process::ExitCode};
 
@@ -126,12 +125,14 @@ struct PendingBootstrapLogin(roci::session::login::Login);
 
 impl roci_setup::bootstrap::PendingLogin for PendingBootstrapLogin {
     fn finish(self: Box<Self>) -> roci_setup::Result<roci_setup::bootstrap::BootstrapSession> {
-        renew::complete_login(self.0).map(|session| roci_setup::bootstrap::BootstrapSession {
-            region: session.region,
-            key: session.key,
-            tenant: session.tenant,
-            user: session.user,
-            token: session.token,
+        roci_session::renew::complete_login(self.0).map(|session| {
+            roci_setup::bootstrap::BootstrapSession {
+                region: session.region,
+                key: session.key,
+                tenant: session.tenant,
+                user: session.user,
+                token: session.token,
+            }
         })
     }
 }
@@ -573,7 +574,9 @@ fn main() -> ExitCode {
     );
     match dispatched.expect("registered handler") {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) if error.is::<renew::Declined>() || error.is::<output::SilentError>() => {
+        Err(error)
+            if error.is::<roci_session::renew::Declined>() || error.is::<output::SilentError>() =>
+        {
             ExitCode::FAILURE
         }
         Err(error) if error.is::<output::StdoutError>() => {

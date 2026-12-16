@@ -222,7 +222,7 @@ impl ExecutionHooks for Hooks {
         region: Option<&str>,
         has_pass_phrase: bool,
     ) -> Result<()> {
-        crate::renew::run(config_path, profile, region, has_pass_phrase)
+        roci_session::renew::run(config_path, profile, region, has_pass_phrase)
     }
 }
 

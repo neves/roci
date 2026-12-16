@@ -39,5 +39,5 @@ Ticket 11 gates the four independent command groups. Ticket 16 joins all four.
 | [12 — Extract Compute commands](issues/12-compute.md) | 11 | — [Answer](issues/12-compute.md#answer)
 | [13 — Extract Database commands](issues/13-database.md) | 11 | — [Answer](issues/13-database.md#answer)
 | [14 — Extract Setup commands](issues/14-setup.md) | 11 | — [Answer](issues/14-setup.md#answer)
-| [15 — Extract Session commands](issues/15-session.md) | 11 |
+| [15 — Extract Session commands](issues/15-session.md) | 11 | — [Answer](issues/15-session.md#answer)
 | [16 — Verify workspace architecture and parity](issues/16-verify.md) | 12, 13, 14, 15 |

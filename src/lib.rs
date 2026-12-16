@@ -1,2 +1,2 @@
 pub mod federation;
-pub mod session;
+pub use roci_session as session;

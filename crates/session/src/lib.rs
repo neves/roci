@@ -1,13 +1,24 @@
-//! Interactive session authentication using the pinned CLI's region catalog.
+//! Session commands: browser login, credential persistence and
+//! reauthentication, independently buildable and testable. Depends on
+//! the CLI engine and OCI core, never on sibling groups. The
+//! executable re-exports this crate as `roci::session` for existing
+//! library callers.
 
 pub mod login;
+pub mod renew;
 pub mod store;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub use roci_oci_core::session::session_key;
 
 pub use roci_cli_engine::input::Prompt;
 
-pub fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result<bool, String> {
+pub fn confirm(
+    question: &str,
+    default: bool,
+    prompt: &mut Prompt<'_>,
+) -> std::result::Result<bool, String> {
     roci_cli_engine::input::confirm_prompt(question, default, prompt)
 }
 
@@ -15,7 +26,7 @@ pub fn confirm(question: &str, default: bool, prompt: &mut Prompt<'_>) -> Result
 pub fn reauthenticate_region(
     explicit: Option<&str>,
     prompt: &mut Prompt<'_>,
-) -> Result<Option<String>, String> {
+) -> std::result::Result<Option<String>, String> {
     if !confirm(
         "Do you want to re-authenticate your CLI session profile?",
         true,
@@ -32,14 +43,14 @@ pub fn reauthenticate_region(
 pub fn prompt_region(
     prompt: &mut Prompt<'_>,
     external: impl Fn(&str) -> bool,
-) -> Result<String, String> {
+) -> std::result::Result<String, String> {
     roci_cli_engine::input::prompt_region(prompt, external)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn select(answers: &[&str]) -> (Result<Option<String>, String>, String) {
+    fn select(answers: &[&str]) -> (std::result::Result<Option<String>, String>, String) {
         let mut lines = answers.iter();
         let mut text = String::new();
         let result = reauthenticate_region(None, &mut |prompt| {

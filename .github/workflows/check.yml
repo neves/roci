@@ -77,6 +77,6 @@ jobs:
       - name: Verify download replacement
         run: cargo test --locked --offline --release --test download download_replaces_existing_file_without_prompting -- --exact
       - name: Verify session storage
-        run: cargo test --locked --offline --release --lib session::store::tests
+        run: cargo test --locked --offline --release -p roci-session --lib store::tests
       - name: Verify platform permission behavior
         run: cargo test --locked --offline --release --test config platform_permission_warnings -- --exact
