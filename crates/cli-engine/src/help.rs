@@ -10,7 +10,7 @@ fn load(bytes: &[u8]) -> HashMap<String, String> {
 
 pub fn lookup(path: &str) -> Option<String> {
     if path.is_empty() {
-        let data = include_bytes!("../data/root.zlib");
+        let data = include_bytes!("../../../data/root.zlib");
         return Some(
             String::from_utf8(miniz_oxide::inflate::decompress_to_vec_zlib(data).unwrap()).unwrap(),
         );
@@ -28,7 +28,7 @@ mod tests {
     #[test]
     fn help_covers_the_entire_inventory() {
         let mut remaining: std::collections::HashSet<_> =
-            include_str!("../data/commands.txt").lines().collect();
+            include_str!("../../../data/commands.txt").lines().collect();
         for (name, bytes) in SERVICES {
             let records = load(bytes);
             assert!(records.contains_key(*name));

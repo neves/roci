@@ -947,6 +947,7 @@ dependencies = [
  "rand",
  "rcgen",
  "ring",
+ "roci-cli-engine",
  "roci-command-data",
  "roci-oci-core",
  "rpassword",
@@ -961,6 +962,24 @@ dependencies = [
  "url",
  "uuid",
  "x509-cert",
+ "zeroize",
+]
+
+[[package]]
+name = "roci-cli-engine"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "miniz_oxide",
+ "roci-command-data",
+ "roci-oci-core",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "shlex",
+ "tempfile",
+ "url",
  "zeroize",
 ]
 

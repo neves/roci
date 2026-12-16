@@ -15,78 +15,19 @@ use x509_cert::{
     Certificate,
 };
 
-#[derive(Default)]
-pub struct Settings {
-    module: Option<String>,
-    key_id: Option<String>,
-    slot: Option<String>,
-    label: Option<String>,
-    serial: Option<String>,
-    key_override: Option<String>,
-}
+pub use roci_cli_engine::pkcs11::{Selector, Settings};
 
-impl Settings {
-    pub fn from_rc(rc: &crate::rc::RcFile) -> Self {
-        let get = |name: &str| {
-            env::var(format!("OCI_CLI_PKCS11_{}", name.to_ascii_uppercase()))
-                .ok()
-                .or_else(|| rc.setting(&format!("pkcs11_{name}")).map(str::to_owned))
-                .map(|s| s.trim().to_owned())
-                .filter(|s| !s.is_empty())
-        };
-        Self {
-            module: get("module_path"),
-            key_id: get("key_id"),
-            slot: get("slot_label"),
-            label: get("token_label"),
-            serial: get("token_serial"),
-            key_override: get("key_id_override"),
-        }
-    }
-
-    fn select(&self) -> Result<Selector> {
-        if let Some(label) = &self.slot {
-            if self.key_id.is_some() {
-                eprintln!("WARNING: pkcs11_slot_label and pkcs11_key_id cannot both be provided. Using pkcs11_slot_label.");
+fn selector_attr(selector: &Selector, private: bool) -> A {
+    match selector {
+        Selector::Id(id) => A::Id(vec![*id]),
+        Selector::Label(name) => A::Label(
+            if private {
+                format!("{name} key")
+            } else {
+                name.clone()
             }
-            return Ok(
-                match label.to_ascii_uppercase().replace(['_', '-'], " ").as_str() {
-                    "PIV" | "PIV AUTH" | "9A" => Selector::Id(1),
-                    "CARD" | "CARD AUTH" | "9E" => Selector::Id(4),
-                    _ => Selector::Label(label.clone()),
-                },
-            );
-        }
-        let raw = self.key_id.as_deref().unwrap_or("1").to_ascii_lowercase();
-        let parsed = match raw.strip_prefix("0x") {
-            Some(hex) => u32::from_str_radix(hex, 16),
-            None => raw.parse(),
-        };
-        let id = parsed.map_err(|_| "PKCS#11 key ID must be a non-negative integer")?;
-        u8::try_from(id.max(1))
-            .map(Selector::Id)
-            .map_err(|_| "Unsupported PKCS#11 key ID: object IDs must fit in one byte".into())
-    }
-}
-
-#[derive(Debug, PartialEq)]
-enum Selector {
-    Id(u8),
-    Label(String),
-}
-impl Selector {
-    fn attr(&self, private: bool) -> A {
-        match self {
-            Self::Id(id) => A::Id(vec![*id]),
-            Self::Label(name) => A::Label(
-                if private {
-                    format!("{name} key")
-                } else {
-                    name.clone()
-                }
-                .into_bytes(),
-            ),
-        }
+            .into_bytes(),
+        ),
     }
 }
 
@@ -223,8 +164,16 @@ pub fn open(settings: Settings, values: &HashMap<String, String>) -> Result<(Str
         crate::input::secret,
     )?;
     let session = login(&settings, pin)?;
-    let key = locate(&session, ObjectClass::PRIVATE_KEY, selector.attr(true))?;
-    let cert = locate(&session, ObjectClass::CERTIFICATE, selector.attr(false))?;
+    let key = locate(
+        &session,
+        ObjectClass::PRIVATE_KEY,
+        selector_attr(&selector, true),
+    )?;
+    let cert = locate(
+        &session,
+        ObjectClass::CERTIFICATE,
+        selector_attr(&selector, false),
+    )?;
     let attrs = session
         .get_attributes(cert, &[AttributeType::Value])
         .map_err(Box::<dyn std::error::Error>::from);
@@ -276,10 +225,16 @@ fn identifiers_are_single_bytes_and_piv_labels_map_to_slots() {
         slot: Some("9E".into()),
         ..Default::default()
     };
-    assert_eq!(both.select().unwrap().attr(true), A::Id(vec![4]));
+    assert_eq!(selector_attr(&both.select().unwrap(), true), A::Id(vec![4]));
     let selector = Selector::Label("example".into());
-    assert_eq!(selector.attr(true), A::Label(b"example key".to_vec()));
-    assert_eq!(selector.attr(false), A::Label(b"example".to_vec()));
+    assert_eq!(
+        selector_attr(&selector, true),
+        A::Label(b"example key".to_vec())
+    );
+    assert_eq!(
+        selector_attr(&selector, false),
+        A::Label(b"example".to_vec())
+    );
     assert!(fingerprint(b"bad").is_err());
 }
 

@@ -7,13 +7,11 @@ mod config;
 mod data_flow;
 mod data_integration;
 mod database;
-mod datetime;
 mod download;
 mod endpoint;
 mod firewall;
 mod functions;
 mod global_options;
-mod help;
 mod index;
 mod input;
 mod instance;
@@ -114,7 +112,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if let Some(info) = invocation.info {
-        return info.run();
+        return release::run(info);
     }
     let mut rc = rc::RcFile::load(invocation.rc_file.clone());
     if let Some(profile) = rc.select(invocation.profile.clone()) {
@@ -137,7 +135,14 @@ fn main() -> ExitCode {
         {
             return ExitCode::SUCCESS;
         }
-        values = match parameters::parse(path, display, &rc, args.by_ref(), invocation.help) {
+        values = match parameters::parse(
+            path,
+            display,
+            &rc,
+            args.by_ref(),
+            invocation.help,
+            object_storage::is_transfer(path),
+        ) {
             Ok(values) => values,
             Err(parameters::Failure::Missing(message))
                 if parameters::image_transfer(path)

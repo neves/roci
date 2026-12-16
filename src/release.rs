@@ -1,49 +1,45 @@
 use crate::{Result, REFERENCE_VERSION};
 use std::{process::ExitCode, time::Duration};
 
-pub enum Info {
-    Latest,
-    Notes,
-}
-impl Info {
-    pub fn run(self) -> ExitCode {
-        let url = match self {
-            Self::Latest => "https://pypi.org/pypi/oci-cli/json",
-            Self::Notes => "https://raw.githubusercontent.com/oracle/oci-cli/master/CHANGELOG.rst",
-        };
-        self.request(url)
-    }
+pub use roci_cli_engine::parser::Info;
 
-    fn request(self, url: &str) -> ExitCode {
-        let text = match fetch(url, None) {
-            Ok(text) => text,
-            Err(err) => {
-                let (source, code) = match self {
-                    Self::Latest => ("Pypi", 2),
-                    Self::Notes => ("Github", 0),
-                };
-                println!("Unable to access {source}. {err}");
-                return ExitCode::from(code);
+pub fn run(info: Info) -> ExitCode {
+    let url = match info {
+        Info::Latest => "https://pypi.org/pypi/oci-cli/json",
+        Info::Notes => "https://raw.githubusercontent.com/oracle/oci-cli/master/CHANGELOG.rst",
+    };
+    request(info, url)
+}
+
+fn request(info: Info, url: &str) -> ExitCode {
+    let text = match fetch(url, None) {
+        Ok(text) => text,
+        Err(err) => {
+            let (source, code) = match info {
+                Info::Latest => ("Pypi", 2),
+                Info::Notes => ("Github", 0),
+            };
+            println!("Unable to access {source}. {err}");
+            return ExitCode::from(code);
+        }
+    };
+    match info {
+        Info::Latest => match latest(&text) {
+            Ok((output, status)) => {
+                print!("{output}");
+                ExitCode::from(status)
             }
-        };
-        match self {
-            Self::Latest => match latest(&text) {
-                Ok((output, status)) => {
-                    print!("{output}");
-                    ExitCode::from(status)
-                }
-                Err(e) => {
-                    println!("Unexpected Error. {e}");
-                    ExitCode::from(2)
-                }
-            },
-            Self::Notes => {
-                match notes(&text) {
-                    Ok(output) => print!("{output}"),
-                    Err(err) => eprintln!("{err}"),
-                }
-                ExitCode::SUCCESS
+            Err(e) => {
+                println!("Unexpected Error. {e}");
+                ExitCode::from(2)
             }
+        },
+        Info::Notes => {
+            match notes(&text) {
+                Ok(output) => print!("{output}"),
+                Err(err) => eprintln!("{err}"),
+            }
+            ExitCode::SUCCESS
         }
     }
 }
@@ -168,9 +164,9 @@ mod tests {
             (Info::Latest, 2),
             (Info::Latest, 0),
         ] {
-            assert_eq!(kind.request(&url), ExitCode::from(code));
+            assert_eq!(request(kind, &url), ExitCode::from(code));
         }
         handle.join().unwrap();
-        assert_eq!(Info::Notes.request(&url), ExitCode::SUCCESS);
+        assert_eq!(request(Info::Notes, &url), ExitCode::SUCCESS);
     }
 }

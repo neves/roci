@@ -1,0 +1,21 @@
+[package]
+name = "roci-cli-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+roci-command-data = { path = "../command-data" }
+roci-oci-core = { path = "../oci-core" }
+chrono = { version = "0.4.42", default-features = false, features = ["std"] }
+miniz_oxide = "0.8"
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+shlex = "2.0.1"
+url = "2"
+zeroize = "1"
+
+[dev-dependencies]
+base64 = "0.22"
+tempfile = "3"

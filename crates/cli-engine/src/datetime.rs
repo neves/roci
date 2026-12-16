@@ -38,7 +38,7 @@ pub fn convert(value: &str) -> Result<String, String> {
     let dt = date.ok_or_else(|| {
         format!(
             "Value {value} is not {reason}. {}\n    ",
-            include_str!("../data/datetime.txt")
+            include_str!("../../../data/datetime.txt")
         )
     })?;
     Ok(dt.to_rfc3339_opts(SecondsFormat::Micros, true))

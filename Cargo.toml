@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/command-data", "crates/oci-core"]
+members = [".", "crates/cli-engine", "crates/command-data", "crates/oci-core"]
 default-members = ["."]
 resolver = "2"
 
@@ -15,6 +15,7 @@ lto = "thin"
 panic = "abort"
 
 [dependencies]
+roci-cli-engine = { path = "crates/cli-engine" }
 roci-command-data = { path = "crates/command-data" }
 roci-oci-core = { path = "crates/oci-core" }
 tiny_http = "0.12"
