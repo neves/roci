@@ -48,3 +48,14 @@ run = "cargo fmt --all -- --check"
 [tasks.lint]
 description = "Run Clippy with the CI policy (locked, workspace, all targets, warnings denied)"
 run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
+
+[tasks.fetch]
+description = "Fetch locked host dependencies (online) so later builds/tests can run offline; rerun after toolchain or lockfile changes"
+run = """
+host=$(rustc -vV | sed -n 's/^host: //p')
+if [ -z "$host" ]; then
+  echo "could not determine host triple from rustc -vV" >&2
+  exit 1
+fi
+cargo fetch --locked --target "$host"
+"""

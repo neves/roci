@@ -16,7 +16,7 @@ The 80 tickets below follow the approved dependency order. Ticket files carry th
 | [04 — Add workspace testing](issues/04-workspace-tests.md) | Tooling | 01 | — [Answer](issues/04-workspace-tests.md#answer) |
 | [05 — Add focused command-group testing](issues/05-group-tests.md) | Tooling | 01 | — [Answer](issues/05-group-tests.md#answer) |
 | [06 — Add formatting and lint tasks](issues/06-lint.md) | Tooling | 01 | — [Answer](issues/06-lint.md#answer) |
-| [07 — Add offline dependency preparation](issues/07-fetch.md) | Tooling | 01 | — | — |
+| [07 — Add offline dependency preparation](issues/07-fetch.md) | Tooling | 01 | — [Answer](issues/07-fetch.md#answer) |
 | [08 — Add full offline parity task](issues/08-offline-parity.md) | Tooling | 01 | — | — |
 | [09 — Add focused offline parity task](issues/09-focused-parity.md) | Tooling | 08 | — | — |
 | [10 — Add full local CI task](issues/10-local-ci.md) | Tooling | 01 | — | — |
