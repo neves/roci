@@ -108,6 +108,15 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     fs::write(fixture.join("SHA256SUMS"), format!("{sum}  {archive}\n")).unwrap();
+    let sbom = format!(
+        "{{\"bomFormat\":\"CycloneDX\",\"metadata\":{{\"component\":{{\"name\":\"roci\",\"version\":\"{}\",\"hashes\":[{{\"alg\":\"SHA-256\",\"content\":\"{sum}\"}}],\"properties\":[{{\"name\":\"roci:artifact\",\"value\":\"{archive}\"}}]}}}}}}",
+        version_after_current()
+    );
+    fs::write(
+        fixture.join(archive.replace(".tar.gz", ".sbom.json")),
+        &sbom,
+    )
+    .unwrap();
 
     #[cfg(target_os = "linux")]
     {
@@ -146,6 +155,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         ("duplicate-sums", &[][..], 1, "invalid SHA256SUMS checksum"),
         ("bad-digest", &[][..], 1, "checksum mismatch"),
         ("attest-fail", &[][..], 1, "attestation"),
+        ("sbom-swapped", &[][..], 1, "SBOM does not describe"),
         ("staged-file-exists", &[][..], 1, "os error 17"),
         ("extract-fail", &[][..], 1, "extract release binary failed"),
         ("wrong-version", &[][..], 1, "does not report"),

@@ -49,12 +49,21 @@ case "$1 $2" in
     elif [ "$UPDATE_MODE" != missing-archive ]; then
       cp "$UPDATE_FIXTURE/"*.tar.gz "$dest/"
     fi
+    if [ "$UPDATE_MODE" != missing-archive ]; then
+      cp "$UPDATE_FIXTURE/"*.sbom.json "$dest/" 2>/dev/null || true
+    fi
+    if [ "$UPDATE_MODE" = sbom-swapped ]; then
+      for f in "$dest/"*.sbom.json; do
+        sed -i "s/$UPDATE_NEW/9.9.9/" "$f"
+      done
+    fi
     if [ "$UPDATE_MODE" = bad-digest ]; then
       set -- "$dest/"*.tar.gz
       printf 'corrupt' >> "$1"
     fi
     ;;
   "attestation verify")
+    case "$3" in *.tar.gz) ;; *) [ "$UPDATE_MODE" != attest-fail ]; exit $? ;; esac
     case "$*" in
       *"--repo neves/roci --signer-workflow neves/roci/.github/workflows/release.yml --source-ref refs/tags/v$UPDATE_NEW --deny-self-hosted-runners") ;;
       *) exit 1 ;;

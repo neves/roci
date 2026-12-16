@@ -132,11 +132,14 @@ jobs:
           path: dist
       - name: Generate SHA256SUMS
         working-directory: dist
-        run: sha256sum roci-*.tar.gz > SHA256SUMS
+        run: sha256sum roci-*.tar.gz roci-*.sbom.json > SHA256SUMS
       - name: Attest release archives
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: dist/roci-*.tar.gz
+          subject-path: |
+            dist/roci-*.tar.gz
+            dist/roci-*.sbom.json
+            dist/SHA256SUMS
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:

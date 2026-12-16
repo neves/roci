@@ -167,26 +167,31 @@ fn install(
             "SHA256SUMS",
             "--pattern",
             archive,
+            "--pattern",
+            &sbom_name(archive),
         ]),
         "download release",
     )?;
     verify_checksum(stage.path(), archive)?;
-    require_success(
-        github()
-            .current_dir(stage.path())
-            .args(["attestation", "verify", archive])
-            .args([
-                "--repo",
-                REPO,
-                "--signer-workflow",
-                WORKFLOW,
-                "--source-ref",
-            ])
-            .arg(format!("refs/tags/{tag}"))
-            .arg("--deny-self-hosted-runners")
-            .stdout(Stdio::null()),
-        "verify release attestation",
-    )?;
+    verify_sbom(stage.path(), archive, version)?;
+    for subject in [archive, &sbom_name(archive), "SHA256SUMS"] {
+        require_success(
+            github()
+                .current_dir(stage.path())
+                .args(["attestation", "verify", subject])
+                .args([
+                    "--repo",
+                    REPO,
+                    "--signer-workflow",
+                    WORKFLOW,
+                    "--source-ref",
+                ])
+                .arg(format!("refs/tags/{tag}"))
+                .arg("--deny-self-hosted-runners")
+                .stdout(Stdio::null()),
+            "verify release attestation",
+        )?;
+    }
 
     let candidate = stage.path().join(member);
     let output = File::create_new(&candidate)?;
@@ -321,26 +326,67 @@ fn verify_checksum(directory: &Path, archive: &str) -> Result<()> {
         }
     }
     let expected = expected.ok_or("release archive missing from SHA256SUMS")?;
-    let archive_path = directory.join(archive);
-    let mut archive = File::open(&archive_path)
-        .map_err(|err| format!("read {}: {err}", archive_path.display()))?;
+    if !sha256_file(&directory.join(archive))?.eq_ignore_ascii_case(expected) {
+        return Err("checksum mismatch for release archive".into());
+    }
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+    let mut file = File::open(path).map_err(|err| format!("read {}: {err}", path.display()))?;
     let mut hash = Context::new(&SHA256);
     let mut buffer = [0; 32768];
     loop {
-        let count = archive.read(&mut buffer)?;
+        let count = file.read(&mut buffer)?;
         if count == 0 {
             break;
         }
         hash.update(&buffer[..count]);
     }
-    let actual: String = hash
+    Ok(hash
         .finish()
         .as_ref()
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if !actual.eq_ignore_ascii_case(expected) {
-        return Err("checksum mismatch for release archive".into());
+        .collect())
+}
+
+fn sbom_name(archive: &str) -> String {
+    archive.replace(".tar.gz", ".sbom.json")
+}
+
+/// The SBOM must describe this exact archive and release version; a
+/// swapped or stale SBOM is rejected before replacement.
+fn verify_sbom(directory: &Path, archive: &str, version: &str) -> Result<()> {
+    let text = fs::read_to_string(directory.join(sbom_name(archive)))
+        .map_err(|err| format!("read release SBOM: {err}"))?;
+    let sbom: serde_json::Value =
+        serde_json::from_str(&text).map_err(|err| format!("parse release SBOM: {err}"))?;
+    let component = &sbom["metadata"]["component"];
+    let property = |name: &str| {
+        component["properties"].as_array().and_then(|properties| {
+            properties
+                .iter()
+                .find(|property| property["name"] == name)
+                .and_then(|property| property["value"].as_str())
+        })
+    };
+    let digest = component["hashes"]
+        .as_array()
+        .and_then(|hashes| {
+            hashes
+                .iter()
+                .find(|hash| hash["alg"] == "SHA-256")
+                .and_then(|hash| hash["content"].as_str())
+        })
+        .unwrap_or_default();
+    if sbom["bomFormat"] != "CycloneDX"
+        || component["name"] != "roci"
+        || component["version"] != version
+        || property("roci:artifact") != Some(archive)
+        || !digest.eq_ignore_ascii_case(&sha256_file(&directory.join(archive))?)
+    {
+        return Err("release SBOM does not describe this archive".into());
     }
     Ok(())
 }
@@ -488,5 +534,85 @@ mod tests {
         fs::write(&candidate, b"updated binary").unwrap();
         replace(&installed, &candidate).unwrap();
         assert_eq!(fs::read(&installed).unwrap(), b"updated binary");
+    }
+    #[test]
+    fn sbom_must_describe_the_exact_archive_and_version() {
+        let fixture = tempfile::tempdir().unwrap();
+        let archive = "roci-linux-x64.tar.gz";
+        fs::write(fixture.path().join(archive), b"archive bytes").unwrap();
+        let digest = sha256_file(&fixture.path().join(archive)).unwrap();
+        let write_sbom = |version: &str, artifact: &str, digest: &str| {
+            fs::write(
+                fixture.path().join(sbom_name(archive)),
+                serde_json::json!({
+                    "bomFormat": "CycloneDX",
+                    "metadata": {"component": {
+                        "name": "roci", "version": version,
+                        "hashes": [{"alg": "SHA-256", "content": digest}],
+                        "properties": [
+                            {"name": "roci:artifact", "value": artifact}
+                        ]
+                    }}
+                })
+                .to_string(),
+            )
+            .unwrap();
+        };
+        write_sbom("1.2.3", archive, &digest);
+        verify_sbom(fixture.path(), archive, "1.2.3").unwrap();
+        // SBOM swapped from another version.
+        write_sbom("1.2.4", archive, &digest);
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        // SBOM for a different platform archive.
+        write_sbom("1.2.3", "roci-darwin-arm64.tar.gz", &digest);
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        // Altered digest.
+        write_sbom("1.2.3", archive, &"0".repeat(64));
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        // Missing and malformed SBOM.
+        fs::remove_file(fixture.path().join(sbom_name(archive))).unwrap();
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        fs::write(fixture.path().join(sbom_name(archive)), "not json").unwrap();
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        // SBOM without digest or artifact property.
+        fs::write(
+            fixture.path().join(sbom_name(archive)),
+            serde_json::json!({
+                "bomFormat": "CycloneDX",
+                "metadata": {"component": {"name": "roci", "version": "1.2.3"}}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+        // Valid SBOM but the archive itself is gone.
+        write_sbom("1.2.3", archive, &digest);
+        fs::remove_file(fixture.path().join(archive)).unwrap();
+        assert!(verify_sbom(fixture.path(), archive, "1.2.3").is_err());
+    }
+
+    #[test]
+    fn altered_checksum_is_rejected() {
+        let fixture = tempfile::tempdir().unwrap();
+        let archive = "roci-linux-x64.tar.gz";
+        fs::write(fixture.path().join(archive), b"archive bytes").unwrap();
+        let digest = sha256_file(&fixture.path().join(archive)).unwrap();
+        fs::write(
+            fixture.path().join("SHA256SUMS"),
+            format!("{digest}  {archive}\n"),
+        )
+        .unwrap();
+        verify_checksum(fixture.path(), archive).unwrap();
+        fs::write(
+            fixture.path().join("SHA256SUMS"),
+            format!("{}  {archive}\n", "0".repeat(64)),
+        )
+        .unwrap();
+        assert_eq!(
+            verify_checksum(fixture.path(), archive)
+                .unwrap_err()
+                .to_string(),
+            "checksum mismatch for release archive"
+        );
     }
 }

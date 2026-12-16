@@ -121,3 +121,30 @@ Development-only crates are excluded. Bundled non-crate content
 `metadata.component.hashes` with target and artifact name properties,
 so an SBOM cannot silently describe a different archive. Fields Cargo
 does not provide are omitted rather than invented.
+
+## Release provenance verification
+
+The release workflow attests every archive, its SBOM, and
+`SHA256SUMS` (which lists both) with GitHub artifact attestations.
+`roci update` downloads the archive, SBOM, and `SHA256SUMS`, verifies
+the checksum, verifies the SBOM describes that exact archive and
+version, and verifies the attestation of all three subjects against
+repository `neves/roci`, signer workflow
+`neves/roci/.github/workflows/release.yml`, the release tag ref, and
+GitHub-hosted runners — all before replacing the executable. Any
+failure leaves the installed binary untouched; there is no bypass when
+`gh` or the attestation service is unavailable.
+
+Consumers can verify manually:
+
+```sh
+gh release download vX.Y.Z --repo neves/roci \
+  --pattern 'roci-<platform>.tar.gz' \
+  --pattern 'roci-<platform>.sbom.json' --pattern SHA256SUMS
+sha256sum -c SHA256SUMS
+for f in roci-<platform>.tar.gz roci-<platform>.sbom.json SHA256SUMS; do
+  gh attestation verify "$f" --repo neves/roci \
+    --signer-workflow neves/roci/.github/workflows/release.yml \
+    --source-ref refs/tags/vX.Y.Z --deny-self-hosted-runners
+done
+```
