@@ -36,3 +36,15 @@ esac
 mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" cargo test --locked -p "roci-$1"' _ "$group"
 """
+
+[tasks.fmt]
+description = "Format all workspace Rust code (writes files)"
+run = "cargo fmt --all"
+
+[tasks.fmt-check]
+description = "Check formatting without writing files"
+run = "cargo fmt --all -- --check"
+
+[tasks.lint]
+description = "Run Clippy with the CI policy (locked, workspace, all targets, warnings denied)"
+run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
