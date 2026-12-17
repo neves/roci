@@ -109,6 +109,11 @@ description = "Verify golden fixture changes against a trusted base ref with pin
 usage = 'arg "<base-ref>" help="Trusted base git ref to compare the corpus against"'
 run = "python3 scripts/golden_integrity.py --base-ref \"$1\""
 
+[tasks.test-weakening]
+description = "Report disabled or weakened tests against a trusted base ref, e.g. mise run test-weakening origin/main"
+usage = 'arg "<base-ref>" help="Trusted base git ref to compare test discovery and selection against"'
+run = "python3 scripts/test_weakening.py --base-ref \"$1\""
+
 [tasks.generated-pairs]
 description = "Validate generated operation and replay-case consistency against the pinned inventory (no regeneration)"
 run = "python3 scripts/check_generated_pairs.py"

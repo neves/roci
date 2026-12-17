@@ -241,3 +241,38 @@ coverage runs strict too. macOS/Windows platform smoke verifies
 Intentional ignores (`startup_benchmark`, `replay_command`) are
 never required; local runs without strict mode keep the optional
 SoftHSM path with a clear message.
+
+## Test weakening (ticket 86)
+
+Loss of regression protection must be visible in review even when
+the remaining suite passes. Before accepting a change, compare
+test discovery, definitions and CI selection with a trusted base:
+
+```sh
+mise run test-weakening origin/main
+# or without mise:
+python3 scripts/test_weakening.py --base-ref origin/main
+```
+
+`scripts/test_weakening.py` discovers Rust `#[test]` functions and
+Python unittest methods syntactically, matches moved tests by
+stable name (moves and exact-body renames are reported, never
+automatic failures), and scans selection files for cargo/unittest
+invocations plus the required-test evidence above. Confirmed
+execution loss — a removed or newly ignored test, an unconditional
+early return, an emptied body, a removed `--expect`/`--expect-marker`,
+a lowered `--min-passed`, dropped strict mode, a raised coverage
+threshold, or a selection narrowed to a strict subset — fails
+until each finding is explicitly acknowledged after review with
+`--acknowledge CODE:IDENTITY`. Heuristic strength warnings
+(removed or fixture assertions, assertions replaced by a helper,
+conditional ignores or guard returns, changed `#[cfg]`) are
+advisory only, with old and new evidence and no assertion-count
+threshold, because a syntactic diff cannot establish semantic
+equivalence. Absent base history or failed discovery is
+incomplete analysis (exit 2), never a pass. It is a review tool,
+not a CI gate: CI has no trusted base, so `scripts/ci.sh` runs
+only its unit tests. False positives are documented in the
+script docstring before any rule beyond the deterministic set is
+made mandatory; a normal run against `HEAD` on this tree takes
+about 2.5 seconds.

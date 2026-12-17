@@ -135,7 +135,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [83 — Enforce mandatory test execution in CI](issues/83-required-tests.md) | CI | P0 | None | — [Answer](issues/83-required-tests.md#answer) |
 | [84 — Protect golden fixture integrity](issues/84-golden-integrity.md) | Compatibility | P0 | None | — [Answer](issues/84-golden-integrity.md#answer) |
 | [85 — Validate generated operation and fixture consistency](issues/85-generated-pairs.md) | Compatibility | P0 | None | — [Answer](issues/85-generated-pairs.md#answer) |
-| [86 — Detect disabled and weakened tests](issues/86-test-weakening.md) | Testing | P0 | None | — | — |
+| [86 — Detect disabled and weakened tests](issues/86-test-weakening.md) | Testing | P0 | None | — [Answer](issues/86-test-weakening.md#answer) |
 | [87 — Introduce Rust comment quality linting](issues/87-comment-quality.md) | Tooling | P2 | None | — | — |
 | [88 — Validate command ownership and module boundaries](issues/88-command-ownership.md) | Architecture | P1 | None | — | — |
 | [89 — Model retry policies with explicit Rust types](issues/89-retry-policy.md) | Refactoring | P1 | None | — | — |
