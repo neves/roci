@@ -27,6 +27,10 @@ unsupported shell).
 /// `completion`; global options were already extracted by the
 /// parser scan, so exactly one shell selector remains.
 pub fn run(args: &[String], help: bool) -> ExitCode {
+    run_to(args, help, &mut std::io::stdout().lock())
+}
+
+fn run_to(args: &[String], help: bool, out: &mut dyn Write) -> ExitCode {
     if help {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
@@ -44,7 +48,7 @@ pub fn run(args: &[String], help: bool) -> ExitCode {
         return ExitCode::from(2);
     };
     // Stdout carries only the script, byte for byte.
-    match write_script(script, &mut std::io::stdout().lock()) {
+    match write_script(script, out) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("roci completion: could not write completion script: {error}");
@@ -80,5 +84,17 @@ mod tests {
         write_script(script, &mut out).unwrap();
         assert_eq!(out, script.as_bytes());
         assert!(write_script(script, &mut FailingWriter).is_err());
+        // The entry point maps a write failure to exit 1, never a
+        // truncated script reported as success.
+        assert_eq!(
+            run_to(&["bash".to_owned()], false, &mut FailingWriter),
+            ExitCode::FAILURE
+        );
+        let mut out = Vec::new();
+        assert_eq!(
+            run_to(&["bash".to_owned()], false, &mut out),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(out, script.as_bytes());
     }
 }

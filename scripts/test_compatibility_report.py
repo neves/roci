@@ -9,6 +9,7 @@ from compatibility_report import (
     anchor,
     apply_gap_tickets,
     build_gap_inventory,
+    build_snapshot,
     ci_summary,
     compare_reports,
     load_gap_backlog,
@@ -914,3 +915,57 @@ class GapTicketsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SnapshotTest(unittest.TestCase):
+    inventory = [
+        "alpha thing get",
+        "alpha thing list",
+        "beta only get",
+        "delta err get",
+        "gamma absent get",
+        "gamma absent list",
+    ]
+
+    def test_compact_codes_in_inventory_order(self):
+        text = build_snapshot(fixture(), self.inventory, "abc123")
+        header, codes = text.split("classifications:\n")
+        self.assertIn("tested-revision: abc123", header)
+        self.assertIn("pinned-leaves: 6", header)
+        self.assertIn("verified: 2", header)
+        self.assertIn("partial: 1", header)
+        self.assertIn("error-only: 1", header)
+        self.assertIn("missing: 2", header)
+        # verified, partial (request-only), verified, error-only,
+        # missing, missing -- engine entries never enter the snapshot.
+        self.assertEqual(codes.replace("\n", ""), "vpvemm")
+        self.assertEqual(text, build_snapshot(fixture(), self.inventory))
+
+    def test_rejects_stale_or_mismatched_input(self):
+        with self.assertRaisesRegex(ReportError, "complete passed"):
+            build_snapshot(fixture("incomplete"), self.inventory)
+        with self.assertRaisesRegex(ReportError, "stale"):
+            build_snapshot(fixture(), self.inventory, "other-revision")
+        unidentified = fixture()
+        unidentified["tested_revision"] = None
+        with self.assertRaisesRegex(ReportError, "tested_revision"):
+            build_snapshot(unidentified, self.inventory)
+        mismatched = fixture()
+        mismatched["reference"] = {
+            "oci_cli": "0.0.0", "sdk": "2.194.0", "python": "3.12"}
+        with self.assertRaisesRegex(ReportError, "pinned reference"):
+            build_snapshot(mismatched, self.inventory)
+        with self.assertRaisesRegex(ReportError, "do not match"):
+            build_snapshot(fixture(), self.inventory[:-1])
+        with self.assertRaisesRegex(ReportError, "sorted"):
+            build_snapshot(fixture(), list(reversed(self.inventory)))
+
+    def test_rejects_failed_leaves(self):
+        report = fixture()
+        for item in report["entries"]:
+            if item["key"] == "beta only get":
+                item["classification"] = "failed"
+        report["totals"]["verified"] = 1
+        report["totals"]["failed"] = 1
+        with self.assertRaisesRegex(ReportError, "failed leaves"):
+            build_snapshot(report, self.inventory)

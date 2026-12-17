@@ -1,6 +1,7 @@
 mod auth;
 mod body;
 mod client;
+mod compatibility;
 mod completion;
 mod config;
 mod data_flow;
@@ -194,6 +195,13 @@ fn main() -> ExitCode {
     // Local extension, registered separately from the pinned OCI
     // routes (like `roci update`): never resolved through the OCI
     // command inventory.
+    if invocation
+        .rest
+        .first()
+        .is_some_and(|word| word == "compatibility")
+    {
+        return compatibility::run(&rc, &invocation.rest[1..], invocation.help);
+    }
     if invocation
         .rest
         .first()

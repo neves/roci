@@ -199,3 +199,30 @@ fn help_documents_supported_shells_and_unsupported_error() {
     }
     assert_eq!(snapshot(home.path()), before);
 }
+
+#[cfg(unix)]
+#[test]
+fn write_failure_is_an_error_not_a_truncated_script() {
+    // /dev/full fails every write, so the error path in the real
+    // binary is exercised deterministically (the script is smaller
+    // than a pipe buffer, so a closed pipe would race).
+    let home = fixture_home();
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_roci"))
+        .env("HOME", home.path())
+        .env_remove("_OCI_COMPLETE")
+        .args(["completion", "bash"])
+        .stdout(Stdio::from(full))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("could not write completion script"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
