@@ -153,6 +153,14 @@ deletion selection and injected failures in both directions
 against an independent eligible-deletion oracle, with late-page,
 mixed-outcome, dry-run-plan and symlink cases replayed through
 the same recorder;
+`crates/object-storage/tests/property_multipart.rs` applies it to
+multipart planning and assembly (`MultipartPlan` and
+`MultipartAssembly`, seed 94, `roci-property-multipart-plan.regressions`
+and `roci-property-multipart-assembly.regressions`), generating
+boundary payload lengths, explicit MiB sizes, prior completed parts
+and missing, failed and reordered part results against independent
+range arithmetic, with failed-part and out-of-order resume traces
+replayed through the recorder in `tests/object_transfer.rs`;
 `crates/cli-engine/tests/property_parser.rs` applies it to shared CLI
 parsing (seed 92, `roci-property-parser.regressions` and
 `roci-property-parser-malformed.regressions`), generating equivalent

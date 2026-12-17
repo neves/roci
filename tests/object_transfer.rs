@@ -273,6 +273,83 @@ fn resume_put_reads_all_part_pages_and_uploads_only_missing_parts() {
 }
 
 #[test]
+fn multipart_failed_part_prevents_the_completion_request() {
+    // A failed second part (fresh put, then resumed put reusing
+    // part 1) ends the upload: the recorder rejects any further
+    // request, so no commit can follow the failure.
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    let mut bytes = vec![3; 1024 * 1024];
+    bytes.extend_from_slice(&[4, 5]);
+    std::fs::write(&file, &bytes).unwrap();
+    let root = "/n/store/b/demo/u/data?uploadId=active";
+    let failed_part = json!({"path":format!("{root}&uploadPartNum=2"),"method":"PUT","status":403,
+        "headers":{"content-type":"application/octet-stream"},"unsignedBody":true,
+        "body_bytes":[4,5],"reply":null});
+
+    let mut cli = command(
+        "os object put -ns store -bn demo --force --part-size 1 --disable-parallel-uploads --file",
+    );
+    cli.arg(&file);
+    let output = run_steps(
+        &mut cli,
+        &[
+            json!({"path":"/n/store/b/demo/u","method":"POST","body":r#"{"object":"data"}"#,"reply":{"uploadId":"active"}}),
+            json!({"path":format!("{root}&uploadPartNum=1"),"method":"PUT",
+                "headers":{"content-type":"application/octet-stream"},"unsignedBody":true,
+                "body_bytes":vec![3; 1024 * 1024],"responseHeaders":{"etag":"one"},"reply":null}),
+            failed_part.clone(),
+        ],
+    );
+    assert_transfer_error(output, "403");
+
+    let mut cli =
+        command("os object resume-put -ns store -bn demo --part-size 1 --upload-id active --file");
+    cli.arg(&file);
+    let output = run_steps(
+        &mut cli,
+        &[
+            json!({"path":root,"reply":[{"partNumber":1,"etag":"existing","size":1048576}]}),
+            failed_part,
+        ],
+    );
+    assert_transfer_error(output, "403");
+}
+
+#[test]
+fn resume_put_reuses_out_of_order_parts_and_commits_in_order() {
+    // Both parts already exist, listed in reverse across pages:
+    // nothing is re-uploaded and the commit metadata is ordered
+    // by part number regardless of listing order.
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("data");
+    let mut bytes = vec![3; 1024 * 1024];
+    bytes.extend_from_slice(&[4, 5]);
+    std::fs::write(&file, bytes).unwrap();
+    let mut cli =
+        command("os object resume-put -ns store -bn demo --part-size 1 --upload-id active --file");
+    cli.arg(&file);
+    let root = "/n/store/b/demo/u/data?uploadId=active";
+    let output = run_steps(
+        &mut cli,
+        &[
+            json!({"path":root,"reply":[{"partNumber":2,"etag":"existing-two","size":2}],
+                "responseHeaders":{"opc-next-page":"next"}}),
+            json!({"path":format!("{root}&page=next"),
+                "reply":[{"partNumber":1,"etag":"existing-one","size":1048576}]}),
+            json!({"path":root,"method":"POST",
+                "body":r#"{"partsToCommit":[{"partNum":1,"etag":"existing-one"},{"partNum":2,"etag":"existing-two"}],"partsToExclude":[]}"#,
+                "responseHeaders":{"etag":"done"},"reply":null}),
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"etag":"done"})
+    );
+}
+
+#[test]
 fn bulk_delete_versions_deletes_only_selected_version_ids() {
     let mut command = command("os object bulk-delete-versions -ns store -bn demo --object-name a/b --force --parallel-operations-count 1");
     let output = run_steps(

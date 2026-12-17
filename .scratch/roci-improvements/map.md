@@ -143,7 +143,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [91 — Property-test pagination invariants](issues/91-pagination-properties.md) | Testing | P1 | 90 | — [Answer](issues/91-pagination-properties.md#answer) |
 | [92 — Property-test CLI parsing invariants](issues/92-parser-properties.md) | Testing | P1 | 90 | — [Answer](issues/92-parser-properties.md#answer) |
 | [93 — Property-test Object Storage sync safety](issues/93-sync-properties.md) | Testing | P0 | 90 | — [Answer](issues/93-sync-properties.md#answer) |
-| [94 — Property-test multipart upload invariants](issues/94-multipart-properties.md) | Testing | P1 | 90 | — | — |
+| [94 — Property-test multipart upload invariants](issues/94-multipart-properties.md) | Testing | P1 | 90 | — [Answer](issues/94-multipart-properties.md#answer) |
 | [95 — Verify self-update recovery state transitions](issues/95-update-transitions.md) | Verification | P1 | None | — | — |
 | [96 — Evaluate bounded Rust verification with Kani](issues/96-kani-pilot.md) | Research | P2 | None | — | — |
 | [97 — Model Object Storage synchronization with TLA+](issues/97-sync-tla.md) | Research | P2 | None | — | — |

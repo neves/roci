@@ -288,7 +288,8 @@ impl UploadResult {
                     return Ok((true, display_headers(&response, BULK_PUT_HEADERS)));
                 }
                 let (source, length) = open_file(&file.path)?;
-                let size = multipart::part_size(options.values, length, 128)?;
+                let plan = multipart::MultipartPlan::from_values(options.values, length, 128)?;
+                let size = plan.part_size();
                 let (response, checksum) = if !flag(options.values, "no_multipart") && length > size
                 {
                     multipart::put_file(
@@ -297,8 +298,7 @@ impl UploadResult {
                         &file.name,
                         &file.path,
                         &source,
-                        length,
-                        size,
+                        plan,
                         &options,
                         conditions.clone(),
                         false,

@@ -17,26 +17,204 @@ use std::{
 const MIB: u64 = 1024 * 1024;
 const MAX_PARTS: u64 = 10_000;
 
-pub fn part_size(values: &Values, length: u64, default_mib: u64) -> Result<u64> {
-    let requested = get(values, "part_size")
-        .map(str::parse::<u64>)
-        .transpose()
-        .map_err(|_| "UsageError: --part-size must be a positive number of MiB")?
-        .unwrap_or(default_mib);
-    let mib = requested.max(length.div_ceil(MAX_PARTS * MIB));
-    mib.checked_mul(MIB)
-        .filter(|bytes| *bytes > 0 && requested > 0)
-        .ok_or_else(|| "UsageError: --part-size must be a positive number of MiB".into())
+/// Byte range of one planned multipart part. Part numbers start
+/// at 1; ranges are contiguous and cover the payload exactly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartRange {
+    pub number: u64,
+    pub offset: u64,
+    pub length: u64,
 }
 
-pub(super) fn use_multipart(values: &Values, length: u64, part_size: u64) -> bool {
-    // OCI compares the explicit MiB threshold with the file's byte count.
-    let threshold = if values.contains_key("part_size") {
+/// Multipart part planning for one payload.
+///
+/// The contract every multipart consumer relies on: the part size
+/// is a positive number of MiB, raised when needed so the payload
+/// needs at most 10,000 parts, and arithmetic overflow is a
+/// controlled usage error rather than a wrapped size. Ranges
+/// `1..=count` are contiguous, nonoverlapping and cover exactly
+/// `length` bytes (a short last part included); a zero-length
+/// payload plans zero parts. Property-tested in
+/// `crates/object-storage/tests/property_multipart.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MultipartPlan {
+    length: u64,
+    part_size: u64,
+    count: u64,
+}
+
+impl MultipartPlan {
+    /// Plan from an explicit `--part-size` MiB value (or the
+    /// caller's default), raising it to respect the part limit.
+    pub fn from_mib(requested_mib: Option<u64>, length: u64, default_mib: u64) -> Result<Self> {
+        let requested = requested_mib.unwrap_or(default_mib);
+        let mib = requested.max(length.div_ceil(MAX_PARTS * MIB));
+        let bytes = mib
+            .checked_mul(MIB)
+            .filter(|bytes| *bytes > 0 && requested > 0)
+            .ok_or("UsageError: --part-size must be a positive number of MiB")?;
+        Self::with_part_size(length, bytes)
+    }
+
+    /// Plan from a part size already expressed in bytes. A zero
+    /// size or a payload needing more than 10,000 parts is a
+    /// controlled error, never a wrapped or truncated plan.
+    pub fn with_part_size(length: u64, part_size: u64) -> Result<Self> {
+        if part_size == 0 {
+            return Err("UsageError: --part-size must be a positive number of MiB".into());
+        }
+        let count = length.div_ceil(part_size);
+        if count > MAX_PARTS {
+            return Err("Multipart upload exceeds 10000 parts".into());
+        }
+        Ok(Self {
+            length,
+            part_size,
+            count,
+        })
+    }
+
+    pub fn part_size(&self) -> u64 {
+        self.part_size
+    }
+
+    pub fn count(&self) -> u64 {
+        self.count
+    }
+
+    /// Range of part `number`, or `None` outside `1..=count`.
+    pub fn range(&self, number: u64) -> Option<PartRange> {
+        if !(1..=self.count).contains(&number) {
+            return None;
+        }
+        // `offset < length` by construction, so neither the
+        // multiplication nor the subtraction can overflow.
+        let offset = (number - 1) * self.part_size;
+        Some(PartRange {
+            number,
+            offset,
+            length: (self.length - offset).min(self.part_size),
+        })
+    }
+
+    /// Every planned range, in part-number order.
+    pub fn ranges(&self) -> Vec<PartRange> {
+        (1..=self.count)
+            .map(|number| self.range(number).expect("part in plan"))
+            .collect()
+    }
+}
+
+/// Assembly of one multipart upload's completed parts.
+///
+/// Prior parts are reused through `resume` (validated against the
+/// plan: in range, not duplicated, and the recorded size must
+/// match the planned range), newly uploaded parts are added
+/// through `record` in whatever order workers finish, and
+/// `finish` releases the parts in part-number order only when
+/// every planned part is present — a missing or failed required
+/// part therefore prevents a completion request. Property-tested
+/// in `crates/object-storage/tests/property_multipart.rs`.
+pub struct MultipartAssembly<T> {
+    plan: MultipartPlan,
+    completed: BTreeMap<u64, T>,
+}
+
+impl<T> MultipartAssembly<T> {
+    pub fn new(plan: MultipartPlan) -> Self {
+        Self {
+            plan,
+            completed: BTreeMap::new(),
+        }
+    }
+
+    /// Planned ranges not yet completed, in part-number order:
+    /// exactly the parts a fresh or resumed upload must send.
+    pub fn pending(&self) -> Vec<PartRange> {
+        self.plan
+            .ranges()
+            .into_iter()
+            .filter(|range| !self.completed.contains_key(&range.number))
+            .collect()
+    }
+
+    /// Reuse a part already on the server, validating it against
+    /// the plan before it can be committed.
+    pub fn resume(&mut self, number: u64, size: Option<u64>, part: T) -> Result<()> {
+        let Some(range) = self.plan.range(number) else {
+            return Err("ValueError: There are more parts on the server than parts to resume, please check the upload ID.".into());
+        };
+        if self.completed.contains_key(&number) {
+            return Err("ValueError: There are more parts on the server than parts to resume, please check the upload ID.".into());
+        }
+        if let Some(actual) = size.filter(|actual| *actual != range.length) {
+            let mib = actual as f64 / MIB as f64;
+            return Err(format!("ValueError: Cannot resume upload with different part size. Parts were uploaded with a part size of {mib:?} MiB").into());
+        }
+        self.completed.insert(number, part);
+        Ok(())
+    }
+
+    /// Record a newly uploaded part, in worker completion order.
+    pub fn record(&mut self, number: u64, part: T) -> Result<()> {
+        if self.plan.range(number).is_none() || self.completed.contains_key(&number) {
+            return Err(format!("Multipart upload returned an unexpected part {number}").into());
+        }
+        self.completed.insert(number, part);
+        Ok(())
+    }
+
+    /// Release the completed parts in part-number order for the
+    /// commit request, or fail naming the first missing part.
+    pub fn finish(self) -> Result<Vec<T>> {
+        if let Some(missing) = (1..=self.plan.count).find(|n| !self.completed.contains_key(n)) {
+            return Err(format!("Multipart upload is missing part {missing}").into());
+        }
+        Ok(self.completed.into_values().collect())
+    }
+}
+
+impl MultipartPlan {
+    /// Plan from command values: the explicit `--part-size` MiB
+    /// value when present, otherwise the caller's default.
+    pub fn from_values(values: &Values, length: u64, default_mib: u64) -> Result<Self> {
+        let requested = get(values, "part_size")
+            .map(str::parse::<u64>)
+            .transpose()
+            .map_err(|_| "UsageError: --part-size must be a positive number of MiB")?;
+        Self::from_mib(requested, length, default_mib)
+    }
+}
+
+pub fn part_size(values: &Values, length: u64, default_mib: u64) -> Result<u64> {
+    Ok(MultipartPlan::from_values(values, length, default_mib)?.part_size())
+}
+
+/// Whether a payload uses multipart upload. OCI compares the
+/// explicit MiB threshold with the file's byte count, so an
+/// explicit `--part-size 1` makes every file longer than one byte
+/// multipart; without it the threshold is the part size in bytes.
+pub fn use_multipart_for(
+    explicit_part_size: bool,
+    no_multipart: bool,
+    length: u64,
+    part_size: u64,
+) -> bool {
+    let threshold = if explicit_part_size {
         part_size / MIB
     } else {
         part_size
     };
-    !flag(values, "no_multipart") && length > threshold
+    !no_multipart && length > threshold
+}
+
+pub(super) fn use_multipart(values: &Values, length: u64, part_size: u64) -> bool {
+    use_multipart_for(
+        values.contains_key("part_size"),
+        flag(values, "no_multipart"),
+        length,
+        part_size,
+    )
 }
 
 fn create(
@@ -193,8 +371,7 @@ pub fn put_file(
     name: &str,
     path: &Path,
     file: &File,
-    length: u64,
-    part_size: u64,
+    plan: MultipartPlan,
     options: &UploadOptions<'_>,
     conditions: Headers,
     progress: bool,
@@ -210,19 +387,14 @@ pub fn put_file(
         }
     }
     let id = create(client, bucket, name, path, options, conditions)?;
-    let count = length.div_ceil(part_size);
     if progress {
-        eprintln!("Upload ID: {id}\nSplit file into {count} parts for upload.");
+        eprintln!(
+            "Upload ID: {id}\nSplit file into {} parts for upload.",
+            plan.count()
+        );
     }
     let upload = Upload::new(client, bucket, name, &id, options.key.as_ref());
-    let parts = file_parts(
-        &upload,
-        file,
-        length,
-        part_size,
-        options.values,
-        BTreeMap::new(),
-    );
+    let parts = file_parts(&upload, file, options.values, MultipartAssembly::new(plan));
     if progress {
         eprintln!("Uploading object");
     }
@@ -251,14 +423,10 @@ fn multipart_md5(parts: &[UploadedPart]) -> Result<String> {
 fn file_parts(
     upload: &Upload<'_>,
     file: &File,
-    length: u64,
-    part_size: u64,
     values: &Values,
-    mut completed: BTreeMap<u64, UploadedPart>,
+    mut assembly: MultipartAssembly<UploadedPart>,
 ) -> Result<Vec<UploadedPart>> {
-    let pending: Vec<_> = (1..=length.div_ceil(part_size))
-        .filter(|number| !completed.contains_key(number))
-        .collect();
+    let pending = assembly.pending();
     let workers = if flag(values, "disable_parallel_uploads") {
         1
     } else {
@@ -266,9 +434,8 @@ fn file_parts(
             .and_then(|value| value.parse().ok())
             .unwrap_or(10)
     };
-    let uploaded = parallel_map(&pending, workers, |&number| {
-        let offset = (number - 1) * part_size;
-        let length = (length - offset).min(part_size);
+    let uploaded = parallel_map(&pending, workers, |range| {
+        let (number, offset, length) = (range.number, range.offset, range.length);
         let body = Body::File(file, offset, length);
         let mut headers = Headers::new();
         if let Some(algorithm) = get(values, "opc_checksum_algorithm") {
@@ -307,9 +474,13 @@ fn file_parts(
     })?;
     for result in uploaded {
         let part = result?;
-        completed.insert(part.number, part);
+        // Pending ranges are unique and in plan, so a worker
+        // result always records; `finish` still guards completion.
+        assembly
+            .record(part.number, part)
+            .expect("uploaded part was pending");
     }
-    Ok(completed.into_values().collect())
+    assembly.finish()
 }
 
 pub(super) fn put_stdin(
@@ -381,7 +552,9 @@ fn read_parts(
     }
 }
 
-fn next_stdin_part(completed: u64) -> Result<u64> {
+/// Next sequential part number for a stdin upload of unknown
+/// length, refusing to submit beyond the 10,000-part limit.
+pub fn next_stdin_part(completed: u64) -> Result<u64> {
     if completed >= MAX_PARTS {
         return Err("Multipart stdin upload exceeds 10000 parts".into());
     }
@@ -404,8 +577,7 @@ pub(super) fn resume_put(
     if length == 0 {
         return Ok(());
     }
-    let size = part_size(values, length, 128)?;
-    let count = length.div_ceil(size);
+    let plan = MultipartPlan::from_values(values, length, 128)?;
     let upload = Upload::new(
         client,
         bucket,
@@ -414,18 +586,16 @@ pub(super) fn resume_put(
         None,
     );
     eprintln!("Uploading object");
-    let parts = uploaded_parts(&upload, length, size, count)?;
-    let parts = file_parts(&upload, &file, length, size, values, parts)?;
+    let parts = uploaded_parts(&upload, plan)?;
+    let parts = file_parts(&upload, &file, values, parts)?;
     let response = upload.commit(&parts)?;
     render(display_headers(&response, PUT_HEADERS), format)
 }
 
 fn uploaded_parts(
     upload: &Upload<'_>,
-    length: u64,
-    size: u64,
-    part_count: u64,
-) -> Result<BTreeMap<u64, UploadedPart>> {
+    plan: MultipartPlan,
+) -> Result<MultipartAssembly<UploadedPart>> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Uploaded {
@@ -435,7 +605,7 @@ fn uploaded_parts(
     }
     let mut target = upload.target.clone();
     let mut seen = std::collections::HashSet::new();
-    let mut parts = BTreeMap::new();
+    let mut parts = MultipartAssembly::new(plan);
     loop {
         let response = upload.client.send(
             "GET",
@@ -452,24 +622,15 @@ fn uploaded_parts(
             .map(str::to_owned);
         let page: Vec<Uploaded> = serde_json::from_reader(response.into_reader())?;
         for part in page {
-            if !(1..=part_count).contains(&part.part_number)
-                || parts.contains_key(&part.part_number)
-            {
-                return Err("ValueError: There are more parts on the server than parts to resume, please check the upload ID.".into());
-            }
-            let expected = (length - (part.part_number - 1) * size).min(size);
-            if let Some(actual) = part.size.filter(|actual| *actual != expected) {
-                let mib = actual as f64 / MIB as f64;
-                return Err(format!("ValueError: Cannot resume upload with different part size. Parts were uploaded with a part size of {mib:?} MiB").into());
-            }
-            parts.insert(
+            parts.resume(
                 part.part_number,
+                part.size,
                 UploadedPart {
                     number: part.part_number,
                     etag: part.etag,
                     md5: None,
                 },
-            );
+            )?;
         }
         let Some(next) = next else { return Ok(parts) };
         if !seen.insert(next.clone()) {
@@ -613,8 +774,7 @@ mod tests {
                 "object",
                 file.path(),
                 file.as_file(),
-                2,
-                1,
+                MultipartPlan::with_part_size(2, 1).unwrap(),
                 &options,
                 Headers::new(),
                 false,
@@ -635,9 +795,14 @@ mod tests {
             ("verify_checksum", "true"),
         ] {
             let values = Values::from([(name.into(), vec![value.into()])]);
-            let error = file_parts(&upload, &file, 1, 1, &values, BTreeMap::new())
-                .err()
-                .unwrap();
+            let error = file_parts(
+                &upload,
+                &file,
+                &values,
+                MultipartAssembly::new(MultipartPlan::with_part_size(1, 1).unwrap()),
+            )
+            .err()
+            .unwrap();
             assert_eq!(error.to_string(), "upload source shrank during transfer");
             assert!(server.try_recv().unwrap().is_none());
         }

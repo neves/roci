@@ -224,10 +224,11 @@ pub(super) fn put(
         };
     }
     let (file, length) = open_file(path)?;
-    let part_size = super::multipart::part_size(values, length, 128)?;
+    let plan = super::multipart::MultipartPlan::from_values(values, length, 128)?;
+    let part_size = plan.part_size();
     let (response, md5) = if super::multipart::use_multipart(values, length, part_size) {
         super::multipart::put_file(
-            client, bucket, name, path, &file, length, part_size, &options, conditions, true,
+            client, bucket, name, path, &file, plan, &options, conditions, true,
         )?
     } else {
         if values.contains_key("parallel_upload_count") {
