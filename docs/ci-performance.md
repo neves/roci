@@ -276,3 +276,64 @@ only its unit tests. False positives are documented in the
 script docstring before any rule beyond the deterministic set is
 made mandatory; a normal run against `HEAD` on this tree takes
 about 2.5 seconds.
+
+## Comment quality (ticket 87)
+
+New comments that conceal unfinished work or repeat the
+implementation should be visible in review, without deleting
+existing comments or blocking CI on subjective judgments. Before
+accepting a change, lint only the comments that are new against a
+trusted base:
+
+```sh
+mise run comment-quality origin/main
+# or without mise:
+python3 scripts/comment_quality.py --base-ref origin/main
+python3 scripts/comment_quality.py --explain CQ001  # inspect a rule
+python3 scripts/comment_quality.py --all             # audit every comment
+```
+
+`scripts/comment_quality.py` tokenizes Rust syntactically —
+ordinary and nested block comments, doc comments, and string, byte,
+C and raw-string literals (comment markers inside them never start
+a comment), plus char literals versus lifetimes — and compares
+normalized comment groups with the base, so pre-existing and
+verbatim-moved comments are never flagged. The narrow advisory
+rules are CQ001 untracked workaround/TODO (marker with no issue,
+ticket or URL reference in the group), CQ002 stale change narrative
+("previously", "used to", "in this commit"), and CQ003
+commented-out code. Documentation comments, safety explanations
+and generated files are exempt and stay intact; there is no
+URL-only rule (no comment must carry a URL, and a bare-URL comment
+is not flagged). Findings carry `path:line:column`, the rule, an
+excerpt, a suggestion (a test, a clearer name, or a tracked issue)
+and the `--explain` command. They never fail the run unless
+`--fail-on-advisory` is passed explicitly; absent base history or
+an unterminated comment/string is incomplete analysis (exit 2),
+never a pass. CI has no trusted base, so `scripts/ci.sh` runs only
+its unit tests.
+
+Acceptable comments that produce no finding:
+
+```rust
+// OCI CLI 3.98.0 reference prints no trailing newline here; match
+// the pinned upstream output.
+// Retry-After is in seconds, not milliseconds:
+// https://example.com/rfc9110#retry-after
+// Resolve every write relative to the open root, including the
+// final install, so swapping a component to a symlink cannot
+// redirect the write outside the destination.
+```
+
+Measured on this tree at introduction: `--all` finds 493 comment
+groups (245 documentation, 247 ordinary, 1 safety — the symlink
+explanation above, retained in
+`crates/object-storage/src/transfer/bulk/download.rs`) and 0
+advisory warnings; against `HEAD~10`, 54 new groups also produce
+0. A manual sample of 20 ordinary comments (every twelfth) were
+all true negatives explaining an invariant or reference behavior,
+so there were no false positives to classify; CQ002/CQ003 remain
+heuristic phrasing/syntax matches and stay advisory. Only CQ001
+(marker present, no reference present) is deterministic enough to
+consider enforcing later, and only while the tree stays clean
+under `--all`. A whole-tree audit takes about 0.5 seconds.
