@@ -24,6 +24,15 @@ pub fn position(path: &str) -> Option<usize> {
     None
 }
 
+/// Every pinned leaf command path, in inventory order. Iterating
+/// the embedded offsets constructs no index and decodes no service
+/// metadata, so unrelated invocations pay nothing for search.
+pub fn paths() -> impl Iterator<Item = &'static str> {
+    OFFSETS
+        .windows(2)
+        .map(|pair| &PATHS[pair[0] as usize..pair[1] as usize])
+}
+
 /// Distinct child command words under a group path (empty for the root),
 /// in inventory order.
 pub fn children(prefix: &str) -> Vec<&'static str> {
@@ -51,9 +60,9 @@ mod tests {
     use super::*;
     #[test]
     fn every_pinned_command_resolves() {
-        let paths = include_str!("../../../data/commands.txt");
-        assert_eq!(paths.lines().count(), 9397);
-        for (index, path) in paths.lines().enumerate() {
+        let inventory = include_str!("../../../data/commands.txt");
+        assert_eq!(inventory.lines().count(), 9397);
+        for (index, path) in inventory.lines().enumerate() {
             assert_eq!(lookup(path), Some(path));
             assert_eq!(position(path), Some(index));
         }
@@ -65,5 +74,12 @@ mod tests {
         assert!(children("iam region").contains(&"list"));
         assert!(children("iam region list").is_empty());
         assert!(children("bogus").is_empty());
+        let all: Vec<_> = paths().collect();
+        assert_eq!(all.len(), 9397);
+        assert_eq!(
+            all.first().copied(),
+            Some("access-governance-cp governance-instance change-compartment")
+        );
+        assert!(all.windows(2).all(|pair| pair[0] < pair[1]));
     }
 }

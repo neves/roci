@@ -1,6 +1,7 @@
 mod auth;
 mod body;
 mod client;
+mod command_search;
 mod compatibility;
 mod completion;
 mod config;
@@ -208,6 +209,13 @@ fn main() -> ExitCode {
         .is_some_and(|word| word == "completion")
     {
         return completion::run(&invocation.rest[1..], invocation.help);
+    }
+    if invocation
+        .rest
+        .first()
+        .is_some_and(|word| word == "search-commands")
+    {
+        return command_search::run(&invocation.rest[1..], invocation.help);
     }
     if invocation.rest.first().is_some_and(|word| word == "doctor") {
         return doctor::run(
