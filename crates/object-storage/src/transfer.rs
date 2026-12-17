@@ -4,6 +4,7 @@
 pub mod bucket;
 pub mod bulk;
 pub mod multipart;
+pub(crate) mod plan;
 pub mod upload;
 
 use roci_cli_engine::output::Format;

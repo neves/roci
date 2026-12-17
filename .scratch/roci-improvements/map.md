@@ -145,7 +145,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [93 — Property-test Object Storage sync safety](issues/93-sync-properties.md) | Testing | P0 | 90 | — [Answer](issues/93-sync-properties.md#answer) |
 | [94 — Property-test multipart upload invariants](issues/94-multipart-properties.md) | Testing | P1 | 90 | — [Answer](issues/94-multipart-properties.md#answer) |
 | [95 — Verify self-update recovery state transitions](issues/95-update-transitions.md) | Verification | P1 | None | — [Answer](issues/95-update-transitions.md#answer) |
-| [96 — Evaluate bounded Rust verification with Kani](issues/96-kani-pilot.md) | Research | P2 | None | — | — |
+| [96 — Evaluate bounded Rust verification with Kani](issues/96-kani-pilot.md) | Research | P2 | None | — [Answer](issues/96-kani-pilot.md#answer) |
 | [97 — Model Object Storage synchronization with TLA+](issues/97-sync-tla.md) | Research | P2 | None | — | — |
 | [98 — Introduce agent instruction evaluation scenarios](issues/98-agent-evaluations.md) | Testing | P1 | None | — | — |
 | [99 — Detect duplicated and conflicting agent rules](issues/99-agent-rule-conflicts.md) | Tooling | P2 | None | — | — |

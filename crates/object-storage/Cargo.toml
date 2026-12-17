@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+# The opt-in Kani harnesses in transfer/plan.rs are gated on
+# cfg(kani), which only the Kani compiler sets.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [dependencies]
 roci-cli-engine = { path = "../cli-engine" }
 roci-oci-core = { path = "../oci-core" }

@@ -748,3 +748,23 @@ fn multipart_examples_are_stable() {
             .contains(message));
     }
 }
+
+/// Kani counterexample from the ticket-96 defect experiment
+/// (`docs/verification.md`): with the part bound weakened to
+/// `count > MAX_PARTS + 1` in a disposable copy, Kani refuted
+/// `plan.count <= MAX_PARTS` with `length = 10_001`,
+/// `part_size = 1`. The original calculation rejects that
+/// exact input, and raising the MiB size keeps the analogous
+/// payload within the bound.
+#[test]
+fn kani_counterexample_is_rejected_by_the_original_plan() {
+    assert_eq!(
+        MultipartPlan::with_part_size(10_001, 1)
+            .unwrap_err()
+            .to_string(),
+        "Multipart upload exceeds 10000 parts"
+    );
+    let plan = MultipartPlan::from_mib(Some(1), MAX_PARTS * MIB + 1, 128).unwrap();
+    assert_eq!(plan.part_size(), 2 * MIB);
+    assert!(plan.count() <= MAX_PARTS);
+}

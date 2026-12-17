@@ -125,7 +125,8 @@ directly from command data.
 4. `transfer` resolves the namespace (a signed `GET /n` when not
    supplied), then `transfer::upload::put`
    (`crates/object-storage/src/transfer/`, multipart in
-   `transfer/multipart.rs`, bulk/sync in `transfer/bulk*`) reads the
+   `transfer/multipart.rs` with pure part planning in
+   `transfer/plan.rs`, bulk/sync in `transfer/bulk*`) reads the
    file or stdin,
    chooses single-part vs multipart, uploads parts with checksums and
    retries, and renders the result through `output` formatting.
