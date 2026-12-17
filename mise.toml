@@ -122,3 +122,7 @@ run = "python3 scripts/check_generated_pairs.py"
 description = "Advisory lint of new Rust comments against a trusted base ref, e.g. mise run comment-quality origin/main"
 usage = 'arg "<base-ref>" help="Trusted base git ref to compare comments against"'
 run = "python3 scripts/comment_quality.py --base-ref \"$1\""
+
+[tasks.agent-rules]
+description = "Report duplicated/conflicting rules in active agent guidance (required contradictions fail; advisory duplicates/overlaps do not)"
+run = "python3 scripts/agent_rule_conflicts.py"

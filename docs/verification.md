@@ -486,3 +486,62 @@ python3 scripts/agent_evals.py compare \
   agent's general reliability, and small run counts make pass-rate
   differences noisy. Treat comparisons as directional evidence for
   guidance edits, not as a leaderboard.
+
+# Agent rule conflicts (ticket 99)
+
+`scripts/agent_rule_conflicts.py` reviews the active, repository-controlled
+guidance for duplicated or conflicting rules. The active set is the one
+`scripts/check_doc_references.py` already defines -- `AGENTS.md`, `README.md`,
+`docs/*.md`, `docs/agents/*.md` -- and its reference diagnostics (broken
+links and anchors, missing paths, unknown mise tasks, version pins against
+`reference-versions.json`) are integrated as required findings. Private or
+global agent instructions are never read, files outside the repository root
+are refused, and no document is rewritten automatically.
+
+```sh
+mise run agent-rules
+# or without mise:
+python3 scripts/agent_rule_conflicts.py            # add --index or --json
+```
+
+Claims are indexed by source, heading and scope (`--index` lists them):
+version declarations (OCI CLI, Python, SDK), commands (`mise run <task>`,
+`cargo <subcommand> ...`), crate ownership (`crates/<dir>` owns X, X belongs
+or lives in `crates/<dir>`, architecture placement arrows) and free-form
+sentences. Required findings fail the check (exit 1) and are factual
+contradictions within one scope: disagreeing version pins, one subject
+owned by two crates, ownership assigned to a crate that is not a workspace
+member in `Cargo.toml`, an identical directive template naming different
+commands, and the integrated reference diagnostics. Advisory findings never
+fail: exact-duplicate rules, near-identical free-form guidance (token
+overlap at or above 85%), and scoped exceptions that differ from the
+general rule. Matching facts restated in genuinely different contexts are
+consistent and produce no finding. Textual similarity is never treated as
+proof of contradiction; only normalized structured facts can contradict.
+
+Scope comes from the heading and the claim's own sentence. Historical
+material (under `.scratch/`, or marked historical, archived or superseded),
+candidate references and platform-scoped rules (Linux-only, only on macOS,
+and similar) are indexed separately: they do not hard-fail against the
+general rule, and reference version-pin diagnostics on such lines are
+suppressed, while other reference diagnostics still apply to active
+documents. Output is sorted throughout, so reordered inputs produce a
+byte-identical report; `scripts/ci.sh` runs the tool and its tests, so a
+new required contradiction fails CI while advisory findings are printed
+for review.
+
+False positives to expect: ownership subjects are noun phrases of at most
+eight words in the recognized phrasings, so long or unusually worded
+ownership statements are missed rather than misread; a sentence that
+mentions a candidate or a platform only in passing can be scoped too
+narrowly; overlapping-guidance pairs are often deliberate parallels (for
+example upload versus download throughput) that should stay separate.
+Review policy: treat required findings as defects to resolve before
+merging, and advisory findings as prompts to decide whether one statement
+should link to the other instead of restating it. To resolve a finding,
+edit the stale or duplicated statement -- or, when the difference is
+intentional, mark its scope explicitly (historical, candidate, or
+platform-only) so the report records it as an exception. Never resolve a
+finding by deleting the metadata it disagrees with
+(`reference-versions.json`, `Cargo.toml` members, `mise.toml` tasks)
+unless that metadata change is itself the reviewed change.
