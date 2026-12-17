@@ -34,6 +34,10 @@ case "$1 $2" in
   "release download")
     [ "$3" = "v$UPDATE_NEW" ]
     if [ "$UPDATE_MODE" = download-fail ]; then exit 1; fi
+    if [ "$UPDATE_MODE" = download-sleep ]; then
+      touch "$UPDATE_FIXTURE/download-started"
+      sleep 30
+    fi
     dest=$PWD
     case "$UPDATE_MODE" in
       bad-sums) printf 'invalid manifest\n' > "$dest/SHA256SUMS" ;;

@@ -46,3 +46,18 @@ and creates no tags; move reviewed text into `CHANGELOG.md` manually.
 Run `roci update --check` to compare the installed version with the latest stable release. Run `roci update` to install it. The updater uses an authenticated GitHub CLI that supports `gh attestation verify`, and `tar` for extraction. It needs write access to the executable's directory.
 
 Before replacing the executable, roci checks the archive's SHA-256, verifies GitHub build provenance for the release workflow and exact tag, and checks the extracted binary's version. It uses the asset for the running binary's architecture and libc. On Windows, the previous executable is retained as `roci.previous.exe`. If an interrupted update leaves `roci.exe` missing, rename `roci.previous.exe` back to `roci.exe`. Use your package manager to update a managed install.
+
+Downloads and verification happen in a `.roci-update-*` staging
+directory beside the executable, under an update lock; the installed
+binary is replaced by rename only after every check passes, and the
+directory is synced after the rename on Unix. Killing an update
+mid-download therefore leaves the previous verified binary running
+and at most a stale staging directory, which the next update reclaims
+under the lock before staging its own download. Failed updates remove
+their staging directory. Unix rename replacement is atomic within the
+directory; Windows cannot replace a running executable, hence the
+`roci.previous.exe` retention above — there is a brief window where
+`roci.exe` is absent if the process dies between the two renames, and
+renaming the previous file back is the recovery. Managed installs
+(Homebrew, Scoop, mise, Nix, system packages) are refused before any
+download and remain the package manager's responsibility.

@@ -306,3 +306,116 @@ fn package_managed_installs_can_check_but_cannot_replace_their_binaries() {
         assert_eq!(fs::read(&installed).unwrap(), original);
     }
 }
+
+fn stage_release(fixture: &Path) -> Vec<u8> {
+    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "linux-x64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("macos", "x86_64") => "darwin-x64",
+        ("macos", "aarch64") => "darwin-arm64",
+        other => panic!("unsupported test platform {other:?}"),
+    };
+    let platform = if cfg!(target_env = "musl") {
+        format!("{platform}-musl")
+    } else {
+        platform.to_owned()
+    };
+    let archive = format!("roci-{platform}.tar.gz");
+    let new = format!("#!/bin/sh\nprintf '%s\\n' '{}'\n", version_after_current());
+    executable(&fixture.join("roci"), &new);
+    assert!(Command::new("tar")
+        .current_dir(fixture)
+        .args(["-czf", &archive, "roci"])
+        .status()
+        .unwrap()
+        .success());
+    let sum = digest(&SHA256, &fs::read(fixture.join(&archive)).unwrap());
+    let sum: String = sum
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    fs::write(fixture.join("SHA256SUMS"), format!("{sum}  {archive}\n")).unwrap();
+    let sbom = format!(
+        "{{\"bomFormat\":\"CycloneDX\",\"metadata\":{{\"component\":{{\"name\":\"roci\",\"version\":\"{}\",\"hashes\":[{{\"alg\":\"SHA-256\",\"content\":\"{sum}\"}}],\"properties\":[{{\"name\":\"roci:artifact\",\"value\":\"{archive}\"}}]}}}}}}",
+        version_after_current()
+    );
+    fs::write(
+        fixture.join(archive.replace(".tar.gz", ".sbom.json")),
+        &sbom,
+    )
+    .unwrap();
+    new.into_bytes()
+}
+
+fn stale_stages(bin: &Path) -> Vec<String> {
+    fs::read_dir(bin)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(".roci-update-"))
+        .collect()
+}
+
+#[test]
+fn killed_update_keeps_previous_binary_and_next_run_recovers() {
+    let fixture = TempDir::new().unwrap();
+    let fixture = fixture.path();
+    let bin = fixture.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let installed = bin.join("roci");
+    let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
+    executable(&installed, &original);
+    executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
+    let new = stage_release(fixture);
+    let original_digest = digest(&SHA256, &original);
+
+    // Interrupt (SIGKILL) while the download is in flight: the stage
+    // directory is left behind, but the installed binary is untouched
+    // and still runs.
+    let mut child = update_command(&installed, fixture, "download-sleep")
+        .spawn()
+        .unwrap();
+    for _ in 0..200 {
+        if fixture.join("download-started").exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(fixture.join("download-started").exists());
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(
+        digest(&SHA256, &fs::read(&installed).unwrap()).as_ref(),
+        original_digest.as_ref()
+    );
+    let version = Command::new(&installed).arg("--version").output().unwrap();
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap().trim(),
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(
+        stale_stages(&bin).len(),
+        1,
+        "killed update leaves its stage"
+    );
+
+    // A failed update cleans its own stage; the stale one is reclaimed
+    // at the start of the next run under the lock.
+    let output = invoke(&installed, fixture, "download-fail", &[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(stale_stages(&bin).is_empty(), "{:?}", stale_stages(&bin));
+    assert_eq!(fs::read(&installed).unwrap(), original);
+
+    // Retry succeeds, installs the verified binary, leaves no stages.
+    let output = invoke(&installed, fixture, "ok", &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Updated roci"));
+    assert_eq!(fs::read(&installed).unwrap(), new);
+    assert!(stale_stages(&bin).is_empty());
+    let version = Command::new(&installed).arg("--version").output().unwrap();
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap().trim(),
+        version_after_current()
+    );
+}

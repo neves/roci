@@ -155,7 +155,13 @@ fn install(
         return Ok(());
     }
 
-    let stage = tempfile::tempdir_in(directory)?;
+    // A previous update killed mid-download leaves its stage behind;
+    // the lock guarantees no live updater owns it, so reclaim it here
+    // instead of accumulating temporary directories beside the binary.
+    clean_stale_stages(directory);
+    let stage = tempfile::Builder::new()
+        .prefix(".roci-update-")
+        .tempdir_in(directory)?;
     require_success(
         github().current_dir(stage.path()).args([
             "release",
@@ -214,8 +220,31 @@ fn install(
         .sync_all()?;
 
     replace(executable, &candidate)?;
+    // Make the rename itself durable before reporting success, so a
+    // crash immediately after cannot resurrect the previous binary
+    // (or lose the name entirely) on filesystems that need it.  Best
+    // effort: the replacement already succeeded, so a sync failure
+    // must not turn a completed update into a reported failure.
+    #[cfg(unix)]
+    let _ = File::open(directory).and_then(|dir| dir.sync_all());
     println!("Updated roci to {version}");
     Ok(())
+}
+
+fn clean_stale_stages(directory: &Path) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".roci-update-")
+            && entry.path().is_dir()
+        {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 fn version_parts(text: &str) -> Result<[u32; 3]> {
@@ -535,6 +564,25 @@ mod tests {
         replace(&installed, &candidate).unwrap();
         assert_eq!(fs::read(&installed).unwrap(), b"updated binary");
     }
+    #[test]
+    fn stale_update_stages_are_reclaimed() {
+        let fixture = tempfile::tempdir().unwrap();
+        let stale = fixture.path().join(".roci-update-AbCdEf");
+        fs::create_dir(&stale).unwrap();
+        fs::write(stale.join("partial.tar.gz"), b"partial").unwrap();
+        let unrelated = fixture.path().join("keep-me");
+        fs::create_dir(&unrelated).unwrap();
+        let lookalike_file = fixture.path().join(".roci-update-file");
+        fs::write(&lookalike_file, b"not a stage").unwrap();
+        clean_stale_stages(fixture.path());
+        assert!(!stale.exists());
+        assert!(unrelated.is_dir());
+        assert!(lookalike_file.is_file());
+        // A vanished install directory is not an error here; staging
+        // itself reports it later.
+        clean_stale_stages(&fixture.path().join("missing"));
+    }
+
     #[test]
     fn sbom_must_describe_the_exact_archive_and_version() {
         let fixture = tempfile::tempdir().unwrap();
