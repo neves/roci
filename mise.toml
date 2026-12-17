@@ -126,3 +126,7 @@ run = "python3 scripts/comment_quality.py --base-ref \"$1\""
 [tasks.agent-rules]
 description = "Report duplicated/conflicting rules in active agent guidance (required contradictions fail; advisory duplicates/overlaps do not)"
 run = "python3 scripts/agent_rule_conflicts.py"
+
+[tasks.verify]
+description = "Unified agent verification: required static, dependency, golden and local-CI checks once, with per-check outcomes (prepare online first: mise run fetch, scripts/dependency-check.sh fetch)"
+run = "bash scripts/verify.sh"

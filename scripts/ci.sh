@@ -35,6 +35,7 @@ python3 scripts/agent_evals.py validate
 python3 -m unittest discover -s scripts -p 'test_agent_evals.py'
 python3 scripts/agent_rule_conflicts.py
 python3 -m unittest discover -s scripts -p 'test_agent_rule_conflicts.py'
+python3 -m unittest discover -s scripts -p 'test_verify.py'
 
 # Compatibility evidence from the single Linux replay below. The report
 # directory is cleared first so an older file can never be reused.

@@ -79,12 +79,27 @@ Cargo commands in this section. The mise tasks are thin wrappers:
 | `mise run parity` | offline namespace + fast `manifest_status` replay |
 | `mise run parity-command '<command>'` | offline namespace + focused `replay_command` |
 | `mise run ci` | `unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'` |
+| `mise run verify` | `bash scripts/verify.sh` |
 
 Clean setup: install the toolchain (mise or rustup), run
 `mise run doctor`, prepare dependencies online with `mise run fetch`,
 then build and test offline. Namespace-isolated tasks are Linux-only;
 build, format, lint and fetch are portable. Recorded parity replay
 needs no Python reference.
+
+`mise run verify` (directly: `bash scripts/verify.sh`) is the unified
+verification command: it composes the required architecture,
+dependency, fixture, documentation, test, parity and coverage checks
+from one execution plan, prints each check's outcome (passed, failed,
+missing-prerequisite, skipped or inapplicable) with a focused
+reproduction command, and exits nonzero unless every required check
+passed or is explicitly inapplicable. Prepare online first
+(`mise run fetch` and `scripts/dependency-check.sh fetch`); verify
+itself downloads nothing and runs the full suite once, through
+`scripts/ci.sh` in a loopback-only namespace. Pass a trusted base for
+golden-fixture recapture, e.g. `bash scripts/verify.sh --base-ref
+origin/main`. See [verification](docs/verification.md) for the stage
+list and the required/advisory split.
 
 To reuse compiled dependencies across local worktrees, install `sccache` and set
 `export RUSTC_WRAPPER=sccache` in your shell. Check hits with `sccache --show-stats`.

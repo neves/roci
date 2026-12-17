@@ -545,3 +545,67 @@ platform-only) so the report records it as an exception. Never resolve a
 finding by deleting the metadata it disagrees with
 (`reference-versions.json`, `Cargo.toml` members, `mise.toml` tasks)
 unless that metadata change is itself the reviewed change.
+
+# Unified agent verification (ticket 100)
+
+`mise run verify` — or `bash scripts/verify.sh` without mise — is the
+single verification command. `scripts/verify.py` builds one shared
+execution plan from the existing entry points, prints each check's
+outcome (`passed`, `failed`, `missing-prerequisite`, `skipped` or
+`inapplicable`) with a focused reproduction command, and preserves
+failure status: a missing, skipped or failed required check makes
+the final exit nonzero, and `--only <stage>` selections therefore
+never report success. `--plan` prints the plan without running
+anything and is not a verification run. `--json <path>` also writes
+the outcomes as JSON.
+
+Required stages, in order: prerequisites (toolchain, namespace
+creation, SoftHSM), reference pins, architecture boundaries,
+documentation references, generated operation/fixture pairs, agent
+rules (required findings), agent-evaluation scenario validation,
+dependency governance, golden-fixture integrity, and local CI. The
+cheap static checks run as individual stages so each outcome is
+visible and failures surface before the long stage; `scripts/ci.sh`
+re-runs them (about two seconds) as part of its own unchanged
+pipeline, so CI remains usable directly. The expensive work —
+formatting, linting, the release build, required tests, the SoftHSM
+token exercise, the full parity replay and coverage — runs exactly
+once, inside `scripts/ci.sh`; verify adds no second replay. After
+CI, verify reconciles the stage against its own artifacts: the
+manifest case count and remaining count, verified/request-only/
+error-only/engine/untested leaves, pinned leaves, the token-exercise
+evidence marker and the coverage `TOTAL` row from the CI log
+(`target/verify/ci.log`), plus scalar fields of
+`target/compatibility/summary.json`. A zero CI exit with incomplete
+reconciliation evidence is a failure, not a pass.
+
+Network preparation is separate and explicit: `mise run fetch` for
+locked crates and `scripts/dependency-check.sh fetch` for the pinned
+cargo-deny binary and advisory database. Verify downloads nothing;
+dependency governance runs as `scripts/dependency-check.sh --offline
+ci` and reports missing-prerequisite (exit 2 from the script) when
+that preparation is absent. Only approved settings (`PATH`, `HOME`,
+`TMPDIR`, `CARGO_HOME`, `RUSTUP_HOME`, `CARGO_TARGET_DIR`,
+`ROCI_TEST_SOFTHSM`, `ROCI_COMPATIBILITY_DIR`,
+`ROCI_TESTED_REVISION`) cross into the loopback-only namespace, and
+the approved names are printed. If namespace creation fails, the
+local-CI stage reports missing-prerequisite and refuses to run
+`scripts/ci.sh` unrestricted — there is no silent fallback.
+
+Golden-fixture integrity needs a trusted comparison base. With
+`--base-ref <ref>` (and `--reference-python` when the pinned
+reference venv lives elsewhere) it is a required stage and changed
+cases are independently recaptured. Without a base ref it is
+explicitly inapplicable only when the parity corpus is unchanged
+from HEAD — then independent recapture is inapplicable and the
+recorded replay stays Python-free, since neither verify nor the
+replay invokes the reference interpreter. A corpus that differs
+from HEAD without a base ref is missing-prerequisite, never a pass.
+A committed corpus change still needs `--base-ref` naming the
+trusted base (for example `origin/main`) to be recapture-checked.
+
+Outside the required gates, reported but never gating: advisory
+comment-quality (runs only with `--base-ref`), live agent
+evaluations, and the optional Kani/TLA+ research tools above.
+Change-based test selection remains a separate improvement; verify
+always runs the full required suite.

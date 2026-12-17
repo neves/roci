@@ -108,6 +108,19 @@ fn action(code: &str) -> &'static str {
     }
 }
 
+/// True when the file's permission bits grant read to nobody. A
+/// metadata error is not this signal; the open attempt reports it.
+#[cfg(unix)]
+fn has_no_read_bits(path: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o444 == 0)
+}
+
+#[cfg(not(unix))]
+fn has_no_read_bits(_path: &str) -> bool {
+    false
+}
+
 fn doctor_finding(finding: Finding) -> DoctorFinding {
     DoctorFinding {
         severity: finding.severity,
@@ -127,8 +140,14 @@ pub fn report(global: &[String], explicit_profile: Option<&str>) -> Report {
         Ok(mut diagnosis) => {
             // Doctor-only check: a referenced file that exists but
             // cannot be opened. Opening reads no credential material.
+            // Permission bits are checked too: a mode with no read
+            // bits is a misconfiguration even where the effective
+            // uid (root) could still open the file. Both signals are
+            // always evaluated (bitwise `|`), so neither masks the
+            // other.
             for (field, path) in &diagnosis.referenced_files {
-                if Path::new(path).is_file() && File::open(path).is_err() {
+                if Path::new(path).is_file() && (File::open(path).is_err() | has_no_read_bits(path))
+                {
                     diagnosis.findings.push(Finding {
                         severity: "error",
                         code: "credential_file_unreadable",
