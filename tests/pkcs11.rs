@@ -61,7 +61,16 @@ fn signs_with_a_temporary_software_token() {
     .map(std::path::PathBuf::from)
     .chain(std::env::var_os("ROCI_TEST_SOFTHSM").map(std::path::PathBuf::from))
     .find(|p| p.is_file()) else {
-        eprintln!("SoftHSM unavailable");
+        // Strict CI mode (ROCI_REQUIRE_TESTS=1) makes the token
+        // scenario mandatory: a missing module is a setup failure,
+        // not a skip. Local runs keep the optional path.
+        assert!(
+            !matches!(std::env::var("ROCI_REQUIRE_TESTS").as_deref(), Ok(v) if !v.is_empty() && v != "0"),
+            "SoftHSM module required by ROCI_REQUIRE_TESTS but not found; \
+             install softhsm2 (apt) or set ROCI_TEST_SOFTHSM to a \
+             libsofthsm2.so path (see scripts/fetch-softhsm.sh)"
+        );
+        eprintln!("SoftHSM unavailable (optional locally; set ROCI_REQUIRE_TESTS=1 to require it)");
         return;
     };
     let home = tempfile::tempdir().unwrap();
@@ -240,6 +249,9 @@ fn signs_with_a_temporary_software_token() {
         assert!(output.status.success(), "{output:?}");
         assert!(!String::from_utf8_lossy(&output.stderr).contains("temporary-user"));
     }
+    // Positive evidence for required-test verification: the token
+    // key signed loopback requests and every signature verified.
+    eprintln!("ROCI_REQUIRED_EVIDENCE pkcs11-signed-loopback-verified");
     let result = base()
         .env_remove("OCI_CLI_PKCS11_MODULE_PATH")
         .env("OCI_CLI_PKCS11_MODULE_PATH", "")

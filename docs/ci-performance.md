@@ -221,3 +221,23 @@ Historical corroboration: the 2026-12-16 snapshot-deletion pushes
 cancelled runs 49779222226…49779588647 on main, newest
 49780396811 succeeded. Pull-request-ref cancellation was not
 exercised live; it follows from the same ref-keyed group.
+
+## Required test execution (ticket 83)
+
+A green required check must mean its intended test executed.
+`scripts/required_tests.py` wraps required selections, preserves the
+runner status, and verifies libtest outcome lines: every named test
+must report `ok`, evidence markers must appear, and a minimum pass
+count must be met; zero-match and ignored-only selections fail even
+when Cargo succeeds. Linux CI (`scripts/ci.sh`) runs strict mode
+(`ROCI_REQUIRE_TESTS=1`, passed through `scripts/offline.sh`): the
+SoftHSM signing test `signs_with_a_temporary_software_token` is
+mandatory there (missing module fails with setup guidance), its
+`ROCI_REQUIRED_EVIDENCE pkcs11-signed-loopback-verified` marker
+proves the token key signed loopback requests that verified, and
+coverage runs strict too. macOS/Windows platform smoke verifies
+`startup_smoke`, `download_replaces_existing_file_without_prompting`,
+`platform_permission_warnings` and the session `store::tests` names.
+Intentional ignores (`startup_benchmark`, `replay_command`) are
+never required; local runs without strict mode keep the optional
+SoftHSM path with a clear message.

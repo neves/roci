@@ -11,6 +11,7 @@ python3 scripts/check_workspace_boundaries.py
 python3 -m unittest discover -s scripts -p 'test_check_workspace_boundaries.py'
 python3 scripts/check_doc_references.py
 python3 -m unittest discover -s scripts -p 'test_check_doc_references.py'
+python3 -m unittest discover -s scripts -p 'test_required_tests.py'
 python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
 python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'
@@ -45,15 +46,30 @@ scripts/offline.sh bash -ec '
 # it previously ran twice (fast, then coverage) with identical cases
 # and assertions. The release build above still verifies the
 # distributed ThinLTO binary compiles.
-scripts/offline.sh \
-  cargo test --locked --profile fast --test iam_smoke -- --nocapture
+scripts/offline.sh env ROCI_REQUIRE_TESTS=1 \
+  python3 scripts/required_tests.py \
+    --expect startup_smoke \
+    --expect named_profile_handles_http_errors_and_refused_connections \
+    -- cargo test --locked --profile fast --test iam_smoke -- --nocapture
+
+# Mandatory SoftHSM signing scenario: strict mode fails with setup
+# guidance when no module is available, and the wrapper verifies
+# the named test executed and printed its signed-loopback evidence.
+# Coverage below runs strict too, so the token test cannot skip
+# there either.
+scripts/offline.sh env ROCI_REQUIRE_TESTS=1 \
+  python3 scripts/required_tests.py \
+    --expect signs_with_a_temporary_software_token \
+    --expect-marker "ROCI_REQUIRED_EVIDENCE pkcs11-signed-loopback-verified" \
+    -- cargo test --locked --profile fast --test pkcs11 \
+       signs_with_a_temporary_software_token -- --exact --nocapture
 
 # Coverage runs the whole workspace test suite, including the full
 # parity corpus, on instrumented code. That replay writes the JSON
 # compatibility report; a coverage failure must not prevent
 # rendering, and rendering must not mask the coverage status.
 status=0
-scripts/offline.sh env \
+scripts/offline.sh env ROCI_REQUIRE_TESTS=1 \
   ROCI_PARITY_REPORT="$compat_dir/parity-report.json" \
   ROCI_TESTED_REVISION="${ROCI_TESTED_REVISION:-}" \
   bash scripts/coverage.sh \

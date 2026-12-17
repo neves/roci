@@ -39,17 +39,15 @@ PY
 
 run_exact() {
   local target="$1" filter="$2"
-  local exe output
+  local exe
   exe="$(exe_for "$target")"
   echo "== $target $filter"
-  output="$("$exe" "$filter" --exact --nocapture 2>&1)" || {
-    echo "$output"
+  # The wrapper verifies the named test actually executed and
+  # reported ok; a zero-match or ignored-only selection fails even
+  # though the test binary itself exits successfully.
+  python3 scripts/required_tests.py --expect "$filter" --min-passed 1 \
+    -- "$exe" "$filter" --exact --nocapture || {
     echo "FAIL: $target $filter" >&2
-    return 1
-  }
-  echo "$output"
-  grep -q "test result: ok. 1 passed" <<<"$output" || {
-    echo "FAIL: $target $filter did not run exactly one test" >&2
     return 1
   }
 }
@@ -61,13 +59,11 @@ run_exact config platform_permission_warnings
 # Session storage: the whole store::tests module, at least one test.
 session_exe="$(exe_for roci_session)"
 echo "== roci_session store::tests"
-output="$("$session_exe" store::tests --nocapture 2>&1)" || {
-  echo "$output"
+python3 scripts/required_tests.py \
+  --expect refresh_preserves_other_profiles_and_protects_files \
+  --expect failed_preflight_keeps_existing_credentials \
+  --min-passed 2 \
+  -- "$session_exe" store::tests --nocapture || {
   echo "FAIL: roci_session store::tests" >&2
-  exit 1
-}
-echo "$output"
-grep -Eq "test result: ok\. [1-9][0-9]* passed" <<<"$output" || {
-  echo "FAIL: roci_session store::tests ran zero tests" >&2
   exit 1
 }
