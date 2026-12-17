@@ -9,6 +9,7 @@ case "$1 $2" in
       bad-version) tag=v1.2 ;;
       noncanonical-version) tag=v01.2.3 ;;
       view-fail) echo 'release metadata unavailable' >&2; exit 1 ;;
+      view-fail-secret) echo "token $UPDATE_SECRET rejected" >&2; exit 1 ;;
       malformed-json) echo 'not JSON'; exit 0 ;;
       already-updated)
         tag=v$UPDATE_NEW

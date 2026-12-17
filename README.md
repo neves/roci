@@ -20,7 +20,7 @@ scoop bucket add neves https://github.com/neves/scoop-bucket
 scoop install neves/roci
 ```
 
-For Nix and AUR, see the [distribution guide](docs/distribution.md) for install commands and channel availability. For direct installs, use `roci update --check` or `roci update`. The updater requires the GitHub CLI and `tar`.
+For Nix and AUR, see the [distribution guide](docs/distribution.md) for install commands and channel availability. For direct installs, use `roci update --check` or `roci update`. The updater requires the GitHub CLI and `tar`; failures print a `next step:` recovery hint and never replace the installed binary unless checksum, SBOM and attestation verification all pass.
 
 ## Build and run
 

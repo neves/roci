@@ -62,6 +62,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("run GitHub CLI (gh)"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("next step: install the GitHub CLI"));
 
     let lock_path = bin.join(".roci.update.lock");
     fs::create_dir(&lock_path).unwrap();
@@ -76,6 +77,8 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         let result = invoke(&installed, fixture, "ok", &[]);
         assert_eq!(result.status.code(), Some(1), "{result:?}");
         assert!(String::from_utf8_lossy(&result.stderr).contains("lock the update"));
+        assert!(String::from_utf8_lossy(&result.stderr)
+            .contains("next step: another update may be running"));
         assert_eq!(fs::read(&installed).unwrap(), original);
     }
 
@@ -140,12 +143,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
             1,
             "invalid release version",
         ),
-        (
-            "view-fail",
-            &[][..],
-            1,
-            "query latest release: release metadata unavailable",
-        ),
+        ("view-fail", &[][..], 1, "query latest release failed"),
         ("draft", &[][..], 1, "stable release"),
         ("malformed-json", &[][..], 1, "roci update:"),
         ("download-fail", &[][..], 1, "download release failed"),
@@ -170,6 +168,12 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
         let text = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
         assert_eq!(out.status.code(), Some(expected), "{mode}: {text}");
         assert!(text.contains(message), "{mode}: {text}");
+        if expected == 1 {
+            assert!(text.contains("next step:"), "{mode}: {text}");
+            assert!(stale_stages(&bin).is_empty(), "{mode}: stage left behind");
+        } else {
+            assert!(!text.contains("next step:"), "{mode}: {text}");
+        }
         let expected = if message == "Updated roci" {
             new.as_bytes()
         } else {
@@ -275,6 +279,29 @@ fn detects_managed_installs_in_configured_directories() {
 }
 
 #[test]
+fn diagnostics_never_echo_gh_stderr_or_environment_secrets() {
+    let fixture = TempDir::new().unwrap();
+    let fixture = fixture.path();
+    let bin = fixture.join("bin");
+    fs::create_dir(&bin).unwrap();
+    executable(&bin.join("gh"), include_bytes!("fixtures/update-gh.sh"));
+    let installed = bin.join("roci");
+    let original = fs::read(env!("CARGO_BIN_EXE_roci")).unwrap();
+    executable(&installed, &original);
+
+    let output = update_command(&installed, fixture, "view-fail-secret")
+        .env("UPDATE_SECRET", "synthetic-secret-value")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("query latest release failed"), "{stderr}");
+    assert!(stderr.contains("next step:"), "{stderr}");
+    assert!(!stderr.contains("synthetic-secret-value"), "{stderr}");
+    assert_eq!(fs::read(&installed).unwrap(), original);
+}
+
+#[test]
 fn package_managed_installs_can_check_but_cannot_replace_their_binaries() {
     let fixture = TempDir::new().unwrap();
     let fixture = fixture.path();
@@ -299,6 +326,8 @@ fn package_managed_installs_can_check_but_cannot_replace_their_binaries() {
         assert!(
             String::from_utf8_lossy(&result.stderr).contains(&format!("Use {manager} to update"))
         );
+        assert!(String::from_utf8_lossy(&result.stderr)
+            .contains("next step: update through that package manager"));
 
         let result = invoke(&installed, fixture, "ok", &["--check"]);
         assert!(result.status.success(), "{manager}: {result:?}");

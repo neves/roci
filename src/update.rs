@@ -36,8 +36,44 @@ pub fn run(args: impl Iterator<Item = String>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("roci update: {error}");
+            eprintln!(
+                "roci update: next step: {}",
+                recovery_hint(&error.to_string())
+            );
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Concise recovery guidance per failure family. Guidance never
+/// suggests bypassing checksum, SBOM, or attestation verification,
+/// and never invokes a package manager automatically.
+fn recovery_hint(message: &str) -> &'static str {
+    if message.starts_with("Use ") {
+        "update through that package manager; `roci update --check` only reports availability and never replaces a package-managed binary"
+    } else if message.contains("run GitHub CLI") {
+        "install the GitHub CLI (gh), sign in with `gh auth login`, then retry; package-managed installs should update through their package manager"
+    } else if message.contains("no release for") {
+        "this platform has no published roci release asset; use a supported platform or build from source (`roci update --check` still reports availability)"
+    } else if message.contains("checksum")
+        || message.contains("SHA256SUMS")
+        || message.contains("SBOM")
+        || message.contains("attestation")
+    {
+        "verification failed and the installed binary was not changed; retry the update, and if it persists do not install the download manually - report it instead"
+    } else if message.contains("invalid release")
+        || message.contains("stable release")
+        || message.contains("query latest release")
+    {
+        "check network access and `gh auth status`, then retry; if it persists, the latest published release may not be a stable roci release yet"
+    } else if message.contains("download release") {
+        "check network access and `gh auth status`, then retry the update"
+    } else if message.contains("extract release binary") {
+        "make sure `tar` is installed and on PATH, then retry; the verified download was not installed"
+    } else if message.contains("lock the update") {
+        "another update may be running; wait for it to finish, make sure the installation directory is writable, then retry"
+    } else {
+        "make sure the installation directory is writable and no other update is running, then retry; a failed update leaves the previous binary in place"
     }
 }
 
@@ -67,13 +103,10 @@ fn update(executable: &Path, check: bool) -> Result<()> {
         .output()
         .map_err(|err| format!("run GitHub CLI (gh): {err}"))?;
     if !information.status.success() {
-        return Err(format!(
-            "query latest release: {}",
-            String::from_utf8_lossy(&information.stderr).trim()
-        )
-        .into());
+        return Err(format!("query latest release failed ({})", information.status).into());
     }
-    let release: Release = serde_json::from_slice(&information.stdout)?;
+    let release: Release = serde_json::from_slice(&information.stdout)
+        .map_err(|err| format!("invalid release metadata: {err}"))?;
     if release.is_draft || release.is_prerelease {
         return Err("expected a published stable release".into());
     }
@@ -470,6 +503,39 @@ mod tests {
                 .to_string(),
             "no release for windows/aarch64"
         );
+    }
+
+    #[test]
+    fn recovery_hints_cover_each_failure_family() {
+        for (message, hint) in [
+            ("Use npm to update /x/roci", "package manager"),
+            ("run GitHub CLI (gh): No such file", "gh auth login"),
+            (
+                "no release for windows/aarch64",
+                "no published roci release asset",
+            ),
+            ("checksum mismatch for release archive", "not changed"),
+            ("invalid SHA256SUMS entry", "not changed"),
+            ("release SBOM does not describe this archive", "not changed"),
+            ("verify release attestation failed", "not changed"),
+            ("invalid release tag", "gh auth status"),
+            ("expected a published stable release", "gh auth status"),
+            (
+                "query latest release failed (exit status: 1)",
+                "gh auth status",
+            ),
+            ("download release failed (exit status: 1)", "network access"),
+            ("extract release binary failed", "`tar` is installed"),
+            ("lock the update: busy", "another update may be running"),
+            ("Permission denied (os error 13)", "writable"),
+        ] {
+            let text = recovery_hint(message);
+            assert!(text.contains(hint), "{message}: {text}");
+            assert!(!text.contains("skip"), "{message}: {text}");
+        }
+        // The unsupported-platform diagnostic carries its hint too.
+        let error = release_asset("windows", "aarch64", false).unwrap_err();
+        assert!(recovery_hint(&error.to_string()).contains("supported platform"));
     }
 
     #[test]
