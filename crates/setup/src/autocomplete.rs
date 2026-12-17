@@ -3,6 +3,49 @@ use std::{collections::BTreeSet, env, fs, io::Write, path::Path};
 
 const DECLINED: &str = "Exiting script. Tab completion not set up.";
 
+/// Shells with a completion definition, in documented order. These
+/// are exactly the shells the `setup autocomplete` installer has
+/// always supported; generation does not expand that set.
+pub const SUPPORTED_SHELLS: [&str; 2] = ["bash", "powershell"];
+
+const BASH_SCRIPT: &str = r#"_oci_completion() {
+    local word
+    COMPREPLY=()
+    while IFS= read -r word; do
+        COMPREPLY+=("$word")
+    done < <(COMP_WORDS="${COMP_WORDS[*]}" COMP_CWORD="$COMP_CWORD" _OCI_COMPLETE=complete "$1")
+    return 0
+}
+
+complete -F _oci_completion -o default oci roci
+"#;
+
+const POWERSHELL_SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandName oci,roci -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $words = $commandAst.ToString().Substring(0, $cursorPosition - $commandAst.Extent.StartOffset)
+    $saved = $env:COMP_WORDS, $env:COMP_CWORD, $env:_OCI_COMPLETE
+    try {
+        $env:COMP_WORDS = $words
+        $env:COMP_CWORD = [string]([regex]::Matches($words.TrimEnd(), '\S+').Count - [int]($wordToComplete -ne ''))
+        $env:_OCI_COMPLETE = 'complete'
+        & ($commandAst.GetCommandName())
+    } finally {
+        $env:COMP_WORDS, $env:COMP_CWORD, $env:_OCI_COMPLETE = $saved
+    }
+}
+"#;
+
+/// The completion definition for `shell`, byte-identical to the
+/// script the installer writes, or `None` for an unsupported shell.
+/// Pure generation: no files are read or written.
+pub fn script(shell: &str) -> Option<&'static str> {
+    match shell {
+        "bash" => Some(BASH_SCRIPT),
+        "powershell" => Some(POWERSHELL_SCRIPT),
+        _ => None,
+    }
+}
+
 pub fn complete() -> bool {
     if env::var("_OCI_COMPLETE").as_deref() != Ok("complete") {
         return false;
@@ -97,17 +140,6 @@ pub fn install() -> Result<()> {
         path::PathBuf,
     };
 
-    const SCRIPT: &str = r#"_oci_completion() {
-    local word
-    COMPREPLY=()
-    while IFS= read -r word; do
-        COMPREPLY+=("$word")
-    done < <(COMP_WORDS="${COMP_WORDS[*]}" COMP_CWORD="$COMP_CWORD" _OCI_COMPLETE=complete "$1")
-    return 0
-}
-
-complete -F _oci_completion -o default oci roci
-"#;
     const NAME: &str = "oci_autocomplete.sh";
     fn realpath(path: &Path) -> io::Result<PathBuf> {
         match path.canonicalize() {
@@ -203,7 +235,7 @@ complete -F _oci_completion -o default oci roci
     let install_script = || -> Result<()> {
         fs::create_dir_all(script.parent().unwrap())?;
         let mut staged = tempfile::NamedTempFile::new_in(script.parent().unwrap())?;
-        staged.write_all(SCRIPT.as_bytes())?;
+        staged.write_all(BASH_SCRIPT.as_bytes())?;
         staged
             .as_file()
             .set_permissions(fs::Permissions::from_mode(0o644))?;
@@ -232,20 +264,6 @@ pub fn install() -> Result<()> {
     use std::{path::PathBuf, process::Command};
 
     const NAME: &str = "OciTabExpansion.ps1";
-    const SCRIPT: &str = r#"Register-ArgumentCompleter -Native -CommandName oci,roci -ScriptBlock {
-    param($wordToComplete, $commandAst, $cursorPosition)
-    $words = $commandAst.ToString().Substring(0, $cursorPosition - $commandAst.Extent.StartOffset)
-    $saved = $env:COMP_WORDS, $env:COMP_CWORD, $env:_OCI_COMPLETE
-    try {
-        $env:COMP_WORDS = $words
-        $env:COMP_CWORD = [string]([regex]::Matches($words.TrimEnd(), '\S+').Count - [int]($wordToComplete -ne ''))
-        $env:_OCI_COMPLETE = 'complete'
-        & ($commandAst.GetCommandName())
-    } finally {
-        $env:COMP_WORDS, $env:COMP_CWORD, $env:_OCI_COMPLETE = $saved
-    }
-}
-"#;
     let script = super::oci_home()?.join("bin").join(NAME);
     println!("Using tab completion script at: {}", script.display());
     let output = Command::new("powershell")
@@ -264,7 +282,7 @@ pub fn install() -> Result<()> {
         return Ok(());
     }
     fs::create_dir_all(script.parent().unwrap())?;
-    fs::write(&script, SCRIPT)?;
+    fs::write(&script, POWERSHELL_SCRIPT)?;
     if let Some(parent) = profile.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -278,4 +296,30 @@ pub fn install() -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn script_generation_is_deterministic_and_shell_scoped() {
+        for shell in SUPPORTED_SHELLS {
+            let generated = script(shell).expect("supported shell");
+            assert_eq!(generated, script(shell).unwrap());
+            assert!(generated.contains("roci"), "{shell}");
+            // No status or warning text rides along in the script.
+            assert!(!generated.contains("Success"), "{shell}");
+            assert!(!generated.contains("Exiting"), "{shell}");
+        }
+        assert!(script("bash")
+            .unwrap()
+            .contains("complete -F _oci_completion"));
+        assert!(script("powershell")
+            .unwrap()
+            .contains("Register-ArgumentCompleter"));
+        for unsupported in ["zsh", "fish", "pwsh", "BASH", ""] {
+            assert_eq!(script(unsupported), None, "{unsupported}");
+        }
+    }
 }

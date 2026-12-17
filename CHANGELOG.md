@@ -7,6 +7,7 @@
 - Added seeded differential testing and expanded macOS and Windows checks for downloads, session storage, and file permissions.
 - Added `roci update` for direct installs, with a check-only mode, checksums and GitHub build provenance verification.
 - Added `roci doctor`, a local extension that explains configuration and authentication setup problems with remediation, without displaying credentials, contacting OCI or writing configuration, with a `--json` mode for automation.
+- Added `roci completion <shell>`, a local extension that prints the bash or PowerShell completion definition to stdout without modifying startup files.
 - Added a Nix flake and AUR binary packaging.
 - Added Linux musl builds for x64 and ARM64 and a Scoop distribution channel for Windows x64.
 - Published the Oracle OCI CLI compatibility guide with offline parity counts and known differences.

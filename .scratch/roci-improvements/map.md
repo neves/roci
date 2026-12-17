@@ -120,7 +120,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | --- | --- | --- | --- | --- |
 | [74 — Introduce roci doctor](issues/74-doctor.md) | Feature | None | — [Answer](issues/74-doctor.md#answer) |
 | [75 — Add machine-readable doctor results](issues/75-doctor-json.md) | Feature | 74 | — [Answer](issues/75-doctor-json.md#answer) |
-| [76 — Introduce shell completion generation](issues/76-completion.md) | Feature | None | — | — |
+| [76 — Introduce shell completion generation](issues/76-completion.md) | Feature | None | — [Answer](issues/76-completion.md#answer) |
 | [77 — Introduce command compatibility inspection](issues/77-compatibility-command.md) | Feature | 13 | — | — |
 | [78 — Add offline command search](issues/78-offline-search.md) | Feature | None | — | — |
 | [79 — Improve self-update diagnostics](issues/79-update-diagnostics.md) | Feature | None | — | — |

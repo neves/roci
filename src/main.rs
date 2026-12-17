@@ -1,6 +1,7 @@
 mod auth;
 mod body;
 mod client;
+mod completion;
 mod config;
 mod data_flow;
 mod doctor;
@@ -193,6 +194,13 @@ fn main() -> ExitCode {
     // Local extension, registered separately from the pinned OCI
     // routes (like `roci update`): never resolved through the OCI
     // command inventory.
+    if invocation
+        .rest
+        .first()
+        .is_some_and(|word| word == "completion")
+    {
+        return completion::run(&invocation.rest[1..], invocation.help);
+    }
     if invocation.rest.first().is_some_and(|word| word == "doctor") {
         return doctor::run(
             &invocation.global,
