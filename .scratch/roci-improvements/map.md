@@ -2,7 +2,7 @@
 
 [Scope, verification and completion rules](spec.md)
 
-The 100 tickets below follow the approved dependency order. Ticket files carry the current status. Claim an open ticket only after its blockers are resolved. Priorities indicate suggested order and do not add dependencies. Replace the dash in the Answer column with a link to the completed ticket’s Answer section.
+The tickets below follow the approved dependency order. Ticket files carry the current status. Claim an open ticket only after its blockers are resolved. Priorities indicate suggested order and do not add dependencies. Replace the dash in the Answer column with a link to the completed ticket’s Answer section.
 
 **Initially unblocked (53)** — [01](issues/01-mise-toolchain.md), [13](issues/13-parity-json.md), [20](issues/20-compute-vnics.md), [21](issues/21-rover-image-validation.md), [23](issues/23-bucket-empty.md), [24](issues/24-invalid-inputs.md), [25](issues/25-body-fuzzing.md), [26](issues/26-ci-baseline.md), [32](issues/32-cargo-timings.md), [34](issues/34-ci-cancellation.md), [35](issues/35-reference-pins.md), [45](issues/45-startup.md), [46](issues/46-command-resolution.md), [47](issues/47-signed-request.md), [48](issues/48-peak-memory.md), [49](issues/49-binary-size.md), [50](issues/50-upload-throughput.md), [51](issues/51-download-throughput.md), [52](issues/52-compilation.md), [55](issues/55-advisories.md), [56](issues/56-licenses.md), [57](issues/57-dependency-sources.md), [59](issues/59-pin-check-actions.md), [60](issues/60-pin-release-actions.md), [61](issues/61-sbom.md), [63](issues/63-secret-diagnostics.md), [64](issues/64-linux-install.md), [65](issues/65-macos-install.md), [66](issues/66-windows-install.md), [67](issues/67-arm-musl.md), [68](issues/68-portable-parity.md), [69](issues/69-release-notes.md), [70](issues/70-reproducibility.md), [73](issues/73-update-recovery.md), [74](issues/74-doctor.md), [76](issues/76-completion.md), [78](issues/78-offline-search.md), [79](issues/79-update-diagnostics.md), [81](issues/81-workspace-boundaries.md), [82](issues/82-agent-doc-references.md), [83](issues/83-required-tests.md), [84](issues/84-golden-integrity.md), [85](issues/85-generated-pairs.md), [86](issues/86-test-weakening.md), [87](issues/87-comment-quality.md), [88](issues/88-command-ownership.md), [89](issues/89-retry-policy.md), [90](issues/90-property-harness.md), [95](issues/95-update-transitions.md), [96](issues/96-kani-pilot.md), [97](issues/97-sync-tla.md), [98](issues/98-agent-evaluations.md), [99](issues/99-agent-rule-conflicts.md).
 
@@ -54,6 +54,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [32 — Publish Cargo build timing artifacts](issues/32-cargo-timings.md) | CI | None | — [Answer](issues/32-cargo-timings.md#answer) |
 | [33 — Optimize platform smoke checks](issues/33-platform-smoke.md) | CI | 26 | — [Answer](issues/33-platform-smoke.md#answer) |
 | [34 — Verify automatic CI cancellation](issues/34-ci-cancellation.md) | Verification | None | — [Answer](issues/34-ci-cancellation.md#answer) |
+| [101 — Benchmark coverage test workers](issues/101-coverage-workers.md) | Benchmark | None | — [Answer](issues/101-coverage-workers.md#answer) |
 
 ## Automated Oracle OCI CLI upgrades (P1)
 
