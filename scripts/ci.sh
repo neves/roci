@@ -9,6 +9,8 @@ scripts/test-offline.sh
 python3 scripts/reference_versions.py check
 python3 scripts/check_workspace_boundaries.py
 python3 -m unittest discover -s scripts -p 'test_check_workspace_boundaries.py'
+python3 scripts/check_doc_references.py
+python3 -m unittest discover -s scripts -p 'test_check_doc_references.py'
 python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
 python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'

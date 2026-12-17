@@ -99,3 +99,7 @@ run = "bash scripts/doctor.sh"
 [tasks.boundaries]
 description = "Check workspace dependency boundaries against docs/architecture.md (direct edges only; dev dependencies exempt)"
 run = "python3 scripts/check_workspace_boundaries.py"
+
+[tasks.doc-references]
+description = "Validate links, paths, mise task names and version pins in active agent/developer docs"
+run = "python3 scripts/check_doc_references.py"

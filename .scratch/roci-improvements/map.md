@@ -131,7 +131,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | Ticket | Type | Priority | Blocked by | Owner | Answer |
 | --- | --- | --- | --- | --- | --- |
 | [81 — Enforce workspace dependency boundaries](issues/81-workspace-boundaries.md) | Architecture | P0 | None | — [Answer](issues/81-workspace-boundaries.md#answer) |
-| [82 — Validate agent documentation references](issues/82-agent-doc-references.md) | Tooling | P0 | None | — | — |
+| [82 — Validate agent documentation references](issues/82-agent-doc-references.md) | Tooling | P0 | None | — [Answer](issues/82-agent-doc-references.md#answer) |
 | [83 — Enforce mandatory test execution in CI](issues/83-required-tests.md) | CI | P0 | None | — | — |
 | [84 — Protect golden fixture integrity](issues/84-golden-integrity.md) | Compatibility | P0 | None | — | — |
 | [85 — Validate generated operation and fixture consistency](issues/85-generated-pairs.md) | Compatibility | P0 | None | — | — |
