@@ -151,3 +151,196 @@ unproved remainder documented as above. Revisit CI inclusion
 only if a future Kani/CBMC release proves the
 exact-ceiling/completeness group within a CI-acceptable
 budget.
+
+# Sync deletion model with TLA+ (ticket 97)
+
+Opt-in model check of one ordering question: can concurrent
+Object Storage sync workers reach a deletion step before every
+required listing and transfer condition holds? The model is
+`verification/tla/Sync.tla`, abstracting `SyncDeletionPlan` in
+`crates/object-storage/src/transfer/bulk.rs` and its two
+consumers, independent of the ticket-93 property harness. It is
+not part of routine CI, and **a model check does not certify the
+implementation**: it proves properties of the model below, whose
+fidelity rests on the action mapping, not on any mechanical link
+to the Rust code.
+
+## Model and action mapping
+
+State: listing pages fetched and listing status
+(`open`/`complete`/`failed`), `pending`/`done`/`failed` transfer
+items, extras `considered`/`collected` by the planner, the
+decision `outcome` (`suppressed`/`planned`/`applied`) and the
+`deleted` set. Constants bound the items, destination entries,
+selected paths, filtered entries and page count, and fix
+`--delete`, `--dry-run` and whether failures are allowed.
+
+| Action | Upload (`sync_upload`) | Download (`run`/`delete_extra`) |
+| --- | --- | --- |
+| `ListPage` / `ListFail` | One page of the remote destination listing after uploads joined; a page error or repeated cursor returns before `finish()` | One page of the remote source listing; a page error propagates before `delete_extra()` |
+| `Complete(i)` / `Fail(i)` | One `parallel_map` upload outcome, a failed `sync_conditions` HEAD, or a dry-run condition check | One `parallel_map` download outcome for the current page, an inspect/conflict failure, or a dry-run selection |
+| `ConsiderExtra(e)` | `consider_remote_extra` for one listed object | `consider_local_extra` for one entry of the local post-order walk |
+| `Finish` | `SyncDeletionPlan::finish()` releasing, planning or suppressing the collected extras | Same |
+
+Listing, worker outcomes and extra collection interleave freely
+in the model, which over-approximates both directions: upload
+really finishes transfers before listing the destination,
+download really walks local extras only after the listing
+completes, and both gate collection on `may_collect_extras()`.
+The model allows collection before the listing completes and
+after a failure, and a failure after collection (the late
+failure), so every implementation ordering is a model behavior
+and safety in the model covers both directions. `Finish`
+requires `pending = {}` — `parallel_map` joins every started
+worker and the plan is built from the final failure count — and
+either a complete listing with every extra considered, or an
+already-failed prerequisite (`--delete` absent or a failed
+transfer) under which collection was skipped and `finish()` can
+only suppress. A failed listing never reaches `Finish`: the
+error propagates first, as in both consumers.
+
+Invariants checked in every configuration: `TypeOK`, no deletion
+with an incomplete listing, after a failed transfer, of a
+filtered or selected entry, in a dry run, or without `--delete`;
+a planned outcome occurs only in a dry run and deletes nothing;
+an applied outcome deletes exactly the collected eligible
+extras.
+
+## Results
+
+Measured 2026-12-17 on this host, TLC2 2026.12.16.022133
+(tla2tools 1.8.0, rev `7c00e6c`) on Temurin JRE 21.0.13.1+2.
+All invariants held in all five configurations; the full run
+took 12.8 s, mostly JVM startup.
+
+| Configuration | Bounds | States generated | Distinct | Depth |
+| --- | --- | --- | --- | --- |
+| `Sync` | 3 items, 3 pages, 2 eligible + 1 filtered extra, 1 selected | 7,694 | 1,737 | 11 |
+| `SyncDry` | as `Sync`, `--dry-run` | 7,694 | 1,737 | 11 |
+| `SyncNoDelete` | as `Sync`, no `--delete` | 7,981 | 1,768 | 11 |
+| `SyncLarge` | 4 items, 4 pages, 3 eligible + 2 filtered extras, 2 selected | 156,450 | 25,729 | 15 |
+| `SyncSuccess` | as `Sync`, failures disallowed | 963 | 257 | 11 |
+
+Non-vacuity is checked two ways in `SyncSuccess`: the temporal
+property `EventuallyDeleted` (`<>(deleted # {})`) holds under
+weak fairness on `Next` — every action progresses a bounded
+measure, so a fair failure-free sync reaches a decision — and
+`scripts/tla-sync.sh --trace` checks the negated `NoDeletionYet`
+invariant so TLC prints an explicit successful trace:
+
+```text
+ListPage, ListPage, ListPage        listing = "complete", page = 3
+Complete("a.txt"), Complete("b.txt"), Complete("c.txt")
+                                    pending = {}, failed = {}
+ConsiderExtra("extra1.txt"), ConsiderExtra("extra2.txt")
+                                    collected = {"extra1.txt", "extra2.txt"}
+ConsiderExtra("keep.bin")           considered, not collected (filtered)
+Finish                              outcome = "applied",
+                                    deleted = {"extra1.txt", "extra2.txt"}
+```
+
+The selected entry `a.txt` is never offered as an extra, and
+the filtered `keep.bin` is considered but never collected.
+
+## Defect experiment
+
+`scripts/tla-sync.sh --counterexample` removes the
+`failed = {}` precondition from `GateHolds` in a temporary copy
+of the model. TLC refutes `NoDeletionAfterFailure` in 9 states:
+
+```text
+ListPage, ListPage, ListPage        listing = "complete"
+Complete("a.txt"), Complete("b.txt")
+Fail("c.txt")                       failed = {"c.txt"} (late failure)
+ConsiderExtra("extra1.txt")         collected = {"extra1.txt"}
+Finish                              outcome = "applied",
+                                    deleted = {"extra1.txt"}  -- violation
+```
+
+That exact order is not realizable in either direction
+(collection after a known failure is gated off by
+`may_collect_extras()`), so the loopback regression
+`tla_counterexample_late_failure_after_complete_listing_preserves_extras`
+in `tests/object_bulk_coverage.rs` replays the closest
+realizable download order: page one downloads `a.txt` and
+`b.txt`, the terminal page lists `c.txt` whose download fails,
+and the local extra `extra1.txt` survives with
+`deleted-files: []` while both successful copies are retained.
+
+## Comparison with Rust traces
+
+Representative loopback traces agree with the model's
+decisions:
+
+- Upload success (`sync_upload_skips_unchanged_files_and_deletes_only_matching_remote_objects`):
+  workers complete, one listing page offers an eligible extra, a
+  filter-excluded extra, an out-of-prefix object and the
+  selected objects; only the eligible extra is deleted —
+  `Finish = applied`, `deleted = collected`.
+- Download filtered extra
+  (`sync_download_delete_preserves_filtered_out_empty_directories`):
+  complete empty listing, the walk considers a filtered
+  directory (preserved) and an eligible one (deleted).
+- Incomplete listing
+  (`sync_upload_never_deletes_from_an_incomplete_listing`):
+  `ListFail` aborts before any decision; nothing is deleted.
+- Late failure: the regression above; `Finish = suppressed`
+  despite a complete listing and an eligible extra.
+
+Mismatches and modeling assumptions, all in the
+over-approximating direction unless noted:
+
+- Bounded counts (at most 4 items, pages and eligible extras)
+  and a single deletion decision; page contents are not tied to
+  which extras a page offers, and duplicate listing entries are
+  abstracted away (a repeated cursor is `ListFail`).
+- Prefix and glob semantics are abstracted to the `Selected`
+  and `Filtered` sets; out-of-prefix objects are simply never
+  considered.
+- Filesystem behavior is excluded: symlinks and special files,
+  directory post-order and blocked ancestors, protected
+  download destinations, case-insensitive path keys, entries
+  vanishing mid-walk, and unreadable directories (which abort
+  the walk before any removal in the implementation).
+- Deletion execution is atomic in the model. In the
+  implementation an applied decision can still partially fail
+  (a `DELETE` or local removal error is reported per entry), so
+  the model checks the decision gate, not the execution.
+- `Fail(i)` is the final reported outcome; retries and backoff
+  inside the transfer client, worker chunking in
+  `parallel_map`, and transfer side effects themselves (a
+  successful copy is retained when deletion is suppressed) are
+  not modeled beyond the `done` set.
+
+## Setup and runtime cost
+
+```sh
+bash scripts/tla-sync.sh --setup        # once
+bash scripts/tla-sync.sh                # all five configurations, ~13 s
+bash scripts/tla-sync.sh --trace        # successful sync trace
+bash scripts/tla-sync.sh --counterexample
+```
+
+`--setup` downloads the pinned Temurin JRE 21.0.13.1+2
+(52 MB) and tla2tools 1.8.0, both SHA-256 verified, into
+`target/tools/tla` (gitignored, 164 MB extracted).
+`TLA_TOOLS_HOME` can point at an existing install instead.
+Linux/x86_64 only, matching the pinned JRE. TLC runs on a
+scratch copy under `target/tla/`, so state and trace files stay
+out of the repository.
+
+## Recommendation: keep, opt-in, rerun on gate changes
+
+Keep the model and rerun it whenever `SyncDeletionPlan` or its
+consumers' ordering changes — a pointer comment on the planner
+says so. It is small, checks in seconds, and its
+over-approximating interleavings cover orderings (failure after
+collection, collection before listing completion) that neither
+direction currently produces but a future refactor might. It
+does not belong in routine CI: it needs a JVM download, and its
+value is as a design check on the deletion gate, complementing
+the ticket-93 property tests and loopback traces that exercise
+the real code. The maintenance risk is silent staleness if the
+gate changes without the model; the pointer comment and this
+section are the mitigation, and the counterexample mode keeps
+the invariants honest by proving they can fail.

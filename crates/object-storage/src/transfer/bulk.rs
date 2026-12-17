@@ -286,7 +286,10 @@ pub enum SyncDeletionOutcome<T> {
 /// mutations can never diverge. Eligibility is decided when an
 /// extra is considered: filtered paths, selected source entries and
 /// symlinks are never collected. Property-tested in
-/// `crates/object-storage/tests/property_sync.rs`.
+/// `crates/object-storage/tests/property_sync.rs` and modeled in
+/// `verification/tla/Sync.tla` (ticket 97, `docs/verification.md`);
+/// update the model when this gate or its consumers' ordering
+/// changes.
 pub struct SyncDeletionPlan<T> {
     delete: bool,
     dry: bool,

@@ -1085,6 +1085,60 @@ fn sync_download_late_page_and_mixed_worker_failures_preserve_extras() {
 }
 
 #[test]
+fn tla_counterexample_late_failure_after_complete_listing_preserves_extras() {
+    // Ticket 97 defect experiment: removing the failed-transfers
+    // precondition from the TLA+ sync model (verification/tla/)
+    // yields the counterexample ListPage x3, Complete(a),
+    // Complete(b), Fail(c), ConsiderExtra(extra1), Finish=applied.
+    // The closest realizable download order is replayed here: the
+    // listing completes, the last page's worker fails after earlier
+    // workers succeeded, and the local extra must survive while the
+    // successful copies are retained.
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("extra1.txt"), "keep").unwrap();
+    let output = run(
+        &[
+            "sync",
+            "--dest-dir",
+            ".",
+            "--delete",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [
+                    {"name": "a.txt", "size": 3},
+                    {"name": "b.txt", "size": 3}
+                ], "nextStartWith": "tok-b"}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/a.txt", 200, "aaa"),
+            Step::new("GET", "/n/store/b/demo/o/b.txt", 200, "bbb"),
+            Step::get(
+                "/n/store/b/demo/o?start=tok-b&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                json!({"objects": [{"name": "c.txt", "size": 3}]}),
+            ),
+            Step::json(
+                "GET",
+                "/n/store/b/demo/o/c.txt",
+                403,
+                json!({"message": "download refused"}),
+            ),
+        ],
+    );
+    fails(&output, "download refused");
+    assert_eq!(fs::read(root.path().join("a.txt")).unwrap(), b"aaa");
+    assert_eq!(fs::read(root.path().join("b.txt")).unwrap(), b"bbb");
+    assert_eq!(fs::read(root.path().join("extra1.txt")).unwrap(), b"keep");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert_eq!(report["deleted-files"], json!([]));
+}
+
+#[test]
 fn sync_upload_mixed_outcomes_suppress_deletion_and_dry_run_plan_matches_live() {
     // Mixed successful and failed uploads never reach the remote
     // listing, so no DELETE can be issued; the successful copy is
