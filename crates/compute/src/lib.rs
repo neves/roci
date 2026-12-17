@@ -12,9 +12,14 @@ pub use list_vnics::ListVnics;
 
 const INSTANCE_GET: &str = "compute instance get";
 
-/// Canonical paths owned by this group.
+/// Canonical command paths owned by this group. The executable
+/// registers one handler for each; every other leaf keeps its
+/// existing owner.
+pub const COMMANDS: [&str; 2] = [volume_attachment_list::COMMAND, list_vnics::COMMAND];
+
+/// Whether this group owns the canonical command path.
 pub fn owns(canonical: &str) -> bool {
-    canonical == volume_attachment_list::COMMAND || canonical == list_vnics::COMMAND
+    COMMANDS.contains(&canonical)
 }
 
 /// Register the group's custom operations for the resolved leaf.

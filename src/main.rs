@@ -159,6 +159,37 @@ impl roci_setup::bootstrap::LoginProvider for BootstrapLogin {
     }
 }
 
+/// The owner label for a canonical leaf: the migrated command group
+/// that claims it, or the generated-command fallback executed by the
+/// engine from command data. Groups are checked in registration
+/// order; the ownership tests prove no leaf is claimed by two groups,
+/// so the order never silently resolves a conflict. Error-only and
+/// legacy executable paths return before dispatch and never reach
+/// this selection.
+fn owner_of(canonical: &str) -> &'static str {
+    if roci_object_storage::owns(canonical) {
+        "roci-object-storage"
+    } else if roci_database::owns(canonical) {
+        "roci-database"
+    } else if roci_compute::owns(canonical) {
+        "roci-compute"
+    } else {
+        "generated"
+    }
+}
+
+/// The handler registered for an owner label from `owner_of`.
+fn handler_for<'a>(
+    owner: &str,
+) -> Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'a>> + 'a> {
+    match owner {
+        "roci-object-storage" => Box::new(ObjectStorageHandler),
+        "roci-database" => Box::new(DatabaseHandler),
+        "roci-compute" => Box::new(ComputeHandler),
+        _ => Box::new(GeneratedHandler),
+    }
+}
+
 fn main() -> ExitCode {
     if roci_setup::autocomplete::complete() {
         return ExitCode::SUCCESS;
@@ -599,18 +630,9 @@ fn main() -> ExitCode {
     // the resolved leaf and dispatch invokes it at most once.
     let canonical = leaf.expect("resolved leaf");
     let mut registry = roci_cli_engine::dispatch::Registry::new();
-    let handler: Box<dyn roci_cli_engine::dispatch::Handler<Invocation<'_>>> =
-        if roci_object_storage::owns(canonical) {
-            Box::new(ObjectStorageHandler)
-        } else if roci_database::owns(canonical) {
-            Box::new(DatabaseHandler)
-        } else if roci_compute::owns(canonical) {
-            Box::new(ComputeHandler)
-        } else {
-            Box::new(GeneratedHandler)
-        };
+    let owner = owner_of(canonical);
     registry
-        .register(canonical, handler)
+        .register(canonical, owner, handler_for(owner))
         .expect("single handler registration");
     let dispatched = registry.dispatch(
         canonical,
@@ -645,10 +667,216 @@ fn main() -> ExitCode {
     }
 }
 
-#[test]
-fn every_enabled_operation_has_an_index_entry() {
-    let registry = operation::registry();
-    for name in registry.keys() {
-        assert_eq!(roci_cli_engine::index::lookup(name), Some(*name));
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    /// Paths the executable handles before dispatch (legacy behavior):
+    /// they are never registered and no group claims them.
+    const LEGACY_PATHS: [&str; 7] = [
+        "profile current",
+        "profile diagnose",
+        "profile list",
+        "setup autocomplete",
+        "setup bootstrap",
+        "setup config",
+        "setup keys",
+    ];
+
+    #[test]
+    fn every_enabled_operation_has_an_index_entry() {
+        let registry = operation::registry();
+        for name in registry.keys() {
+            assert_eq!(roci_cli_engine::index::lookup(name), Some(*name));
+        }
+    }
+
+    /// The migrated custom paths with their owning group, reusing each
+    /// group's declared command list rather than a second inventory.
+    fn migrated() -> Vec<(&'static str, &'static str)> {
+        roci_object_storage::COMMANDS
+            .iter()
+            .map(|path| (*path, "roci-object-storage"))
+            .chain(
+                roci_database::COMMANDS
+                    .iter()
+                    .map(|path| (*path, "roci-database")),
+            )
+            .chain(
+                roci_compute::COMMANDS
+                    .iter()
+                    .map(|path| (*path, "roci-compute")),
+            )
+            .collect()
+    }
+
+    fn group_claims(path: &str) -> Vec<&'static str> {
+        [
+            ("roci-object-storage", roci_object_storage::owns(path)),
+            ("roci-database", roci_database::owns(path)),
+            ("roci-compute", roci_compute::owns(path)),
+        ]
+        .into_iter()
+        .filter_map(|(group, claims)| claims.then_some(group))
+        .collect()
+    }
+
+    #[test]
+    fn registered_routes_match_declared_group_ownership() {
+        // No pinned leaf is claimed by two groups, so registration
+        // order in `owner_of` never silently resolves a conflict.
+        for leaf in roci_cli_engine::index::paths() {
+            assert!(
+                group_claims(leaf).len() <= 1,
+                "{leaf} claimed by {:?}",
+                group_claims(leaf)
+            );
+        }
+        // The Database predicate claims exactly its declared commands
+        // among pinned leaves, and every Object Storage transfer leaf
+        // is declared by its group.
+        let database_claimed: Vec<_> = roci_cli_engine::index::paths()
+            .filter(|leaf| roci_database::owns(leaf))
+            .collect();
+        assert_eq!(database_claimed, roci_database::COMMANDS);
+        for leaf in roci_cli_engine::index::paths()
+            .filter(|leaf| roci_object_storage::transfer::is_transfer(leaf))
+        {
+            assert!(roci_object_storage::COMMANDS.contains(&leaf), "{leaf}");
+        }
+        // Build the actual registry the way startup does, for every
+        // migrated path plus an intentional generated fallback, and
+        // cross-check the registered routes and owners.
+        assert!(operation::generated("iam availability-domain list").is_some());
+        let mut expected = migrated();
+        expected.push(("iam availability-domain list", "generated"));
+        let mut registry = roci_cli_engine::dispatch::Registry::new();
+        for &(path, _) in &expected {
+            let owner = owner_of(path);
+            registry.register(path, owner, handler_for(owner)).unwrap();
+        }
+        registry.validate_ownership(&expected).unwrap();
+        let mut sorted = expected.clone();
+        sorted.sort_unstable();
+        assert_eq!(registry.registered(), sorted);
+        for &(path, owner) in &migrated() {
+            assert_eq!(roci_cli_engine::index::lookup(path), Some(path));
+            assert_eq!(group_claims(path), [owner], "{path}");
+            assert_eq!(owner_of(path), owner, "{path}");
+            assert!(operation::error_only(path).is_none(), "{path}");
+            assert!(!LEGACY_PATHS.contains(&path), "{path}");
+        }
+        // A wrong-group expectation and a missing registration on the
+        // actual routes produce precise diagnostics.
+        let mut wrong = expected.clone();
+        wrong[0].1 = "roci-compute";
+        let problems = registry.validate_ownership(&wrong).unwrap_err();
+        assert_eq!(
+            problems,
+            format!(
+                "wrong owner for {}: expected roci-compute, registered roci-object-storage",
+                wrong[0].0
+            )
+        );
+        let mut partial = roci_cli_engine::dispatch::Registry::new();
+        for &(path, _) in expected
+            .iter()
+            .filter(|(path, _)| *path != "db database list")
+        {
+            let owner = owner_of(path);
+            partial.register(path, owner, handler_for(owner)).unwrap();
+        }
+        assert_eq!(
+            partial.validate_ownership(&expected).unwrap_err(),
+            "missing handler registration for db database list: expected owner roci-database"
+        );
+    }
+
+    #[test]
+    fn error_only_and_legacy_paths_stay_outside_dispatch() {
+        for path in LEGACY_PATHS {
+            assert_eq!(roci_cli_engine::index::lookup(path), Some(path));
+            assert!(group_claims(path).is_empty(), "{path}");
+            assert!(operation::error_only(path).is_none(), "{path}");
+        }
+        // Error-only callbacks fail before dispatch; no group owns
+        // them and they are not a generated fallback.
+        let error_only = "cloud-bridge discovery asset-source create";
+        assert!(operation::error_only(error_only).is_some());
+        assert!(group_claims(error_only).is_empty());
+        assert_eq!(owner_of("iam availability-domain list"), "generated");
+    }
+
+    struct Counting(Rc<Cell<usize>>);
+
+    impl roci_cli_engine::dispatch::Handler<&str> for Counting {
+        fn handle(&self, _context: &str) -> Result<()> {
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn intended_behavior_is_selected_exactly_once() {
+        // A supported rc alias resolves to the canonical generated
+        // IAM route while keeping the entered spelling for display.
+        let home = tempfile::tempdir().unwrap();
+        let rc_path = home.path().join("aliases");
+        std::fs::write(
+            &rc_path,
+            "[OCI_CLI_COMMAND_ALIASES]\nls=iam.availability-domain.list\n",
+        )
+        .unwrap();
+        let rc = rc::RcFile::load(Some(rc_path.display().to_string()));
+        let (resolved, _) = command::resolve(
+            &rc,
+            vec!["iam".into(), "availability-domain".into(), "ls".into()],
+        );
+        assert_eq!(resolved.leaf, Some("iam availability-domain list"));
+        assert_eq!(resolved.display, "iam availability-domain ls");
+        // Object Storage transfer resolves its operation through the
+        // namespace alias, owned by the Object Storage group.
+        assert!(roci_object_storage::transfer::is_transfer("os object put"));
+        assert_eq!(
+            roci_object_storage::transfer::transfer_operation("os object put"),
+            "os ns get"
+        );
+        let routes = [
+            ("compute volume-attachment list", "roci-compute"),
+            ("os object put", "roci-object-storage"),
+            (resolved.leaf.unwrap(), "generated"),
+        ];
+        let counts: Vec<_> = routes.iter().map(|_| Rc::new(Cell::new(0))).collect();
+        let mut registry = roci_cli_engine::dispatch::Registry::new();
+        for ((path, owner), calls) in routes.iter().zip(&counts) {
+            assert_eq!(owner_of(path), *owner, "{path}");
+            registry
+                .register(path, owner, Box::new(Counting(calls.clone())))
+                .unwrap();
+        }
+        registry.validate_ownership(&routes).unwrap();
+        for (path, _) in routes {
+            registry.dispatch(path, "invocation").unwrap().unwrap();
+        }
+        assert_eq!(
+            counts.iter().map(|calls| calls.get()).collect::<Vec<_>>(),
+            [1, 1, 1]
+        );
+        // Re-registering a route under another group is a conflict
+        // naming both owners and selects nothing further.
+        let duplicate = registry
+            .register(
+                "compute volume-attachment list",
+                "roci-object-storage",
+                Box::new(Counting(Rc::new(Cell::new(0)))),
+            )
+            .unwrap_err();
+        assert_eq!(
+            duplicate.to_string(),
+            "duplicate handler registration for compute volume-attachment list: already owned by roci-compute, cannot also register roci-object-storage"
+        );
+        assert_eq!(counts[0].get(), 1);
     }
 }

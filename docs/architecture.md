@@ -148,6 +148,25 @@ engine client internals.
   registration is a startup error, not a silent override.
 - **Generated commands do not move.** They stay engine-executed from
   command data; only custom behavior lives in groups.
+- **Ownership is validated, not assumed.** Each migrated group
+  declares its canonical paths (`COMMANDS` in the group crate) and an
+  `owns` predicate; the executable's `owner_of` selection registers
+  the resolved leaf in the engine dispatch registry with the owning
+  group's label, or the `generated` label for the intentional
+  generated-command fallback. Registering a second owner for a path
+  is an error naming both owners. Tests build the registry the same
+  way startup does and cross-check the actual registered routes and
+  owners against the declared group commands
+  (`Registry::validate_ownership`): a missing registration names the
+  expected group, a wrong-group registration names both owners, and
+  no pinned leaf may be claimed by two groups. Error-only callbacks
+  and legacy executable paths (profile/setup branches handled before
+  dispatch) stay outside the registry, and aliases resolve to the
+  canonical path before registration, so an alias selects the same
+  single owner as the canonical spelling. This validates command
+  ownership only; the Cargo dependency graph is checked separately
+  by the boundary checker above, and generated commands need no
+  per-command module.
 - **Adapters are temporary.** Where a group still needs a legacy
   helper (or the engine still calls a not-yet-migrated handler), a
   narrow adapter forwards across the boundary. Each adapter names the
