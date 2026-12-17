@@ -138,7 +138,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [86 — Detect disabled and weakened tests](issues/86-test-weakening.md) | Testing | P0 | None | — [Answer](issues/86-test-weakening.md#answer) |
 | [87 — Introduce Rust comment quality linting](issues/87-comment-quality.md) | Tooling | P2 | None | — [Answer](issues/87-comment-quality.md#answer) |
 | [88 — Validate command ownership and module boundaries](issues/88-command-ownership.md) | Architecture | P1 | None | — [Answer](issues/88-command-ownership.md#answer) |
-| [89 — Model retry policies with explicit Rust types](issues/89-retry-policy.md) | Refactoring | P1 | None | — | — |
+| [89 — Model retry policies with explicit Rust types](issues/89-retry-policy.md) | Refactoring | P1 | None | — [Answer](issues/89-retry-policy.md#answer) |
 | [90 — Introduce property-based testing infrastructure](issues/90-property-harness.md) | Testing | P1 | None | — | — |
 | [91 — Property-test pagination invariants](issues/91-pagination-properties.md) | Testing | P1 | 90 | — | — |
 | [92 — Property-test CLI parsing invariants](issues/92-parser-properties.md) | Testing | P1 | 90 | — | — |

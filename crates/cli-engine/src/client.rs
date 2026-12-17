@@ -758,7 +758,12 @@ pub fn execute<H: ExecutionHooks>(
                 decorate: &decorate,
                 service: op.service,
                 operation: if head { "head_object" } else { op.name },
-                retryable: op.method == "GET" || object_metadata,
+                // A namespace lookup is a GET read even when the
+                // operation it serves is object metadata.
+                retry_policy: attempt::RetryPolicy::for_operation(
+                    op.method,
+                    object_metadata && !lookup_namespace,
+                ),
                 not_modified_is_error: object_metadata && method == "HEAD",
                 accept_not_found: fetching_vnic
                     || waiter
