@@ -7,6 +7,8 @@ scripts/test-offline.sh
 # reference-versions.json, and the loader must reject bad records,
 # incompatible interpreters and conflicting installed pins.
 python3 scripts/reference_versions.py check
+python3 scripts/check_workspace_boundaries.py
+python3 -m unittest discover -s scripts -p 'test_check_workspace_boundaries.py'
 python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
 python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'

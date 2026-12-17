@@ -95,3 +95,7 @@ run = "python3 scripts/upstream_check.py"
 [tasks.doctor]
 description = "Read-only developer environment diagnostics (exit 1 if a required capability is missing)"
 run = "bash scripts/doctor.sh"
+
+[tasks.boundaries]
+description = "Check workspace dependency boundaries against docs/architecture.md (direct edges only; dev dependencies exempt)"
+run = "python3 scripts/check_workspace_boundaries.py"

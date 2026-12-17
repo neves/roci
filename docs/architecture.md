@@ -65,11 +65,17 @@ Rules:
 4. Only the executable depends on every group. Adding a group means
    adding one dependency and one registration call there.
 
-Check the direction with Cargo:
+Check the direction with the boundary checker (also run by
+`scripts/ci.sh`), which reads the locked Cargo metadata graph,
+resolves renamed dependencies, checks direct normal/build edges
+only, exempts dev dependencies, and fails on unclassified new
+workspace members:
 
 ```sh
+mise run boundaries
+# or without mise:
+python3 scripts/check_workspace_boundaries.py
 cargo tree --locked --workspace --edges normal --depth 1
-cargo metadata --locked --no-deps --format-version 1
 ```
 
 No workspace crate may appear as a dependency of the engine, command
