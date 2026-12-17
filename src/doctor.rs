@@ -10,10 +10,11 @@
 //! file), 2 for usage errors.
 
 use crate::profile_diagnose::{self, Finding};
-use std::{fs::File, path::Path, process::ExitCode};
+use serde_json::{json, Map, Value};
+use std::{fs::File, io::Write, path::Path, process::ExitCode};
 
 const USAGE: &str = "\
-Usage: roci doctor [--profile NAME] [--config-file PATH] [--region REGION] [--auth TYPE]
+Usage: roci doctor [--json] [--profile NAME] [--config-file PATH] [--region REGION] [--auth TYPE]
 
 Diagnose local OCI configuration and authentication setup without
 contacting OCI. Reuses the `profile diagnose` checks for the
@@ -21,6 +22,12 @@ effective profile, config discovery, referenced files and auth
 inputs, and prints concise findings with remediation. No credential
 values are displayed, no authentication is attempted, no network
 requests are made and no configuration is written.
+
+With --json (or --output json) stdout carries only one JSON
+document: status, profile, config-file, region, effective-region,
+auth-type, effective-auth-type and findings in check order, each
+with severity, code, message, action and, when applicable, field
+and path. Human output is the default and is unchanged.
 
 Exit status: 0 = ok or warning, 1 = error findings (including an
 unreadable config file), 2 = usage error.
@@ -218,9 +225,57 @@ pub fn render_human(report: &Report) -> String {
     out
 }
 
+fn safe_value(value: &Option<String>) -> Value {
+    value
+        .as_deref()
+        .map_or(Value::Null, |text| json!(safe(text)))
+}
+
+/// Machine-readable rendering of the same report: stable finding
+/// codes/severities, safe (redacted) context, message and action,
+/// findings in deterministic check order. Serialization or write
+/// failure is an error, never a healthy-looking result.
+pub fn write_json(report: &Report, out: &mut dyn Write) -> Result<(), String> {
+    let findings: Vec<Value> = report
+        .findings
+        .iter()
+        .map(|finding| {
+            let mut item = Map::new();
+            item.insert("severity".into(), json!(finding.severity));
+            item.insert("code".into(), json!(finding.code));
+            item.insert("message".into(), json!(safe(&finding.message)));
+            item.insert("action".into(), json!(finding.action));
+            if let Some(field) = &finding.field {
+                item.insert("field".into(), json!(safe(field)));
+            }
+            if let Some(path) = &finding.path {
+                item.insert("path".into(), json!(safe(path)));
+            }
+            Value::Object(item)
+        })
+        .collect();
+    let document = json!({
+        "status": report.status,
+        "profile": safe(&report.profile),
+        "config-file": safe_value(&report.config_file),
+        "region": safe_value(&report.region),
+        "effective-region": safe_value(&report.effective_region),
+        "auth-type": report.auth_type,
+        "effective-auth-type": safe(&report.effective_auth_type),
+        "findings": findings,
+    });
+    // The document holds only plain JSON values, so serialization
+    // cannot fail; if it ever did, panicking before any stdout
+    // write still cannot be mistaken for a healthy result.
+    let text = serde_json::to_string_pretty(&document).expect("doctor document serializes");
+    writeln!(out, "{text}")
+        .and_then(|()| out.flush())
+        .map_err(|error| format!("could not write doctor result as JSON: {error}"))
+}
+
 /// Entry point from the executable. `args` are the words after
 /// `doctor`; global options were already extracted by the parser
-/// scan, so any remaining word is a usage error in this ticket.
+/// scan, so the only remaining accepted word is `--json`.
 pub fn run(
     global: &[String],
     explicit_profile: Option<&str>,
@@ -231,12 +286,26 @@ pub fn run(
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    if !args.is_empty() {
+    let output = global
+        .windows(2)
+        .filter(|pair| pair[0] == "--output")
+        .map(|pair| pair[1].as_str())
+        .next_back();
+    if args.iter().any(|arg| arg != "--json") || output == Some("table") {
         eprint!("{USAGE}");
         return ExitCode::from(2);
     }
     let report = report(global, explicit_profile);
-    print!("{}", render_human(&report));
+    if !args.is_empty() || output == Some("json") {
+        // Stdout carries only the JSON document; a formatting or
+        // write failure goes to stderr and exits 1, never healthy.
+        if let Err(error) = write_json(&report, &mut std::io::stdout().lock()) {
+            eprintln!("roci doctor: {error}");
+            return ExitCode::FAILURE;
+        }
+    } else {
+        print!("{}", render_human(&report));
+    }
     report.exit_code()
 }
 
@@ -297,5 +366,48 @@ mod tests {
         };
         assert!(render_human(&healthy).contains("findings: none"));
         assert_eq!(healthy.exit_code(), ExitCode::SUCCESS);
+    }
+
+    struct FailingWriter;
+    impl Write for FailingWriter {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("flush failed"))
+        }
+    }
+
+    #[test]
+    fn json_rendering_escapes_redacts_and_reports_write_failure() {
+        let report = Report {
+            status: "error",
+            profile: "La\"b\\c".into(),
+            config_file: Some("/tmp/config".into()),
+            region: None,
+            effective_region: None,
+            auth_type: "unknown",
+            effective_auth_type: "api_key".into(),
+            findings: vec![DoctorFinding {
+                severity: "error",
+                code: "missing_credential_file",
+                message: "pass_phrase=DOCTOR-SECRET".into(),
+                field: Some("key_file".into()),
+                path: Some("/tmp/pass_phrase=DOCTOR-SECRET".into()),
+                action: action("missing_credential_file"),
+            }],
+        };
+        let mut out = Vec::new();
+        write_json(&report, &mut out).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(!text.contains("DOCTOR-SECRET"), "{text}");
+        let parsed: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed["profile"], "La\"b\\c");
+        assert_eq!(parsed["config-file"], "/tmp/config");
+        assert!(parsed["region"].is_null());
+        assert_eq!(parsed["findings"][0]["code"], "missing_credential_file");
+        assert_eq!(parsed["findings"][0]["field"], "key_file");
+        // A formatting/write failure is an error, not a healthy result.
+        assert!(write_json(&report, &mut FailingWriter).is_err());
     }
 }
