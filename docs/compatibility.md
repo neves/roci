@@ -69,3 +69,23 @@ These commands are roci features, not pinned Oracle OCI CLI routes. They have no
 | Cloud Bridge | The two `discovery asset-source create` and `update` entries reproduce an upstream callback error. They have no verified success case. |
 
 See the [changelog](../CHANGELOG.md) for release changes and the [development plan](../PLAN.md) for open parity work.
+
+## Golden fixture integrity
+
+Changing a recorded expectation must not conceal a regression.
+Before accepting corpus changes, compare them with a trusted base:
+
+```sh
+mise run golden-integrity origin/main
+# or without mise:
+python3 scripts/golden_integrity.py --base-ref origin/main
+```
+
+The checker separates additions, removals, expectation edits, input
+edits and formatting-only changes by stable case identity, captures
+changed supported cases independently from the pinned reference on
+a loopback fixture, and rejects expectations the reference
+disagrees with. Removals, uncapturable cases and intentional
+divergences each need an explicit reviewed allowance; missing
+comparison history or a missing reference is incomplete
+verification, and an unchanged corpus needs no Python execution.

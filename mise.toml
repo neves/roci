@@ -103,3 +103,8 @@ run = "python3 scripts/check_workspace_boundaries.py"
 [tasks.doc-references]
 description = "Validate links, paths, mise task names and version pins in active agent/developer docs"
 run = "python3 scripts/check_doc_references.py"
+
+[tasks.golden-integrity]
+description = "Verify golden fixture changes against a trusted base ref with pinned-reference capture, e.g. mise run golden-integrity origin/main"
+usage = 'arg "<base-ref>" help="Trusted base git ref to compare the corpus against"'
+run = "python3 scripts/golden_integrity.py --base-ref \"$1\""
