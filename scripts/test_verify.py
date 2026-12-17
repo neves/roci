@@ -128,7 +128,9 @@ class IsolationTests(unittest.TestCase):
     def test_missing_prerequisites_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             problems = verify.prerequisite_problems(
-                Path(directory), {}, which=lambda tool: None,
+                Path(directory),
+                {"ROCI_TEST_SOFTHSM": "/nonexistent/libsofthsm2.so"},
+                which=lambda tool: None,
                 runner=lambda *a, **k: subprocess.CompletedProcess(a, 1))
             self.assertTrue(any("cargo" in p for p in problems))
             self.assertTrue(any("SoftHSM" in p for p in problems))
