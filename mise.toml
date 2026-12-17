@@ -108,3 +108,7 @@ run = "python3 scripts/check_doc_references.py"
 description = "Verify golden fixture changes against a trusted base ref with pinned-reference capture, e.g. mise run golden-integrity origin/main"
 usage = 'arg "<base-ref>" help="Trusted base git ref to compare the corpus against"'
 run = "python3 scripts/golden_integrity.py --base-ref \"$1\""
+
+[tasks.generated-pairs]
+description = "Validate generated operation and replay-case consistency against the pinned inventory (no regeneration)"
+run = "python3 scripts/check_generated_pairs.py"

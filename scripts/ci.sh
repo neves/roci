@@ -13,6 +13,8 @@ python3 scripts/check_doc_references.py
 python3 -m unittest discover -s scripts -p 'test_check_doc_references.py'
 python3 -m unittest discover -s scripts -p 'test_required_tests.py'
 python3 -m unittest discover -s scripts -p 'test_golden_integrity.py'
+python3 scripts/check_generated_pairs.py
+python3 -m unittest discover -s scripts -p 'test_check_generated_pairs.py'
 python3 -m unittest discover -s scripts -p 'test_reference_versions.py'
 python3 -m unittest discover -s scripts -p 'test_reference_install.py'
 python3 -m unittest discover -s scripts -p 'test_upstream_check.py'
