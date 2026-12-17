@@ -141,7 +141,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [89 — Model retry policies with explicit Rust types](issues/89-retry-policy.md) | Refactoring | P1 | None | — [Answer](issues/89-retry-policy.md#answer) |
 | [90 — Introduce property-based testing infrastructure](issues/90-property-harness.md) | Testing | P1 | None | — [Answer](issues/90-property-harness.md#answer) |
 | [91 — Property-test pagination invariants](issues/91-pagination-properties.md) | Testing | P1 | 90 | — [Answer](issues/91-pagination-properties.md#answer) |
-| [92 — Property-test CLI parsing invariants](issues/92-parser-properties.md) | Testing | P1 | 90 | — | — |
+| [92 — Property-test CLI parsing invariants](issues/92-parser-properties.md) | Testing | P1 | 90 | — [Answer](issues/92-parser-properties.md#answer) |
 | [93 — Property-test Object Storage sync safety](issues/93-sync-properties.md) | Testing | P0 | 90 | — | — |
 | [94 — Property-test multipart upload invariants](issues/94-multipart-properties.md) | Testing | P1 | 90 | — | — |
 | [95 — Verify self-update recovery state transitions](issues/95-update-transitions.md) | Verification | P1 | None | — | — |

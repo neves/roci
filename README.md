@@ -144,7 +144,14 @@ shape to the bulk listing cursor (`ListingCursor`, seed 91,
 sequences — empty pages with continuations, terminal pages, repeated
 tokens and multi-step cycles, page failures — against an independent
 traversal model, with representative cases replayed through the
-loopback recorder in `tests/object_bulk_coverage.rs`. Copy its shape for new
+loopback recorder in `tests/object_bulk_coverage.rs`;
+`crates/cli-engine/tests/property_parser.rs` applies it to shared CLI
+parsing (seed 92, `roci-property-parser.regressions` and
+`roci-property-parser-malformed.regressions`), generating equivalent
+spellings, aliases, global-flag placements and rc defaults for one
+generated and one custom route, plus malformed variants whose first
+error must match the pinned `invalid-inputs` ordering, with a
+binary-level example in `tests/parser.rs`. Copy its shape for new
 properties: a fixed seed and explicit case/shrink limits in code (so
 `PROPTEST_*` environment variables cannot widen a CI run), strategies biased
 to the boundaries that matter, and an expected decision expressed
