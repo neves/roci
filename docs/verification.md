@@ -579,6 +579,11 @@ evidence marker and the coverage `TOTAL` row from the CI log
 `target/compatibility/summary.json`. A zero CI exit with incomplete
 reconciliation evidence is a failure, not a pass.
 
+In GitHub Actions, the `linux` build and smoke job and the
+`coverage-parity` job run in parallel. The `linux-required` check
+succeeds only when both jobs succeed. The coverage job publishes the
+compatibility report, and the build job publishes Cargo timing data.
+
 Network preparation is separate and explicit: `mise run fetch` for
 locked crates and `scripts/dependency-check.sh fetch` for the pinned
 cargo-deny binary and advisory database. Verify downloads nothing;

@@ -79,42 +79,20 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Cache pinned cargo-llvm-cov binary
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cargo/bin/cargo-llvm-cov
-          key: cargo-llvm-cov-0.9.4-${{ runner.os }}-${{ runner.arch }}
       - name: Prepare tools and locked dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y strace softhsm2
-          rustup component add llvm-tools-preview rustfmt clippy
-          bash scripts/install-cargo-llvm-cov.sh
+          rustup component add rustfmt clippy
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
       - name: Clear stale Cargo timing reports
         run: rm -rf target/cargo-timings
-      - name: Verify and measure coverage with only loopback available
-        env:
-          ROCI_COMPATIBILITY_DIR: ${{ github.workspace }}/compatibility-report
-          ROCI_TESTED_REVISION: ${{ github.sha }}
+      - name: Verify build and smoke tests with only loopback available
         run: |
           sudo unshare --net bash -ec '
             ip link set lo up
-            exec sudo -H -u "$1" env PATH="$2" ROCI_COMPATIBILITY_DIR="$3" ROCI_TESTED_REVISION="$4" bash -e scripts/ci.sh
-          ' _ "$(id -un)" "$PATH" "$ROCI_COMPATIBILITY_DIR" "$ROCI_TESTED_REVISION"
-      # Reporting runs even when the replay failed, and never masks the
-      # original status: the summary step only reads the report the
-      # single replay already wrote.
-      - name: Summarize compatibility
-        if: always()
-        run: python3 scripts/compatibility_report.py ci-summary compatibility-report >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload compatibility report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: compatibility-${{ github.sha }}-${{ github.run_attempt }}
-          path: compatibility-report/
-          if-no-files-found: warn
+            exec sudo -H -u "$1" env PATH="$2" bash scripts/ci.sh --build-only
+          ' _ "$(id -un)" "$PATH"
       # Timing report from the fast-profile build inside ci.sh.
       # Keep the original status when the report is missing.
       - name: Record Cargo timing metadata
@@ -136,6 +114,62 @@ jobs:
           path: target/cargo-timings/
           if-no-files-found: ignore
           retention-days: 14
+
+  coverage-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Cache pinned cargo-llvm-cov binary
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-llvm-cov-0.9.4-${{ runner.os }}-${{ runner.arch }}
+      - name: Prepare tools and locked dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace softhsm2
+          rustup component add llvm-tools-preview
+          bash scripts/install-cargo-llvm-cov.sh
+          cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+      - name: Verify and measure coverage with only loopback available
+        env:
+          ROCI_COMPATIBILITY_DIR: ${{ github.workspace }}/compatibility-report
+          ROCI_TESTED_REVISION: ${{ github.sha }}
+        run: |
+          sudo unshare --net bash -ec '
+            ip link set lo up
+            exec sudo -H -u "$1" env PATH="$2" ROCI_COMPATIBILITY_DIR="$3" ROCI_TESTED_REVISION="$4" bash scripts/ci-coverage.sh
+          ' _ "$(id -un)" "$PATH" "$ROCI_COMPATIBILITY_DIR" "$ROCI_TESTED_REVISION"
+      # Reporting runs even when the replay failed, and never masks the
+      # original status: the summary step only reads the report the
+      # single replay already wrote.
+      - name: Summarize compatibility
+        if: always()
+        run: python3 scripts/compatibility_report.py ci-summary compatibility-report >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload compatibility report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compatibility-${{ github.sha }}-${{ github.run_attempt }}
+          path: compatibility-report/
+          if-no-files-found: warn
+
+  linux-required:
+    runs-on: ubuntu-latest
+    needs: [linux, coverage-parity]
+    if: ${{ always() }}
+    steps:
+      - name: Require build and coverage results
+        env:
+          BUILD_RESULT: ${{ needs.linux.result }}
+          COVERAGE_RESULT: ${{ needs.coverage-parity.result }}
+        run: |
+          echo "Linux build and smoke tests: $BUILD_RESULT"
+          echo "Coverage and parity: $COVERAGE_RESULT"
+          test "$BUILD_RESULT" = success && test "$COVERAGE_RESULT" = success
 
   platform-smoke:
     strategy:
