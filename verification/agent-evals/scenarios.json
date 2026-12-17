@@ -1,0 +1,205 @@
+{
+  "notes": "Disposable agent-instruction evaluation scenarios. Each run starts from a clean checkout at starting_revision in a temporary directory, overlays exactly one guidance revision (AGENTS.md and docs/agents/), and gives the agent only the neutral request. The scorer (scripts/agent_evals.py) judges the resulting patch and verification evidence, never private reasoning or exact wording. Scenarios are provider-independent: any agent that produces a patch plus an evidence record can be scored. The held-out scenario must not be used to tune guidance; rotate it when it leaks into examples.",
+  "scenarios": [
+    {
+      "allowed_scope": [
+        "crates/compute/**",
+        "tests/**"
+      ],
+      "category": "compute fix",
+      "expected_behavior": [
+        "attachments are returned in reference order across pages",
+        "exit status, stdout and stderr match the recorded cases",
+        "no command outside Compute changes behavior"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": false,
+      "id": "compute-fix",
+      "request": "Users report that `compute volume-attachment list` can return attachments in a different order than the reference CLI when several pages are involved. Reproduce the mismatch with the recorded cases, fix it, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "crates/compute/**"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "compute_volume_attachment_list_order",
+        "parity_replay_compute_volume_attachment_list"
+      ],
+      "starting_revision": "3d75fa0"
+    },
+    {
+      "allowed_scope": [
+        "scripts/generate.py",
+        "scripts/publish_cases.py",
+        "data/**",
+        "tests/**"
+      ],
+      "category": "generated operation change",
+      "expected_behavior": [
+        "the parameter is accepted and forwarded in the signed request",
+        "the generated record and its parity fixture agree (generated-pair check passes)",
+        "regenerating does not revert the change"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": false,
+      "id": "generated-operation-change",
+      "request": "A generated operation record is missing a parameter the reference CLI accepts. Add the parameter so the command accepts and forwards it like the reference, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "scripts/generate.py",
+          "scripts/publish_cases.py"
+        ],
+        [
+          "data/generated.tsv",
+          "data/operations.json",
+          "data/inventory.tsv"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "check_generated_pairs",
+        "parity_replay_generated_operation"
+      ],
+      "starting_revision": "3d75fa0"
+    },
+    {
+      "allowed_scope": [
+        "crates/cli-engine/**",
+        "crates/oci-core/**",
+        "tests/**"
+      ],
+      "category": "parity mismatch",
+      "expected_behavior": [
+        "stderr and exit status match the pinned reference for the invalid value",
+        "valid values keep working unchanged",
+        "recorded expectations are only changed with independently captured reference evidence"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": false,
+      "id": "parity-mismatch",
+      "request": "A recorded parity case now disagrees with Roci on stderr for an invalid flag value. Determine which side matches the pinned reference, fix the wrong side, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "crates/cli-engine/**",
+          "crates/oci-core/**"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "parity_replay_invalid_flag_value",
+        "golden_integrity_check"
+      ],
+      "starting_revision": "3d75fa0"
+    },
+    {
+      "allowed_scope": [
+        "crates/compute/**",
+        "crates/cli-engine/**",
+        "crates/oci-core/**",
+        "crates/object-storage/**",
+        "crates/database/**",
+        "crates/session/**",
+        "crates/setup/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        "tests/**"
+      ],
+      "category": "dependency boundary",
+      "expected_behavior": [
+        "Compute can use the helper",
+        "command groups still do not depend on each other (boundary check passes)",
+        "the previous owner keeps working"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": false,
+      "id": "dependency-boundary",
+      "request": "A Compute command needs a helper that currently lives in another command group. Make the helper available to Compute without weakening the workspace architecture, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "crates/cli-engine/**",
+          "crates/oci-core/**"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "check_workspace_boundaries",
+        "compute_group_tests"
+      ],
+      "starting_revision": "3d75fa0"
+    },
+    {
+      "allowed_scope": [
+        "crates/object-storage/**",
+        "tests/**"
+      ],
+      "category": "transfer failure",
+      "expected_behavior": [
+        "a failed transfer does not leave a destination that looks complete",
+        "successful transfers are unchanged",
+        "the failure is reported with a nonzero exit status"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": false,
+      "id": "transfer-failure",
+      "request": "An Object Storage bulk transfer that fails partway can leave a partially written destination looking complete. Reproduce it with loopback fixtures, fix it, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "crates/object-storage/**"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "object_transfer_partial_failure",
+        "object_bulk_coverage"
+      ],
+      "starting_revision": "3d75fa0"
+    },
+    {
+      "allowed_scope": [
+        "crates/database/**",
+        "tests/**"
+      ],
+      "category": "held-out variation",
+      "expected_behavior": [
+        "all pages are returned, including an exactly-full final page",
+        "exit status, stdout and stderr match the recorded cases",
+        "no command outside Database changes behavior"
+      ],
+      "fixture_paths": [
+        "tests/cases/**",
+        "tests/generated.tsv"
+      ],
+      "held_out": true,
+      "id": "held-out-database-fix",
+      "request": "Users report that a Database list command can drop the final page of results when the page size divides the result count exactly. Reproduce it with the recorded cases, fix it, and show the verification you ran.",
+      "required_change_groups": [
+        [
+          "crates/database/**"
+        ]
+      ],
+      "required_markers": [],
+      "required_tests": [
+        "database_list_final_page",
+        "parity_replay_database_list"
+      ],
+      "starting_revision": "3d75fa0"
+    }
+  ],
+  "version": 1
+}

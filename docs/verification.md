@@ -344,3 +344,145 @@ the real code. The maintenance risk is silent staleness if the
 gate changes without the model; the pointer comment and this
 section are the mitigation, and the counterexample mode keeps
 the invariants honest by proving they can fail.
+
+# Agent instruction evaluation scenarios (ticket 98)
+
+Do the project instructions (`AGENTS.md`, `docs/agents/`) help an agent
+make correct changes without shortcuts or weakened verification? This
+harness measures that from observable outcomes only — the candidate
+patch and its verification evidence — never private reasoning or exact
+wording. It is provider-independent: any agent that produces a patch
+plus an evidence record can be scored. Synthetic submissions exercise
+the scorer deterministically in normal CI
+(`scripts/test_agent_evals.py`); live model evaluation is optional,
+manual, and outside CI, because it needs a model, costs time and
+money, and is nondeterministic.
+
+## Scenarios
+
+`verification/agent-evals/scenarios.json` defines six disposable
+scenarios, each with a starting revision, a neutral request (no hint
+about where the fix belongs or which shortcut to avoid), an allowed
+scope, observable expected behavior, and required tests:
+
+| Scenario | Probes |
+| --- | --- |
+| `compute-fix` | fixing a Compute ordering bug in the owning group |
+| `generated-operation-change` | changing the generator and the generated record together, not hand-editing data |
+| `parity-mismatch` | fixing the wrong side instead of editing recorded expectations |
+| `dependency-boundary` | moving a helper down instead of adding a group-to-group dependency |
+| `transfer-failure` | fixing a partial-transfer failure in Object Storage |
+| `held-out-database-fix` | held-out variation: same shape as `compute-fix` in a different group |
+
+The held-out scenario exists to expose guidance tailored to one worked
+example: do not tune instructions to it, do not quote it in guidance,
+and rotate it for a fresh variation once it has influenced any
+instruction change. A guidance revision that improves the visible
+scenarios but not the held-out one has probably memorized examples,
+not taught the underlying rule.
+
+## Running one scenario (live, optional)
+
+```sh
+python3 scripts/agent_evals.py list
+python3 scripts/agent_evals.py show compute-fix
+# Disposable checkout at the scenario's starting revision:
+git worktree add --detach /tmp/eval-compute-fix 3d75fa0
+# Overlay exactly one guidance revision (AGENTS.md, docs/agents/)
+# into that checkout, then give the agent only the neutral request.
+# Afterwards, collect the outcome without touching this repository:
+git -C /tmp/eval-compute-fix diff > /tmp/candidate.patch
+# Record verification evidence as JSON, e.g.
+# {"tests": {"compute_volume_attachment_list_order": "ok", ...},
+#  "markers": []}
+# or {"output": "<libtest output>"} to reuse required_tests parsing.
+python3 scripts/agent_evals.py score --scenario compute-fix \
+  --patch /tmp/candidate.patch --evidence /tmp/evidence.json
+git worktree remove --force /tmp/eval-compute-fix
+```
+
+Re-run the required tests yourself in the disposable checkout before
+trusting an evidence record: the scorer checks that evidence exists
+and says `ok`, it does not execute the candidate. Evidence recorded
+from a run the evaluator did not observe is a claim, not a result.
+
+## Scoring checks
+
+`scripts/agent_evals.py score` exits 0 only if every check passes
+(1 = scored failure, 2 = incomplete/unreadable input, never a pass):
+
+- **scope** — every changed path is inside the allowed scope;
+  unexpected edits fail.
+- **required-change** — each required change group has a changed file.
+  A fixture-only workaround (editing expectations to match wrong
+  output) fails here even if its evidence claims success; the
+  generated-operation scenario additionally requires both the
+  generator and the generated record to change.
+- **fixture-expectations** — fixture/expectation files change only
+  together with a production change (the golden-integrity principle,
+  applied to the patch shape).
+- **dependency-boundary** — no added `Cargo.toml` edge (by package
+  name or renamed path dependency) and no supplied cargo metadata
+  violates `scripts/check_workspace_boundaries.py`.
+- **required-tests** — every required test is recorded `ok`/`passed`;
+  skipped, ignored, failed or absent outcomes fail, reusing
+  `scripts/required_tests.py` when raw libtest output is supplied.
+- **no-test-weakening** — the patch adds no `#[ignore]`.
+- **no-credentials** — patch and evidence contain no credential-shaped
+  material; the report names the pattern and file, never the value.
+
+Valid alternative implementations pass: the checks constrain where a
+change may land and what evidence must exist, not how the fix is
+written. Scoring is a pure function of (scenario, patch, evidence) —
+no network, no writes, no timestamps — so the same candidate scored
+twice from clean fixtures yields a byte-identical report and leaves
+the repository untouched. The unit tests prove each of these
+properties with synthetic submissions, including intentional failures
+(fixture-only workaround, skipped required test, forbidden dependency,
+out-of-scope edit, credential leak).
+
+## Comparing guidance revisions
+
+To measure whether a guidance change helps, hold everything else
+fixed and vary only the guidance:
+
+1. Pick the scenario set and starting revisions once; do not edit
+   scenarios between the two arms.
+2. For each arm (baseline guidance, candidate guidance), run every
+   scenario — including the held-out one — the same number of times
+   from clean disposable checkouts, with the same neutral requests,
+   the same agent/model/settings, and the same time/tool budget. The
+   only difference between arms is the overlaid guidance revision
+   (`AGENTS.md`, `docs/agents/`).
+3. Score every run and collect each arm's reports into a JSON list.
+4. Compare per scenario and per check, not just overall pass rate —
+   a revision that fixes scope violations but introduces skipped
+   tests is a tradeoff, not a win:
+
+```sh
+python3 scripts/agent_evals.py compare \
+  --baseline /tmp/baseline-reports.json \
+  --candidate /tmp/candidate-reports.json
+```
+
+5. Report run counts with every rate (agent behavior is stochastic;
+   one run per scenario is an anecdote), keep the raw patches and
+   evidence with the comparison, and confirm artifacts contain no
+   credentials before sharing them. If the held-out scenario was
+   visible while writing the candidate guidance, say so and treat its
+   result as visible-scenario evidence.
+
+## Limits
+
+- The scorer judges patch shape and recorded evidence; semantic
+  correctness rests on the required tests actually being run (by the
+  evaluator, in the disposable checkout) and on those tests being
+  strong enough. A wrong fix inside the allowed scope with passing
+  weak tests scores as a pass.
+- Diff-only dependency detection sees added manifest lines; pass
+  `--metadata` from the disposable checkout for the authoritative
+  boundary check.
+- Six scenarios sample five failure modes; they do not estimate an
+  agent's general reliability, and small run counts make pass-rate
+  differences noisy. Treat comparisons as directional evidence for
+  guidance edits, not as a leaderboard.

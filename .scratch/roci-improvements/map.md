@@ -147,6 +147,6 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [95 — Verify self-update recovery state transitions](issues/95-update-transitions.md) | Verification | P1 | None | — [Answer](issues/95-update-transitions.md#answer) |
 | [96 — Evaluate bounded Rust verification with Kani](issues/96-kani-pilot.md) | Research | P2 | None | — [Answer](issues/96-kani-pilot.md#answer) |
 | [97 — Model Object Storage synchronization with TLA+](issues/97-sync-tla.md) | Research | P2 | None | — [Answer](issues/97-sync-tla.md#answer) |
-| [98 — Introduce agent instruction evaluation scenarios](issues/98-agent-evaluations.md) | Testing | P1 | None | — | — |
+| [98 — Introduce agent instruction evaluation scenarios](issues/98-agent-evaluations.md) | Testing | P1 | None | — [Answer](issues/98-agent-evaluations.md#answer) |
 | [99 — Detect duplicated and conflicting agent rules](issues/99-agent-rule-conflicts.md) | Tooling | P2 | None | — | — |
 | [100 — Introduce a unified agent verification command](issues/100-agent-verification.md) | Tooling | P0 | 10, 58, 81, 82, 83, 84, 85 | — | — |
