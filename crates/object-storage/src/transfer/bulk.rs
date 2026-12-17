@@ -12,6 +12,7 @@ use roci_cli_engine::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 
 mod download;
 mod upload;
@@ -94,31 +95,52 @@ impl Listing<'_> {
     }
 }
 
-struct Filter {
+/// Include/exclude selection for bulk and sync transfers. Public so
+/// the sync deletion planner below can be property-tested with the
+/// same filter the consumers build from command values.
+pub struct Filter {
     include: Vec<Pattern>,
     exclude: Vec<Pattern>,
 }
 
 impl Filter {
-    fn new(values: &Values) -> Result<Self> {
-        let compile = |name: &str| {
-            values
-                .get(name)
-                .into_iter()
-                .flatten()
-                .map(|pattern| fnmatch_pattern(pattern))
-                .collect()
-        };
-        if values.contains_key("include") && values.contains_key("exclude") {
+    /// Build a filter from include and exclude patterns; providing
+    /// both kinds is a usage error, as on the command line.
+    pub fn from_patterns(include: &[&str], exclude: &[&str]) -> Result<Self> {
+        if !include.is_empty() && !exclude.is_empty() {
             return Err(
                 "UsageError: The --include and --exclude parameters cannot both be provided."
                     .into(),
             );
         }
         Ok(Self {
-            include: compile("include"),
-            exclude: compile("exclude"),
+            include: include
+                .iter()
+                .map(|pattern| fnmatch_pattern(pattern))
+                .collect(),
+            exclude: exclude
+                .iter()
+                .map(|pattern| fnmatch_pattern(pattern))
+                .collect(),
         })
+    }
+
+    fn new(values: &Values) -> Result<Self> {
+        if values.contains_key("include") && values.contains_key("exclude") {
+            return Err(
+                "UsageError: The --include and --exclude parameters cannot both be provided."
+                    .into(),
+            );
+        }
+        let patterns = |name: &str| {
+            values
+                .get(name)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        };
+        Self::from_patterns(&patterns("include"), &patterns("exclude"))
     }
 
     fn filtered(&self) -> bool {
@@ -226,6 +248,190 @@ impl ListingCursor {
         self.current = Some(next);
         Ok(true)
     }
+}
+
+/// Kind of a destination entry considered for sync deletion.
+/// Symlinks and special files are never eligible: sync preserves
+/// local symlinks rather than following or removing them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SyncExtraKind {
+    File,
+    Directory,
+    Symlink,
+    Other,
+}
+
+/// What a finished [`SyncDeletionPlan`] permits its consumer to do.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SyncDeletionOutcome<T> {
+    /// A prerequisite failed or deletion is disabled: remove
+    /// nothing, whatever extras were collected. Earlier successful
+    /// copies are not rolled back; only deletion is suppressed.
+    Suppressed,
+    /// Dry run with every prerequisite met: report these extras as
+    /// planned deletions and mutate nothing.
+    Planned(Vec<T>),
+    /// Every prerequisite met: remove exactly these extras.
+    Applied(Vec<T>),
+}
+
+/// Deletion planner shared by both sync directions.
+///
+/// The safety contract: extras are collected first (remote objects
+/// across every listing page when uploading, local entries in
+/// post-order when downloading) and released only by `finish`, and
+/// only when deletion is enabled, the source listing completed and
+/// no required transfer failed. A dry run releases the same extras
+/// as `Planned` instead of `Applied`, so planned output and actual
+/// mutations can never diverge. Eligibility is decided when an
+/// extra is considered: filtered paths, selected source entries and
+/// symlinks are never collected. Property-tested in
+/// `crates/object-storage/tests/property_sync.rs`.
+pub struct SyncDeletionPlan<T> {
+    delete: bool,
+    dry: bool,
+    transfer_failures: usize,
+    listing_complete: bool,
+    extras: Vec<T>,
+    seen: HashSet<String>,
+    blocked: Vec<PathBuf>,
+}
+
+impl<T> SyncDeletionPlan<T> {
+    pub fn new(delete: bool, dry: bool, transfer_failures: usize) -> Self {
+        Self {
+            delete,
+            dry,
+            transfer_failures,
+            listing_complete: false,
+            extras: Vec::new(),
+            seen: HashSet::new(),
+            blocked: Vec::new(),
+        }
+    }
+
+    /// Whether the consumer may start collecting extras at all:
+    /// with deletion disabled or a failed transfer it must not even
+    /// list the destination for extras, so no request or walk is
+    /// spent on a deletion that cannot happen.
+    pub fn may_collect_extras(&self) -> bool {
+        self.delete && self.transfer_failures == 0
+    }
+
+    /// Record that the source listing reached its terminal page.
+    /// Without this, `finish` suppresses every collected extra, so
+    /// a late page error or repeated cursor deletes nothing.
+    pub fn complete_listing(&mut self) {
+        self.listing_complete = true;
+    }
+
+    /// Release the collected extras, or suppress them when any
+    /// prerequisite failed. See the type contract.
+    pub fn finish(self) -> SyncDeletionOutcome<T> {
+        if !self.delete || self.transfer_failures > 0 || !self.listing_complete {
+            SyncDeletionOutcome::Suppressed
+        } else if self.dry {
+            SyncDeletionOutcome::Planned(self.extras)
+        } else {
+            SyncDeletionOutcome::Applied(self.extras)
+        }
+    }
+}
+
+impl SyncDeletionPlan<String> {
+    /// Consider one listed remote object as an upload-direction
+    /// extra. Eligible only inside the prefix, allowed by the
+    /// filter, not among the selected source entries (`present`)
+    /// and not already collected from an earlier page. The empty
+    /// and dot names a listing can contain are never deleted.
+    pub fn consider_remote_extra(
+        &mut self,
+        name: &str,
+        prefix: Option<&str>,
+        filter: &Filter,
+        present: &HashSet<String>,
+    ) -> bool {
+        let eligible = name.starts_with(prefix.unwrap_or_default())
+            && !matches!(name, "" | "." | "..")
+            && filter.allows(name, prefix)
+            && !present.contains(name)
+            && self.seen.insert(name.to_owned());
+        if eligible {
+            self.extras.push(name.to_owned());
+        }
+        eligible
+    }
+}
+
+impl<T> SyncDeletionPlan<T> {
+    /// Consider one local destination entry as a download-direction
+    /// extra, in post-order (children before their directory).
+    /// Eligible only as a regular file or a directory that would be
+    /// empty once the planned deletions happen, outside the
+    /// protected download destinations and their ancestors, and
+    /// allowed by the filter under its relative or prefix-qualified
+    /// name. An ineligible entry blocks every ancestor directory.
+    pub fn consider_local_extra(
+        &mut self,
+        relative: &Path,
+        kind: SyncExtraKind,
+        filter: &Filter,
+        prefix: Option<&str>,
+        protected: &HashSet<PathBuf>,
+        item: T,
+    ) -> Result<bool> {
+        let directory = kind == SyncExtraKind::Directory;
+        let eligible = matches!(kind, SyncExtraKind::File | SyncExtraKind::Directory)
+            && !protected.contains(&path_key(relative))
+            && !(directory
+                && self
+                    .blocked
+                    .iter()
+                    .any(|path| path != relative && path.starts_with(relative)))
+            && local_filter_allows(filter, relative, directory, prefix)?
+            && self.seen.insert(relative.to_string_lossy().into_owned());
+        if eligible {
+            self.extras.push(item);
+        } else {
+            self.blocked.push(relative.to_owned());
+        }
+        Ok(eligible)
+    }
+}
+
+fn local_filter_allows(
+    filter: &Filter,
+    relative: &Path,
+    directory: bool,
+    prefix: Option<&str>,
+) -> Result<bool> {
+    if !filter.filtered() {
+        return Ok(true);
+    }
+    let relative = upload::object_path(Path::new(""), relative)?;
+    let marker = format!("{relative}/");
+    let mut names = vec![relative.as_str()];
+    if directory {
+        names.push(&marker);
+    }
+    let prefix = prefix.filter(|prefix| prefix.contains('/'));
+    let qualified = prefix.map(|prefix| format!("{prefix}{relative}"));
+    let qualified_marker = directory
+        .then(|| prefix.map(|prefix| format!("{prefix}{marker}")))
+        .flatten();
+    names.extend(qualified.as_deref());
+    names.extend(qualified_marker.as_deref());
+    Ok(filter.allows_names(&names))
+}
+
+/// Destination path identity for duplicate and protection checks:
+/// case-insensitive where the filesystem is.
+pub(super) fn path_key(path: &Path) -> PathBuf {
+    #[cfg(any(windows, target_os = "macos"))]
+    let key = path.to_string_lossy().to_lowercase().into();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let key = path.to_owned();
+    key
 }
 
 #[derive(Default)]

@@ -219,12 +219,16 @@ fn run(
         }
     }
     let deleted = if matches!(mode, Mode::Sync { delete: true }) {
-        // Preserve local state when the remote listing or a transfer fails.
-        Some(if summary.failures.is_empty() {
-            root.delete_extra(&filter, listing.prefix, &destinations, dry)?
-        } else {
-            Vec::new()
-        })
+        // Reaching here means the remote listing completed; a page
+        // failure above propagates before any local deletion. The
+        // plan still suppresses deletion when a transfer failed.
+        Some(root.delete_extra(
+            &filter,
+            listing.prefix,
+            &destinations,
+            dry,
+            summary.failures.len(),
+        )?)
     } else {
         None
     };
@@ -236,14 +240,6 @@ fn remote_time(object: &ListedObject) -> Option<SystemTime> {
         .ok()?
         .timestamp();
     chrono::DateTime::from_timestamp(timestamp, 0).map(Into::into)
-}
-
-fn path_key(path: &Path) -> PathBuf {
-    #[cfg(any(windows, target_os = "macos"))]
-    let key = path.to_string_lossy().to_lowercase().into();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let key = path.to_owned();
-    key
 }
 
 enum Choice {
@@ -410,43 +406,90 @@ impl Destination {
         prefix: Option<&str>,
         destinations: &HashSet<PathBuf>,
         dry: bool,
+        transfer_failures: usize,
     ) -> Result<Vec<String>> {
-        let mut deleted = Vec::new();
-        if let Some(dir) = &self.dir {
-            // Preserve ancestors of planned downloads in dry runs as well.
-            let protected: HashSet<_> = destinations
-                .iter()
-                .flat_map(|path| path.ancestors().map(Path::to_path_buf))
-                .collect();
-            LocalDeletion {
-                dir,
-                root: &self.path,
-                filter,
-                prefix,
-                protected: &protected,
-                dry,
-                deleted: &mut deleted,
+        // The caller reaches here only after the remote listing
+        // completed, so the plan's listing prerequisite holds; a
+        // failed transfer still suppresses every local deletion.
+        let mut plan = SyncDeletionPlan::new(true, dry, transfer_failures);
+        plan.complete_listing();
+        if plan.may_collect_extras() {
+            if let Some(dir) = &self.dir {
+                // Preserve ancestors of planned downloads in dry runs as well.
+                let protected: HashSet<_> = destinations
+                    .iter()
+                    .flat_map(|path| path.ancestors().map(Path::to_path_buf))
+                    .collect();
+                // Collect the whole plan before removing anything,
+                // so an unreadable or unrepresentable entry late in
+                // the walk cannot leave earlier extras deleted.
+                LocalDeletion {
+                    dir,
+                    filter,
+                    prefix,
+                    protected: &protected,
+                    plan: &mut plan,
+                }
+                .visit(Path::new("."))?;
             }
-            .visit(Path::new("."))?;
         }
-        Ok(deleted)
+        // Planned and applied extras go through the same removal
+        // path, differing only in whether anything is removed, so
+        // dry-run output and live deletions cannot diverge. A
+        // missing directory only occurs in dry runs, which plan
+        // over no entries.
+        let mut deleted = Vec::new();
+        match (plan.finish(), &self.dir) {
+            (SyncDeletionOutcome::Planned(items), Some(dir))
+            | (SyncDeletionOutcome::Applied(items), Some(dir)) => items
+                .iter()
+                .try_for_each(|(path, directory)| {
+                    self.remove_extra(dir, path, *directory, dry, &mut deleted)
+                })
+                .map(|()| deleted),
+            _ => Ok(deleted),
+        }
+    }
+
+    /// Report one planned extra, removing it first unless this is
+    /// a dry run. An entry that vanished after planning is skipped
+    /// without a report.
+    fn remove_extra(
+        &self,
+        dir: &Dir,
+        path: &Path,
+        directory: bool,
+        dry: bool,
+        deleted: &mut Vec<String>,
+    ) -> Result<()> {
+        let removed = dry || remove_local(dir, path, directory)?;
+        let mut display = self.path.join(path).display().to_string();
+        if directory {
+            display.push('/');
+        }
+        // Only entries actually removed (or planned, in a dry run)
+        // are reported; a vanished entry contributes nothing.
+        deleted.extend(
+            std::iter::once(display)
+                .take(usize::from(removed))
+                .inspect(|display| println!("Deleting : {display}")),
+        );
+        Ok(())
     }
 }
 
 struct LocalDeletion<'a> {
     dir: &'a Dir,
-    root: &'a Path,
     filter: &'a Filter,
     prefix: Option<&'a str>,
     protected: &'a HashSet<PathBuf>,
-    dry: bool,
-    deleted: &'a mut Vec<String>,
+    plan: &'a mut SyncDeletionPlan<(PathBuf, bool)>,
 }
 
 fn ordered_deletion_entries(
     entries: &mut dyn Iterator<Item = io::Result<cap_std::fs::DirEntry>>,
 ) -> io::Result<Vec<(cap_std::fs::DirEntry, cap_std::fs::FileType)>> {
-    // Finish reading entry types before making any changes in this directory.
+    // Finish reading entry types before planning changes in this directory.
     let mut entries = entries
         .map(|entry| entry.and_then(|entry| entry.file_type().map(|kind| (entry, kind))))
         .collect::<io::Result<Vec<_>>>()?;
@@ -455,82 +498,56 @@ fn ordered_deletion_entries(
 }
 
 impl LocalDeletion<'_> {
-    /// Return whether this directory is empty (or would be after a dry run).
-    fn visit(&mut self, directory: &Path) -> Result<bool> {
+    /// Offer every entry to the plan in post-order, so a directory
+    /// is considered only after the entries that decide whether it
+    /// would be empty. Symlinks are offered as themselves and never
+    /// walked, keeping their targets untouched.
+    fn visit(&mut self, directory: &Path) -> Result<()> {
         let entries = self
             .dir
             .read_dir(directory)
             .and_then(|mut entries| ordered_deletion_entries(&mut entries))?;
-        let mut empty = true;
         for (entry, kind) in entries {
             let path = if directory == Path::new(".") {
                 PathBuf::from(entry.file_name())
             } else {
                 directory.join(entry.file_name())
             };
-            if kind.is_dir() {
-                let child_empty = self.visit(&path)?;
-                let can_remove = child_empty
-                    && !self.protected.contains(&path_key(&path))
-                    && self.allows(&path, true)?;
-                if can_remove {
-                    self.remove(&path, true)?;
-                } else {
-                    empty = false;
-                }
-            } else if kind.is_file()
-                && !self.protected.contains(&path_key(&path))
-                && self.allows(&path, false)?
-            {
-                self.remove(&path, false)?;
+            let kind = if kind.is_dir() {
+                self.visit(&path)?;
+                SyncExtraKind::Directory
+            } else if kind.is_file() {
+                SyncExtraKind::File
+            } else if kind.is_symlink() {
+                SyncExtraKind::Symlink
             } else {
-                // Keep symlinks, special files and paths outside the selected set.
-                empty = false;
-            }
-        }
-        Ok(empty)
-    }
-
-    fn allows(&self, path: &Path, directory: bool) -> Result<bool> {
-        if !self.filter.filtered() {
-            return Ok(true);
-        }
-        let relative = upload::object_path(Path::new(""), path)?;
-        let marker = format!("{relative}/");
-        let mut names = vec![relative.as_str()];
-        if directory {
-            names.push(&marker);
-        }
-        let prefix = self.prefix.filter(|prefix| prefix.contains('/'));
-        let qualified = prefix.map(|prefix| format!("{prefix}{relative}"));
-        let qualified_marker = directory
-            .then(|| prefix.map(|prefix| format!("{prefix}{marker}")))
-            .flatten();
-        names.extend(qualified.as_deref());
-        names.extend(qualified_marker.as_deref());
-        Ok(self.filter.allows_names(&names))
-    }
-
-    fn remove(&mut self, path: &Path, directory: bool) -> Result<()> {
-        if !self.dry {
-            let outcome = if directory {
-                self.dir.remove_dir(path)
-            } else {
-                self.dir.remove_file(path)
+                SyncExtraKind::Other
             };
-            match outcome {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => return Err(error.into()),
-            }
+            self.plan.consider_local_extra(
+                &path,
+                kind,
+                self.filter,
+                self.prefix,
+                self.protected,
+                (path.clone(), kind == SyncExtraKind::Directory),
+            )?;
         }
-        let mut display = self.root.join(path).display().to_string();
-        if directory {
-            display.push('/');
-        }
-        println!("Deleting : {display}");
-        self.deleted.push(display);
         Ok(())
+    }
+}
+
+/// Remove one planned entry, tolerating an entry that vanished
+/// after planning. Returns whether anything was removed.
+fn remove_local(dir: &Dir, path: &Path, directory: bool) -> Result<bool> {
+    let outcome = if directory {
+        dir.remove_dir(path)
+    } else {
+        dir.remove_file(path)
+    };
+    match outcome {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -747,24 +764,94 @@ mod tests {
         fs::write(&file, b"data").unwrap();
         fs::create_dir(&directory).unwrap();
         let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
-        let mut deleted = Vec::new();
-        let mut deletion = LocalDeletion {
-            dir: destination.dir.as_ref().unwrap(),
-            root: &destination.path,
-            filter: &Filter::new(&Values::new()).unwrap(),
-            prefix: None,
-            protected: &HashSet::new(),
-            dry: true,
-            deleted: &mut deleted,
-        };
-        deletion.remove(Path::new("file"), false).unwrap();
+        let filter = Filter::new(&Values::new()).unwrap();
+        // A dry run plans both entries and removes neither; a failed
+        // transfer suppresses the plan entirely.
+        let planned = destination
+            .delete_extra(&filter, None, &HashSet::new(), true, 0)
+            .unwrap();
+        assert_eq!(planned.len(), 2);
+        assert_eq!(fs::read(&file).unwrap(), b"data");
+        assert!(directory.is_dir());
+        let suppressed = destination
+            .delete_extra(&filter, None, &HashSet::new(), false, 1)
+            .unwrap();
+        assert!(suppressed.is_empty());
         assert_eq!(fs::read(&file).unwrap(), b"data");
 
-        deletion.dry = false;
-        deletion.remove(Path::new("file"), false).unwrap();
-        deletion.remove(Path::new("directory"), true).unwrap();
+        let deleted = destination
+            .delete_extra(&filter, None, &HashSet::new(), false, 0)
+            .unwrap();
+        assert_eq!(deleted, planned);
         assert!(!file.exists());
         assert!(!directory.exists());
+
+        // A dry run against a missing destination plans nothing
+        // and creates nothing.
+        let absent = root.path().join("absent");
+        let missing = Destination::new(absent.to_str().unwrap(), true).unwrap();
+        let planned = missing
+            .delete_extra(&filter, None, &HashSet::new(), true, 0)
+            .unwrap();
+        assert!(planned.is_empty());
+        assert!(!absent.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_deletion_preserves_special_files() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("extra"), b"gone").unwrap();
+        fs::create_dir(root.path().join("nested")).unwrap();
+        fs::write(root.path().join("nested/inner"), b"gone").unwrap();
+        std::os::unix::fs::symlink("nested", root.path().join("link")).unwrap();
+        let _socket = std::os::unix::net::UnixListener::bind(root.path().join("socket")).unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        let filter = Filter::new(&Values::new()).unwrap();
+        let deleted = destination
+            .delete_extra(&filter, None, &HashSet::new(), false, 0)
+            .unwrap();
+        assert_eq!(deleted.len(), 3);
+        assert!(!root.path().join("extra").exists());
+        assert!(!root.path().join("nested").exists());
+        assert!(root.path().join("socket").exists());
+        assert!(fs::symlink_metadata(root.path().join("link"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+
+    #[test]
+    fn applied_local_deletions_skip_entries_that_vanished_after_planning() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("extra"), b"gone").unwrap();
+        let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
+        let dir = destination.dir.as_ref().unwrap();
+        let mut deleted = Vec::new();
+        destination
+            .remove_extra(dir, Path::new("missing"), false, false, &mut deleted)
+            .unwrap();
+        destination
+            .remove_extra(dir, Path::new("extra"), false, true, &mut deleted)
+            .unwrap();
+        assert!(root.path().join("extra").exists());
+        destination
+            .remove_extra(dir, Path::new("extra"), false, false, &mut deleted)
+            .unwrap();
+        assert_eq!(
+            deleted,
+            [
+                root.path().join("extra").display().to_string(),
+                root.path().join("extra").display().to_string()
+            ]
+        );
+        assert!(!root.path().join("extra").exists());
+        fs::create_dir(root.path().join("nonempty")).unwrap();
+        fs::write(root.path().join("nonempty/file"), b"keep").unwrap();
+        assert!(destination
+            .remove_extra(dir, Path::new("nonempty"), true, false, &mut deleted)
+            .is_err());
+        assert!(root.path().join("nonempty/file").exists());
     }
 
     #[cfg(unix)]
@@ -859,20 +946,18 @@ mod tests {
         let destination = Destination::new(root.path().to_str().unwrap(), false).unwrap();
         fs::create_dir(root.path().join("nonempty")).unwrap();
         fs::write(root.path().join("nonempty/file"), "keep").unwrap();
-        let mut deleted = Vec::new();
+        let dir = destination.dir.as_ref().unwrap();
+        assert!(!remove_local(dir, Path::new("missing"), false).unwrap());
+        assert!(remove_local(dir, Path::new("nonempty"), true).is_err());
+        let mut plan = SyncDeletionPlan::new(true, false, 0);
         let mut deletion = LocalDeletion {
-            dir: destination.dir.as_ref().unwrap(),
-            root: &destination.path,
+            dir,
             filter: &Filter::new(&Values::new()).unwrap(),
             prefix: None,
             protected: &HashSet::new(),
-            dry: false,
-            deleted: &mut deleted,
+            plan: &mut plan,
         };
-        deletion.remove(Path::new("missing"), false).unwrap();
-        assert!(deletion.remove(Path::new("nonempty"), true).is_err());
         assert!(deletion.visit(Path::new("missing")).is_err());
-        assert!(deleted.is_empty());
         assert_eq!(
             fs::read(root.path().join("nonempty/file")).unwrap(),
             b"keep"
@@ -954,7 +1039,7 @@ mod tests {
         )]))
         .unwrap();
         let deleted = dest
-            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), true)
+            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), true, 0)
             .unwrap();
         assert_eq!(deleted.len(), 1);
         assert!(deleted[0].ends_with("nested/"));
@@ -965,7 +1050,7 @@ mod tests {
             .join(std::ffi::OsStr::from_bytes(b"invalid\xff"));
         fs::write(&invalid, "keep").unwrap();
         let error = dest
-            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), false)
+            .delete_extra(&filter, Some("prefix/"), &HashSet::new(), false, 0)
             .unwrap_err();
         assert!(error.to_string().contains("non-UTF-8"));
         assert_eq!(fs::read(invalid).unwrap(), b"keep");

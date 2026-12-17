@@ -145,6 +145,14 @@ sequences — empty pages with continuations, terminal pages, repeated
 tokens and multi-step cycles, page failures — against an independent
 traversal model, with representative cases replayed through the
 loopback recorder in `tests/object_bulk_coverage.rs`;
+`crates/object-storage/tests/property_sync.rs` applies it to sync
+deletion safety (`SyncDeletionPlan`, seed 93,
+`roci-property-sync.regressions`), generating source and
+destination trees with filters, prefixes, pagination, dry-run and
+deletion selection and injected failures in both directions
+against an independent eligible-deletion oracle, with late-page,
+mixed-outcome, dry-run-plan and symlink cases replayed through
+the same recorder;
 `crates/cli-engine/tests/property_parser.rs` applies it to shared CLI
 parsing (seed 92, `roci-property-parser.regressions` and
 `roci-property-parser-malformed.regressions`), generating equivalent

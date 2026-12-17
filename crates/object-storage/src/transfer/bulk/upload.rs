@@ -456,8 +456,12 @@ pub(super) fn sync_upload(
         println!("Skipping file: {path}");
     }
     summary.execute(client, bucket, &options, &jobs, workers)?;
-    // Only mirror deletions after the source has been read and copied successfully.
-    let deletion = if delete && summary.failures.is_empty() {
+    // Only mirror deletions after the source has been read and copied
+    // successfully, and only from a complete remote listing: the
+    // plan collects extras across every page and releases them
+    // solely when each prerequisite held.
+    let mut plan = SyncDeletionPlan::new(delete, dry, summary.failures.len());
+    if plan.may_collect_extras() {
         let listing = Listing {
             client,
             bucket,
@@ -467,19 +471,11 @@ pub(super) fn sync_upload(
             exact_name: None,
             fields: "name",
         };
-        let mut deletion = Deletion::default();
-        let mut jobs = Vec::new();
         let mut cursor = ListingCursor::new();
         loop {
             let (objects, next) = listing.page(cursor.current())?;
-            for object in objects {
-                if object.name.starts_with(prefix.unwrap_or_default())
-                    && !matches!(object.name.as_str(), "" | "." | "..")
-                    && filter.allows(&object.name, prefix)
-                    && present.insert(object.name.clone())
-                {
-                    jobs.push((object.name, None));
-                }
+            for object in &objects {
+                plan.consider_remote_extra(&object.name, prefix, &filter, &present);
             }
             match cursor.advance(next) {
                 Ok(true) => continue,
@@ -487,16 +483,22 @@ pub(super) fn sync_upload(
                 Err(error) => return Err(error),
             }
         }
-        if dry {
-            for (name, _) in jobs {
+        plan.complete_listing();
+    }
+    let deletion = match plan.finish() {
+        SyncDeletionOutcome::Planned(names) => {
+            for name in names {
                 println!("Deleting object: {name}");
             }
-        } else {
-            deletion.delete(client, bucket, &jobs, workers)?;
+            Some(Deletion::default())
         }
-        Some(deletion)
-    } else {
-        delete.then(Deletion::default)
+        SyncDeletionOutcome::Applied(names) => {
+            let mut deletion = Deletion::default();
+            let jobs: Vec<_> = names.into_iter().map(|name| (name, None)).collect();
+            deletion.delete(client, bucket, &jobs, workers)?;
+            Some(deletion)
+        }
+        SyncDeletionOutcome::Suppressed => delete.then(Deletion::default),
     };
     if dry {
         for (name, error) in &summary.failures {

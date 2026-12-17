@@ -1015,6 +1015,256 @@ fn sync_upload_never_deletes_from_a_cyclic_or_failed_listing() {
     fails(&output, "listing refused");
 }
 
+#[test]
+fn sync_download_late_page_and_mixed_worker_failures_preserve_extras() {
+    // Representative generated cases replayed through the loopback
+    // recorder (ticket 93): a late listing page failure and a
+    // failed download worker each suppress local deletion, while
+    // the copy that already succeeded is not rolled back.
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("extra.txt"), "keep").unwrap();
+    let args = ["sync", "--dest-dir", ".", "--delete"];
+    let output = run(
+        &args,
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [{"name": "new.txt", "size": 3}], "nextStartWith": "tok-b"}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/new.txt", 200, "new"),
+            Step::json(
+                "GET",
+                "/n/store/b/demo/o?start=tok-b&limit=1000&fields=name%2Csize%2CtimeModified%2CarchivalState",
+                403,
+                json!({"message": "listing refused"}),
+            ),
+        ],
+    );
+    fails(&output, "listing refused");
+    assert_eq!(fs::read(root.path().join("new.txt")).unwrap(), b"new");
+    assert_eq!(fs::read(root.path().join("extra.txt")).unwrap(), b"keep");
+
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("extra.txt"), "keep").unwrap();
+    let output = run(
+        &[
+            "sync",
+            "--dest-dir",
+            ".",
+            "--delete",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(root.path()),
+        "",
+        vec![
+            Step::get(
+                DOWNLOADS,
+                json!({"objects": [
+                    {"name": "bad.txt", "size": 3},
+                    {"name": "good.txt", "size": 3}
+                ]}),
+            ),
+            Step::json(
+                "GET",
+                "/n/store/b/demo/o/bad.txt",
+                403,
+                json!({"message": "download refused"}),
+            ),
+            Step::new("GET", "/n/store/b/demo/o/good.txt", 200, "new"),
+        ],
+    );
+    fails(&output, "download refused");
+    assert_eq!(fs::read(root.path().join("good.txt")).unwrap(), b"new");
+    assert_eq!(fs::read(root.path().join("extra.txt")).unwrap(), b"keep");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert_eq!(report["deleted-files"], json!([]));
+}
+
+#[test]
+fn sync_upload_mixed_outcomes_suppress_deletion_and_dry_run_plan_matches_live() {
+    // Mixed successful and failed uploads never reach the remote
+    // listing, so no DELETE can be issued; the successful copy is
+    // reported, not rolled back.
+    let source = tempfile::tempdir().unwrap();
+    fs::write(source.path().join("a.txt"), "aaa").unwrap();
+    fs::write(source.path().join("b.txt"), "bbb").unwrap();
+    let output = run(
+        &[
+            "sync",
+            "--src-dir",
+            ".",
+            "--delete",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/a.txt", 404, ""),
+            Step::new("HEAD", "/n/store/b/demo/o/b.txt", 404, ""),
+            Step::new("PUT", "/n/store/b/demo/o/a.txt", 200, ""),
+            Step::json(
+                "PUT",
+                "/n/store/b/demo/o/b.txt",
+                403,
+                json!({"message": "upload refused"}),
+            ),
+        ],
+    );
+    fails(&output, "upload refused");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert!(
+        report["uploaded-objects"].get("a.txt").is_some(),
+        "{report}"
+    );
+    assert!(report["upload-failures"].get("b.txt").is_some(), "{report}");
+    assert_eq!(report["deleted-objects"], json!([]));
+
+    // The dry-run plan and the live deletions are the same eligible
+    // set under prefix, filter and pagination; the dry run sends
+    // no PUT or DELETE, which the recorder would reject.
+    let source = tempfile::tempdir().unwrap();
+    fs::write(source.path().join("new.txt"), "new").unwrap();
+    let listing = "/n/store/b/demo/o?prefix=pre%2F&limit=1000&fields=name";
+    let second = "/n/store/b/demo/o?prefix=pre%2F&start=tok-b&limit=1000&fields=name";
+    let pages = || {
+        vec![
+            Step::get(
+                listing,
+                json!({"objects": [
+                    {"name": "pre/extra.txt"},
+                    {"name": "pre/extra.bin"},
+                    {"name": "outside.txt"}
+                ], "nextStartWith": "tok-b"}),
+            ),
+            Step::get(second, objects(&["pre/new.txt", "pre/also.txt"])),
+        ]
+    };
+    let mut steps = vec![
+        Step::get(BUCKET, json!({})),
+        Step::new("HEAD", "/n/store/b/demo/o/pre%2Fnew.txt", 404, ""),
+    ];
+    steps.extend(pages());
+    let output = run(
+        &[
+            "sync",
+            "--src-dir",
+            ".",
+            "--prefix",
+            "pre/",
+            "--include",
+            "*.txt",
+            "--delete",
+            "--dry-run",
+        ],
+        Some(source.path()),
+        "",
+        steps,
+    );
+    assert_eq!(
+        succeeds(&output),
+        "Uploading file: ./new.txt\nDeleting object: pre/extra.txt\nDeleting object: pre/also.txt\n"
+    );
+
+    let mut steps = vec![
+        Step::get(BUCKET, json!({})),
+        Step::new("HEAD", "/n/store/b/demo/o/pre%2Fnew.txt", 404, ""),
+        Step::new("PUT", "/n/store/b/demo/o/pre%2Fnew.txt", 200, "")
+            .check(|req| check_body(req, b"new")),
+    ];
+    steps.extend(pages());
+    steps.extend([
+        Step::new("DELETE", "/n/store/b/demo/o/pre%2Fextra.txt", 204, ""),
+        Step::new("DELETE", "/n/store/b/demo/o/pre%2Falso.txt", 204, ""),
+    ]);
+    let output = run(
+        &[
+            "sync",
+            "--src-dir",
+            ".",
+            "--prefix",
+            "pre/",
+            "--include",
+            "*.txt",
+            "--delete",
+            "--parallel-operations-count",
+            "1",
+        ],
+        Some(source.path()),
+        "",
+        steps,
+    );
+    let stdout = succeeds(&output);
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert_eq!(
+        report["deleted-objects"],
+        json!(["pre/extra.txt", "pre/also.txt"])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_delete_preserves_selected_and_local_symlinks() {
+    // Symlink scenarios are conditional on Unix symlink creation:
+    // a followed source symlink is a selected entry whose remote
+    // object survives, and a local destination symlink is neither
+    // walked nor removed while a plain extra beside it is deleted.
+    let source = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("data"), "data").unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("data"),
+        source.path().join("linked.txt"),
+    )
+    .unwrap();
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::new("HEAD", "/n/store/b/demo/o/linked.txt", 200, "")
+                .header("content-length", "4")
+                .header("last-modified", "Thu, 01 Jan 2099 00:00:00 GMT")
+                .header("etag", "same"),
+            Step::get(OBJECTS, objects(&["linked.txt", "extra.txt"])),
+            Step::new("DELETE", "/n/store/b/demo/o/extra.txt", 204, ""),
+        ],
+    );
+    let stdout = succeeds(&output);
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert_eq!(report["skipped-objects"], json!(["linked.txt"]));
+    assert_eq!(report["deleted-objects"], json!(["extra.txt"]));
+
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("extra.txt"), "gone").unwrap();
+    fs::write(outside.path().join("keep"), "untouched").unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.path().join("link")).unwrap();
+    let _socket = std::os::unix::net::UnixListener::bind(root.path().join("socket")).unwrap();
+    let output = run(
+        &["sync", "--dest-dir", ".", "--delete"],
+        Some(root.path()),
+        "",
+        vec![Step::get(DOWNLOADS, objects(&[]))],
+    );
+    let stdout = succeeds(&output);
+    let report: Value = serde_json::from_str(&stdout[stdout.find('{').unwrap()..]).unwrap();
+    assert_eq!(report["deleted-files"], json!(["./extra.txt"]));
+    assert!(!root.path().join("extra.txt").exists());
+    assert!(fs::symlink_metadata(root.path().join("link"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read(outside.path().join("keep")).unwrap(), b"untouched");
+    assert!(root.path().join("socket").exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn sync_download_propagates_local_listing_errors_without_deleting() {
