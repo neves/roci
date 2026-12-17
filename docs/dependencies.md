@@ -77,7 +77,9 @@ Duplicate versions warn (`check bans`) without blocking, because
 they are normally forced by transitive requirements. Current pairs
 (2026-12-16), each with the chain that requires the older copy:
 `getrandom` 0.2 (rand_core ← pkcs8 ← rsa) and 0.4 (tempfile);
-`io-lifetimes` 2/3 (cap-std generations); `syn` 2 and 3
+`io-lifetimes` 2/3 (cap-std generations); `rand_core` 0.6 (rand 0.8,
+shipped) and 0.10 (rand 0.10 ← proptest, development-only in
+`roci-cli-engine`); `syn` 2 and 3
 (displaydoc/ICU proc-macros); `windows-sys` 0.52/0.61 (target-only
 transitives); `webpki-roots` 0.26/1.0. A duplicate is acceptable
 while both copies are maintained, permissively licensed, and free of

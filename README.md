@@ -131,6 +131,42 @@ To run the full suite, including coverage, install the [CI prerequisites](.githu
 unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'
 ```
 
+### Property tests
+
+Property tests use [proptest](https://docs.rs/proptest) as a development-only
+dependency of the crate under test — never a production dependency, and not a
+shared framework every crate must adopt. The pilot is
+`crates/cli-engine/tests/property_retry.rs`, covering the retry budget
+(`can_retry`) with injected elapsed durations. Copy its shape for new
+properties: a fixed seed and explicit case/shrink limits in code (so
+`PROPTEST_*` environment variables cannot widen a CI run), strategies biased
+to the boundaries that matter, and an expected decision expressed
+independently of the implementation. The pilot runs 256 generated cases with
+at most 1,024 shrink iterations and 5 s of shrinking; the whole test binary
+runs in tens of milliseconds. Prepare dependencies online first
+(`cargo fetch --locked`), then it runs offline like every other test:
+
+```sh
+cargo test --locked -p roci-cli-engine --test property_retry -- --nocapture
+```
+
+The seed is pinned in the test (`SEED = 90`, ChaCha), so every run generates
+the same cases in the same order and prints a `property-retry seed=90 ...`
+summary whose boundary counts must match between runs. On failure proptest
+shrinks the case and records its seed in a disposable file,
+`roci-property-retry.regressions` under the OS temporary directory — never in
+the source tree. Re-running the same test in a fresh process replays that
+single counterexample first and shrinks it again to the same minimal input,
+which the failure message prints as `(attempt, limit, elapsed_ms)`. To replay
+only the minimized example, call the function under test with those exact
+values in a one-off test. Once the defect is fixed, promote a meaningful
+counterexample into a stable unit test next to the code (the pilot's
+`retry_budget_boundary_examples_are_stable` table shows the shape), re-run the
+property test to confirm the persisted seed now passes, and delete the
+temporary regressions file so the corpus returns to exactly the fixed-seed
+cases. Do not change the seed or raise the limits to make a failure disappear;
+that is a reviewed change to the generated corpus.
+
 Run the [Release workflow](.github/workflows/release.yml) manually to build and test the packages without publishing, or push a tag matching the Cargo version to publish them.
 
 Use [Test release installs](https://github.com/neves/roci/actions/workflows/test-installs.yml) to rerun install checks for a published tag. For an older tag, disable the Homebrew or Scoop check if that channel points to a newer release.

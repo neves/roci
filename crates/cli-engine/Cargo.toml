@@ -28,3 +28,9 @@ zeroize = "1"
 [dev-dependencies]
 tiny_http = "0.12"
 tempfile = "3"
+# Property tests only (ticket 90 pilot in tests/property_retry.rs).
+# Default features stay off: no fork/timeout subprocess runner and no
+# bit-set collections, so the dev graph stays bounded; "std" keeps the
+# usual strategies and "handle-panics" lets a panicking case shrink
+# instead of aborting the run.
+proptest = { version = "1.12", default-features = false, features = ["std", "handle-panics"] }
