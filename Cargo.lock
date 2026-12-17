@@ -1104,6 +1104,7 @@ dependencies = [
  "glob",
  "httpdate",
  "md-5",
+ "proptest",
  "ring",
  "roci-cli-engine",
  "roci-oci-core",

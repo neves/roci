@@ -137,7 +137,14 @@ Property tests use [proptest](https://docs.rs/proptest) as a development-only
 dependency of the crate under test — never a production dependency, and not a
 shared framework every crate must adopt. The pilot is
 `crates/cli-engine/tests/property_retry.rs`, covering the retry budget
-(`can_retry`) with injected elapsed durations. Copy its shape for new
+(`can_retry`) with injected elapsed durations;
+`crates/object-storage/tests/property_pagination.rs` applies the same
+shape to the bulk listing cursor (`ListingCursor`, seed 91,
+`roci-property-pagination.regressions`), generating bounded page
+sequences — empty pages with continuations, terminal pages, repeated
+tokens and multi-step cycles, page failures — against an independent
+traversal model, with representative cases replayed through the
+loopback recorder in `tests/object_bulk_coverage.rs`. Copy its shape for new
 properties: a fixed seed and explicit case/shrink limits in code (so
 `PROPTEST_*` environment variables cannot widen a CI run), strategies biased
 to the boundaries that matter, and an expected decision expressed

@@ -189,17 +189,43 @@ fn operation_workers(values: &Values) -> Result<usize> {
     Ok(workers.min(1000))
 }
 
-fn next_cursor(
-    cursor: &mut Option<String>,
-    seen: &mut HashSet<String>,
-    next: Option<String>,
-) -> Result<bool> {
-    let Some(next) = next else { return Ok(false) };
-    if !seen.insert(next.clone()) {
-        return Err("Object Storage returned a repeated listing cursor".into());
+/// Cursor state for one paginated bulk listing.
+///
+/// The contract every bulk consumer relies on: `advance` returns
+/// `Ok(true)` only for a continuation token never returned before,
+/// `Ok(false)` for a terminal page (no token, or an empty one, which
+/// `Listing::page` also filters out), and an error for a repeated
+/// token — including a cycle longer than one step — so traversal
+/// always terminates and a failed or cyclic listing is never
+/// reported complete. Property-tested in
+/// `crates/object-storage/tests/property_pagination.rs`.
+#[derive(Default)]
+pub struct ListingCursor {
+    current: Option<String>,
+    seen: HashSet<String>,
+}
+
+impl ListingCursor {
+    pub fn new() -> Self {
+        Self::default()
     }
-    *cursor = Some(next);
-    Ok(true)
+
+    /// Token for the next page request, `None` for the first page.
+    pub fn current(&self) -> Option<&str> {
+        self.current.as_deref()
+    }
+
+    /// Record a page's continuation token. See the type contract.
+    pub fn advance(&mut self, next: Option<String>) -> Result<bool> {
+        let Some(next) = next.filter(|token| !token.is_empty()) else {
+            return Ok(false);
+        };
+        if !self.seen.insert(next.clone()) {
+            return Err("Object Storage returned a repeated listing cursor".into());
+        }
+        self.current = Some(next);
+        Ok(true)
+    }
 }
 
 #[derive(Default)]
@@ -294,12 +320,11 @@ pub(super) fn delete(
     let force = flag(values, "force");
     let workers = if dry { 1 } else { operation_workers(values)? };
     let mut result = Deletion::default();
-    let mut cursor = None;
-    let mut seen = HashSet::new();
+    let mut cursor = ListingCursor::new();
     let mut processed = HashSet::new();
     let mut first = true;
     loop {
-        let (objects, next) = listing.page(cursor.as_deref())?;
+        let (objects, next) = listing.page(cursor.current())?;
         let mut jobs = Vec::new();
         for object in objects {
             if exact_name.is_some_and(|name| name != object.name)
@@ -358,7 +383,7 @@ pub(super) fn delete(
             }
         }
         first = false;
-        if !next_cursor(&mut cursor, &mut seen, next)? {
+        if !cursor.advance(next)? {
             break;
         }
     }

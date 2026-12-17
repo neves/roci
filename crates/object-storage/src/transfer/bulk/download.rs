@@ -105,12 +105,11 @@ fn run(
         fields: DOWNLOAD_FIELDS,
     };
     let mut summary = DownloadResult::default();
-    let mut cursor = None;
-    let mut seen = HashSet::new();
+    let mut cursor = ListingCursor::new();
     let mut destinations = HashSet::new();
     loop {
-        let (objects, next) = listing.page(cursor.as_deref())?;
-        if cursor.is_none() && next.is_some() && !(dry || overwrite || no_overwrite) {
+        let (objects, next) = listing.page(cursor.current())?;
+        if cursor.current().is_none() && next.is_some() && !(dry || overwrite || no_overwrite) {
             overwrite = roci_cli_engine::input::confirm(
                 "You are downloading more than 1000 objects, do you want to overwrite all?",
             );
@@ -210,7 +209,7 @@ fn run(
             });
         }
         summary.execute(client, bucket, &options, &root, &jobs)?;
-        if !next_cursor(&mut cursor, &mut seen, next)? {
+        if !cursor.advance(next)? {
             break;
         }
     }

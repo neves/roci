@@ -933,6 +933,88 @@ fn sync_upload_never_deletes_from_an_incomplete_listing() {
     fails(&output, "repeated listing cursor");
 }
 
+#[test]
+fn bulk_delete_dry_run_traverses_empty_pages_to_the_terminal_page() {
+    // Representative generated case replayed through the loopback
+    // recorder (ticket 91): an empty page with a continuation is
+    // followed, item order is retained, and the terminal page
+    // produces no trailing request — the recorder fails on any
+    // request beyond these exact targets.
+    let output = run(
+        &["bulk-delete", "--dry-run"],
+        None,
+        "",
+        vec![
+            Step::get(
+                OBJECTS,
+                json!({"objects": [{"name": "a"}], "nextStartWith": "tok-b"}),
+            ),
+            Step::get(
+                "/n/store/b/demo/o?start=tok-b&limit=1000&fields=name",
+                json!({"objects": [], "nextStartWith": "tok-c"}),
+            ),
+            Step::get(
+                "/n/store/b/demo/o?start=tok-c&limit=1000&fields=name",
+                objects(&["b", "c"]),
+            ),
+        ],
+    );
+    let document: Value = serde_json::from_str(&succeeds(&output)).unwrap();
+    assert_eq!(document["deleted-objects"], json!(["a", "b", "c"]));
+    assert_eq!(document["delete-failures"], json!({}));
+}
+
+#[test]
+fn sync_upload_never_deletes_from_a_cyclic_or_failed_listing() {
+    // Minimized multi-step cycle (tok-a -> tok-b -> tok-a) and a
+    // second-page failure, replayed through the loopback recorder:
+    // the destructive sync consumer must not issue any DELETE for a
+    // listing that never completed, so neither step list contains
+    // one and the recorder rejects any extra request.
+    let source = tempfile::tempdir().unwrap();
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::get(
+                OBJECTS,
+                json!({"objects": [{"name": "extra-a"}], "nextStartWith": "tok-a"}),
+            ),
+            Step::get(
+                "/n/store/b/demo/o?start=tok-a&limit=1000&fields=name",
+                json!({"objects": [{"name": "extra-b"}], "nextStartWith": "tok-b"}),
+            ),
+            Step::get(
+                "/n/store/b/demo/o?start=tok-b&limit=1000&fields=name",
+                json!({"objects": [{"name": "extra-c"}], "nextStartWith": "tok-a"}),
+            ),
+        ],
+    );
+    fails(&output, "repeated listing cursor");
+
+    let output = run(
+        &["sync", "--src-dir", ".", "--delete"],
+        Some(source.path()),
+        "",
+        vec![
+            Step::get(BUCKET, json!({})),
+            Step::get(
+                OBJECTS,
+                json!({"objects": [{"name": "extra"}], "nextStartWith": "tok-a"}),
+            ),
+            Step::json(
+                "GET",
+                "/n/store/b/demo/o?start=tok-a&limit=1000&fields=name",
+                403,
+                json!({"message": "listing refused"}),
+            ),
+        ],
+    );
+    fails(&output, "listing refused");
+}
+
 #[cfg(unix)]
 #[test]
 fn sync_download_propagates_local_listing_errors_without_deleting() {

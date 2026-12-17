@@ -469,10 +469,9 @@ pub(super) fn sync_upload(
         };
         let mut deletion = Deletion::default();
         let mut jobs = Vec::new();
-        let mut cursor = None;
-        let mut seen = HashSet::new();
+        let mut cursor = ListingCursor::new();
         loop {
-            let (objects, next) = listing.page(cursor.as_deref())?;
+            let (objects, next) = listing.page(cursor.current())?;
             for object in objects {
                 if object.name.starts_with(prefix.unwrap_or_default())
                     && !matches!(object.name.as_str(), "" | "." | "..")
@@ -482,7 +481,7 @@ pub(super) fn sync_upload(
                     jobs.push((object.name, None));
                 }
             }
-            match next_cursor(&mut cursor, &mut seen, next) {
+            match cursor.advance(next) {
                 Ok(true) => continue,
                 Ok(false) => break,
                 Err(error) => return Err(error),
