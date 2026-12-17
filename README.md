@@ -32,7 +32,7 @@ cargo build --locked --release
 ./target/release/roci iam region list
 ```
 
-Run `roci setup config` to create an OCI profile interactively. Use `roci setup keys` to generate a signing key pair, `roci setup bootstrap` to sign in through a browser and register a key, or `roci setup autocomplete` to install shell completion.
+Run `roci doctor` to diagnose local configuration and authentication setup without contacting OCI (exit 0 for ok/warning, 1 for error findings, 2 for usage errors). Run `roci setup config` to create an OCI profile interactively. Use `roci setup keys` to generate a signing key pair, `roci setup bootstrap` to sign in through a browser and register a key, or `roci setup autocomplete` to install shell completion.
 
 ## Speed and size
 

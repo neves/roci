@@ -47,6 +47,7 @@ Separate integration tests exercise the [Object Storage transfer commands](../te
 | Version and help | `roci --version` reports the roci release. OCI-compatible help uses the upstream `oci` command name. |
 | Unimplemented commands | Commands such as `rover device data-sync task list` appear in the pinned inventory. Running them exits with status 3 and a diagnostic. roci does not invoke the Oracle CLI as a fallback. |
 | Self-update | `roci update` and `roci update --check` are roci extensions for managing direct installs. |
+| Doctor | `roci doctor` is a roci extension that diagnoses local configuration and authentication setup by reusing the `profile diagnose` checks. It is not a pinned OCI route: it displays no credential values, attempts no authentication, makes no network requests and writes no configuration. Exit status is 0 for `ok` or `warning`, 1 for error findings (including an unreadable config file) and 2 for usage errors. |
 | Object Storage sync | With `--delete`, roci preserves local symlinks and skips deletion when transfers fail. |
 | Cloud Bridge | The two `discovery asset-source create` and `update` entries reproduce an upstream callback error. They have no verified success case. |
 

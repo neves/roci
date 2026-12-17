@@ -3,6 +3,7 @@ mod body;
 mod client;
 mod config;
 mod data_flow;
+mod doctor;
 mod endpoint;
 mod firewall;
 mod functions;
@@ -188,6 +189,17 @@ fn main() -> ExitCode {
     let mut rc = rc::RcFile::load(invocation.rc_file.clone());
     if let Some(profile) = rc.select(invocation.profile.clone()) {
         invocation.global.extend(["--profile".into(), profile]);
+    }
+    // Local extension, registered separately from the pinned OCI
+    // routes (like `roci update`): never resolved through the OCI
+    // command inventory.
+    if invocation.rest.first().is_some_and(|word| word == "doctor") {
+        return doctor::run(
+            &invocation.global,
+            invocation.profile.as_deref(),
+            &invocation.rest[1..],
+            invocation.help,
+        );
     }
     let (command, mut args) = command::resolve(&rc, invocation.rest);
     let path = &command.path;

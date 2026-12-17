@@ -66,19 +66,67 @@ fn auth_type(values: Option<&Map<String, Value>>) -> &'static str {
     }
 }
 
-pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
-    let (path, defaults, sections) = match roci_cli_engine::profile_list::load_config(global) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("ClickException: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let name = explicit_profile
+/// One diagnosis finding, shared by `profile diagnose` rendering and
+/// the `roci doctor` extension so both report identical checks.
+pub struct Finding {
+    pub severity: &'static str,
+    pub code: &'static str,
+    pub message: String,
+    pub field: Option<String>,
+    pub path: Option<String>,
+}
+
+/// The full local diagnosis of one effective profile. Contains no
+/// credential values beyond the identifiers `profile diagnose` already
+/// prints in `details`; doctor renders only the safe subset.
+pub struct Diagnosis {
+    pub status: &'static str,
+    pub profile: String,
+    pub active: bool,
+    pub config_file: String,
+    pub region: Option<String>,
+    pub effective_region: Option<String>,
+    pub auth_type: &'static str,
+    pub effective_auth_type: String,
+    pub findings: Vec<Finding>,
+    /// Referenced credential files as (field, resolved path) pairs.
+    pub referenced_files: Vec<(String, String)>,
+    details: Option<Map<String, Value>>,
+}
+
+impl Diagnosis {
+    /// Recompute `status` after a caller appends findings (doctor's
+    /// readability check), using the same severity precedence.
+    pub fn refresh_status(&mut self) {
+        self.status = status_for(&self.findings);
+    }
+}
+
+fn status_for(findings: &[Finding]) -> &'static str {
+    if findings.iter().any(|item| item.severity == "error") {
+        "error"
+    } else if findings.iter().any(|item| item.severity == "warning") {
+        "warning"
+    } else {
+        "ok"
+    }
+}
+
+/// The effective profile name: explicit flag, then `--profile`, then
+/// `OCI_CLI_PROFILE`, then `DEFAULT`.
+pub fn effective_profile_name(global: &[String], explicit_profile: Option<&str>) -> String {
+    explicit_profile
         .map(str::to_owned)
         .or_else(|| option(global, "--profile"))
         .or_else(|| env::var("OCI_CLI_PROFILE").ok())
-        .unwrap_or_else(|| "DEFAULT".into());
+        .unwrap_or_else(|| "DEFAULT".into())
+}
+
+/// Run the local profile checks. Reads only the config file and stats
+/// referenced files: no network, no authentication, no writes.
+pub fn diagnose(global: &[String], explicit_profile: Option<&str>) -> Result<Diagnosis, String> {
+    let (path, defaults, sections) = roci_cli_engine::profile_list::load_config(global)?;
+    let name = effective_profile_name(global, explicit_profile);
     let own = sections
         .iter()
         .find(|(section, _)| section == &name)
@@ -104,31 +152,32 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
         .or(env_auth.clone())
         .unwrap_or_else(|| "api_key".into());
     let mut findings = Vec::new();
+    let mut referenced_files = Vec::new();
 
     let configured = option(global, "--config-file")
         .or_else(|| env::var("OCI_CLI_CONFIG_FILE").ok())
         .unwrap_or_else(|| "~/.oci/config".into());
     if configured == "~/.oci/config" && path.ends_with(".oraclebmc/config") {
-        findings.push(finding(
-            "info",
-            "config_path_fallback_used",
-            format!(
+        findings.push(Finding {
+            severity: "info",
+            code: "config_path_fallback_used",
+            message: format!(
                 "Using fallback config path {path} because the default config path was not used."
             ),
-            None,
-            Some(&path),
-        ));
+            field: None,
+            path: Some(path.to_owned()),
+        });
     }
 
     if let Some(values_ref) = values.as_ref() {
         if profile_auth == "unknown" {
-            findings.push(finding(
-                "error",
-                "unknown_auth_type",
-                format!("{label} does not have enough local fields to infer auth type."),
-                None,
-                None,
-            ));
+            findings.push(Finding {
+                severity: "error",
+                code: "unknown_auth_type",
+                message: format!("{label} does not have enough local fields to infer auth type."),
+                field: None,
+                path: None,
+            });
         }
         let required: &[&str] = match effective_auth.as_str() {
             "api_key" => &["user", "tenancy", "fingerprint", "key_file"],
@@ -138,37 +187,38 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
         };
         for field in required {
             if str_value(values_ref, field).is_none() {
-                findings.push(finding(
-                    "error",
-                    "missing_required_field",
-                    format!("{label} is missing required field '{field}' for auth type '{effective_auth}'."),
-                    Some(field),
-                    None,
-                ));
+                findings.push(Finding {
+            severity: "error",
+            code: "missing_required_field",
+            message: format!("{label} is missing required field '{field}' for auth type '{effective_auth}'."),
+            field: Some((*field).to_owned()),
+            path: None,
+        });
             }
         }
         if effective_region.as_deref().is_none_or(str::is_empty) {
-            findings.push(finding(
-                "error",
-                "region_missing",
-                format!("{label} has no region and OCI_CLI_REGION is not set."),
-                Some("region"),
-                None,
-            ));
+            findings.push(Finding {
+                severity: "error",
+                code: "region_missing",
+                message: format!("{label} has no region and OCI_CLI_REGION is not set."),
+                field: Some("region".to_owned()),
+                path: None,
+            });
         }
         for field in ["key_file", "security_token_file", "delegation_token_file"] {
             let Some(file) = str_value(values_ref, field) else {
                 continue;
             };
             let resolved = resolved_file(&file);
+            referenced_files.push((field.to_owned(), resolved.clone()));
             if !PathBuf::from(&resolved).is_file() {
-                findings.push(finding(
-                    "error",
-                    "missing_credential_file",
-                    format!("{label} references {field} that does not exist: {resolved}."),
-                    Some(field),
-                    Some(&resolved),
-                ));
+                findings.push(Finding {
+                    severity: "error",
+                    code: "missing_credential_file",
+                    message: format!("{label} references {field} that does not exist: {resolved}."),
+                    field: Some(field.to_owned()),
+                    path: Some(resolved.to_owned()),
+                });
             }
         }
         let tokens: Vec<_> = ["security_token_file", "delegation_token_file"]
@@ -181,25 +231,27 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
             .collect();
         if tokens.len() > 1 {
             let names = tokens.join(", ");
-            findings.push(finding(
-                "warning",
-                "ambiguous_auth_config",
-                format!("{label} has multiple token auth fields configured: {names}."),
-                Some(&tokens.join(",")),
-                None,
-            ));
+            findings.push(Finding {
+                severity: "warning",
+                code: "ambiguous_auth_config",
+                message: format!("{label} has multiple token auth fields configured: {names}."),
+                field: Some(tokens.join(",")),
+                path: None,
+            });
         }
         if !tokens.is_empty() && !api_key.is_empty() {
             let mut fields = tokens.clone();
             fields.extend(api_key);
             let names = fields.join(", ");
-            findings.push(finding(
-                "warning",
-                "ambiguous_auth_config",
-                format!("{label} mixes token auth fields with API-key-only fields: {names}."),
-                Some(&fields.join(",")),
-                None,
-            ));
+            findings.push(Finding {
+                severity: "warning",
+                code: "ambiguous_auth_config",
+                message: format!(
+                    "{label} mixes token auth fields with API-key-only fields: {names}."
+                ),
+                field: Some(fields.join(",")),
+                path: None,
+            });
         }
         if explicit_region.is_none()
             && env_region.is_some()
@@ -207,16 +259,16 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
             && env_region != region
         {
             let value = env_region.as_deref().unwrap();
-            findings.push(finding(
-                "info",
-                "region_overridden_by_env",
-                format!(
+            findings.push(Finding {
+                severity: "info",
+                code: "region_overridden_by_env",
+                message: format!(
                     "OCI_CLI_REGION overrides profile region '{}' with '{value}'.",
                     region.as_deref().unwrap()
                 ),
-                Some("region"),
-                None,
-            ));
+                field: Some("region".to_owned()),
+                path: None,
+            });
         }
         if explicit_auth.is_none()
             && env_auth.is_some()
@@ -224,59 +276,109 @@ pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
             && env_auth.as_deref() != Some(profile_auth)
         {
             let value = env_auth.as_deref().unwrap();
-            findings.push(finding(
-                "warning",
-                "auth_overridden_by_env",
-                format!("OCI_CLI_AUTH overrides inferred profile auth type '{profile_auth}' with '{value}'."),
-                Some("auth"),
-                None,
-            ));
+            findings.push(Finding {
+            severity: "warning",
+            code: "auth_overridden_by_env",
+            message: format!("OCI_CLI_AUTH overrides inferred profile auth type '{profile_auth}' with '{value}'."),
+            field: Some("auth".to_owned()),
+            path: None,
+        });
         }
     } else {
-        findings.push(finding(
-            "error",
-            "missing_profile",
-            format!("{label} does not exist in config file {path}."),
-            None,
-            None,
-        ));
+        findings.push(Finding {
+            severity: "error",
+            code: "missing_profile",
+            message: format!("{label} does not exist in config file {path}."),
+            field: None,
+            path: None,
+        });
     }
-    let status = if findings.iter().any(|item| item["severity"] == "error") {
-        "error"
-    } else if findings.iter().any(|item| item["severity"] == "warning") {
-        "warning"
-    } else {
-        "ok"
+    let details = values.as_ref().map(|values| {
+        let mut details = Map::new();
+        details.insert(
+            "tenancy".into(),
+            values.get("tenancy").cloned().unwrap_or(Value::Null),
+        );
+        details.insert(
+            "user".into(),
+            values.get("user").cloned().unwrap_or(Value::Null),
+        );
+        details.insert(
+            "fingerprint".into(),
+            values.get("fingerprint").cloned().unwrap_or(Value::Null),
+        );
+        details.insert(
+            "key-file-status".into(),
+            json!(roci_cli_engine::profile_list::status(values, "key_file")),
+        );
+        details.insert(
+            "security-token-file-status".into(),
+            json!(roci_cli_engine::profile_list::status(
+                values,
+                "security_token_file"
+            )),
+        );
+        details.insert(
+            "delegation-token-file-status".into(),
+            json!(roci_cli_engine::profile_list::status(
+                values,
+                "delegation_token_file"
+            )),
+        );
+        details
+    });
+    Ok(Diagnosis {
+        status: status_for(&findings),
+        profile: name,
+        active: values.is_some(),
+        config_file: path,
+        region,
+        effective_region,
+        auth_type: profile_auth,
+        effective_auth_type: effective_auth,
+        findings,
+        referenced_files,
+        details,
+    })
+}
+
+pub fn run(global: &[String], explicit_profile: Option<&str>) -> ExitCode {
+    let diagnosis = match diagnose(global, explicit_profile) {
+        Ok(diagnosis) => diagnosis,
+        Err(error) => {
+            eprintln!("ClickException: {error}");
+            return ExitCode::FAILURE;
+        }
     };
-    let details = values.as_ref().map(|values| json!({
-        "tenancy": values.get("tenancy").cloned().unwrap_or(Value::Null),
-        "user": values.get("user").cloned().unwrap_or(Value::Null),
-        "fingerprint": values.get("fingerprint").cloned().unwrap_or(Value::Null),
-        "key-file-status": roci_cli_engine::profile_list::status(values, "key_file"),
-        "security-token-file-status": roci_cli_engine::profile_list::status(values, "security_token_file"),
-        "delegation-token-file-status": roci_cli_engine::profile_list::status(values, "delegation_token_file")
-    }));
+    let findings: Vec<Value> = diagnosis
+        .findings
+        .iter()
+        .map(|item| {
+            finding(
+                item.severity,
+                item.code,
+                item.message.clone(),
+                item.field.as_deref(),
+                item.path.as_deref(),
+            )
+        })
+        .collect();
     let mut document = json!({
-        "status": status,
-        "profile": name,
-        "active": values.is_some(),
-        "config-file": path,
-        "region": region,
-        "effective-region": effective_region,
-        "auth-type": profile_auth,
-        "effective-auth-type": effective_auth,
+        "status": diagnosis.status,
+        "profile": diagnosis.profile,
+        "active": diagnosis.active,
+        "config-file": diagnosis.config_file,
+        "region": diagnosis.region,
+        "effective-region": diagnosis.effective_region,
+        "auth-type": diagnosis.auth_type,
+        "effective-auth-type": diagnosis.effective_auth_type,
         "findings": findings
     });
-    if let Some(details) = details {
+    if let Some(details) = diagnosis.details {
         document
             .as_object_mut()
             .expect("profile diagnosis is an object")
-            .extend(
-                details
-                    .as_object()
-                    .expect("profile details are an object")
-                    .clone(),
-            );
+            .extend(details);
     }
     let mut output = Vec::new();
     crate::output::write_envelope(&mut output, document, &crate::output::Format::default())
