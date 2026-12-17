@@ -124,7 +124,7 @@ The 100 tickets below follow the approved dependency order. Ticket files carry t
 | [77 — Introduce command compatibility inspection](issues/77-compatibility-command.md) | Feature | 13 | — [Answer](issues/77-compatibility-command.md#answer) |
 | [78 — Add offline command search](issues/78-offline-search.md) | Feature | None | — [Answer](issues/78-offline-search.md#answer) |
 | [79 — Improve self-update diagnostics](issues/79-update-diagnostics.md) | Feature | None | — [Answer](issues/79-update-diagnostics.md#answer) |
-| [80 — Verify Roci extension compatibility](issues/80-extension-compatibility.md) | Verification | 74, 75, 76, 77, 78, 79 | — | — |
+| [80 — Verify Roci extension compatibility](issues/80-extension-compatibility.md) | Verification | 74, 75, 76, 77, 78, 79 | — [Answer](issues/80-extension-compatibility.md#answer) |
 
 ## Agent engineering and code quality
 

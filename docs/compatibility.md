@@ -42,6 +42,18 @@ Reviewed gap records become follow-up tickets with `gap-tickets gaps.json [--sel
 
 Separate integration tests exercise the [Object Storage transfer commands](../tests/object_transfer.rs), [profile and key setup](../tests/setup.rs), and [browser bootstrap](../tests/setup_bootstrap.rs). The [seeded parity fixtures](../tests/fuzz-regressions.json) replay additional responses and request headers captured from the pinned Oracle CLI, including one modeled JSON-body POST (`network vcn create`) whose method, body and signature inputs are verified on replay. The table reports the manifest suite.
 
+## Roci extensions
+
+These commands are roci features, not pinned Oracle OCI CLI routes. They have no aliases, none shadows a pinned service or leaf (the pinned inventory stays at 9,397 leaves), and each prints its own usage with `--help` (exit 0, stdout); usage errors exit 2 with usage on stderr and nothing on stdout. They are documented here and in the README rather than in the pinned root help or shell-completion candidates, which reproduce the upstream surface unchanged.
+
+| Extension | Syntax | Offline behavior | Exit status |
+| --- | --- | --- | --- |
+| `roci update` | `roci update [--check]` (first argument only; after a global flag it is an upstream unknown command) | Contacts GitHub through the GitHub CLI; `--check` never replaces the binary, and package-managed installs can only check | 0 up to date/available/updated, 1 failure with a `next step:` hint, 2 usage |
+| `roci doctor` | `roci doctor [--json] [--profile NAME] [--config-file PATH] [--region REGION] [--auth TYPE]` (global `--profile`/`--region` also accepted) | Local only: no credential values shown, no authentication, no network, no writes | 0 ok/warning, 1 error findings, 2 usage |
+| `roci completion` | `roci completion <bash\|powershell>` | Prints the completion definition to stdout; writes nothing | 0 printed, 1 write failure, 2 unsupported shell/usage |
+| `roci compatibility` | `roci compatibility <command...>` | Embedded snapshot only; reads/writes no files | 0 reported (including unknown commands), 2 usage |
+| `roci search-commands` | `roci search-commands <query...>` | Embedded paths/help only; no credentials, network, files, or persistent index. Named to avoid shadowing the pinned upstream `search` service | 0 matches, 1 no match/write failure, 2 usage including empty query |
+
 ## Known differences
 
 | Area | Behavior in roci |
