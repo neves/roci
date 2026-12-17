@@ -53,7 +53,9 @@ binary is replaced by rename only after every check passes, and the
 directory is synced after the rename on Unix. Killing an update
 mid-download therefore leaves the previous verified binary running
 and at most a stale staging directory, which the next update reclaims
-under the lock before staging its own download. Failed updates remove
+under the lock before staging its own download; `--check`, managed,
+up-to-date and early-failure paths never reach staging and leave it
+for that next install attempt. Failed updates remove
 their staging directory. Unix rename replacement is atomic within the
 directory; Windows cannot replace a running executable, hence the
 `roci.previous.exe` retention above — there is a brief window where
@@ -61,3 +63,27 @@ directory; Windows cannot replace a running executable, hence the
 renaming the previous file back is the recovery. Managed installs
 (Homebrew, Scoop, mise, Nix, system packages) are refused before any
 download and remain the package manager's responsibility.
+
+The recovery state machine (executable model and bounded enumeration
+in `tests/update.rs`, ticket 95) tracks the installed artifact
+separately from staged files. Legal states are the previous or the
+new verified binary, each with no stage or one stale stage:
+
+| Event | Installed after | Stage after |
+| --- | --- | --- |
+| Managed refusal, `--check`, up to date, query/lock/installed-version failure, kill before staging | unchanged | unchanged |
+| Download, checksum, SBOM, attestation, extraction, candidate-version, sync or replace failure | unchanged | removed (stale stage reclaimed first) |
+| Kill during staging or cleanup | unchanged | stale, reclaimed by the next install attempt |
+| Kill after the rename, before cleanup | new verified binary | stale, reclaimed by the next install attempt |
+| Success | new verified binary | removed |
+
+Only the last two rows change the installed binary, and both happen
+after checksum, SBOM, attestation and candidate-version checks pass;
+no transition installs an unverified candidate or downgrades, and
+there is no public rollback command. The model covers Unix rename
+replacement and sequences of failures/restarts up to its stated
+bound. Outside it: the Windows two-rename window above, power-loss
+durability beyond the best-effort directory sync, a same-directory
+writer swapping files between verification and rename, and trust in
+`gh`/`tar` themselves. No atomicity beyond the platform rename
+contract is assumed.

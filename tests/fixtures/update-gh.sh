@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+# Optional invocation log for transition-trace tests (ticket 95).
+if [ -n "${UPDATE_LOG:-}" ]; then printf 'gh %s\n' "$*" >> "$UPDATE_LOG"; fi
 case "$1 $2" in
   "release view")
     case "$UPDATE_MODE" in
@@ -100,7 +102,8 @@ case "$1 $2" in
           fi
           ;;
       esac
-      tar -czf "$3" -C "$tmp" roci
+      # Fixture-internal repack, not a roci tool invocation: keep it out of the trace log.
+      UPDATE_LOG= tar -czf "$3" -C "$tmp" roci
       rm -rf "$tmp"
       ;;
     esac
