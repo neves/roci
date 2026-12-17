@@ -55,6 +55,7 @@ The tickets below follow the approved dependency order. Ticket files carry the c
 | [33 — Optimize platform smoke checks](issues/33-platform-smoke.md) | CI | 26 | — [Answer](issues/33-platform-smoke.md#answer) |
 | [34 — Verify automatic CI cancellation](issues/34-ci-cancellation.md) | Verification | None | — [Answer](issues/34-ci-cancellation.md#answer) |
 | [101 — Benchmark coverage test workers](issues/101-coverage-workers.md) | Benchmark | None | — [Answer](issues/101-coverage-workers.md#answer) |
+| [102 — Reserve ThinLTO for release CI](issues/102-release-only-thinlto.md) | CI | None | — [Answer](issues/102-release-only-thinlto.md#answer) |
 
 ## Automated Oracle OCI CLI upgrades (P1)
 

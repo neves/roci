@@ -568,7 +568,7 @@ cheap static checks run as individual stages so each outcome is
 visible and failures surface before the long stage; `scripts/ci.sh`
 re-runs them (about two seconds) as part of its own unchanged
 pipeline, so CI remains usable directly. The expensive work —
-formatting, linting, the release build, required tests, the SoftHSM
+formatting, linting, the fast-profile build, required tests, the SoftHSM
 token exercise, the full parity replay and coverage — runs exactly
 once, inside `scripts/ci.sh`; verify adds no second replay. After
 CI, verify reconciles the stage against its own artifacts: the

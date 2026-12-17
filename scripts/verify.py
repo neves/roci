@@ -16,7 +16,7 @@ required check exactly once at the granularity that matters:
   inapplicable when the corpus is unchanged (then independent
   recapture is inapplicable and the recorded replay stays
   Python-free);
-- the full suite — formatting, linting, release build, required
+- the full suite — formatting, linting, fast-profile build, required
   tests, the SoftHSM token exercise, the full parity replay and
   coverage — runs once, inside `scripts/ci.sh`, in a loopback-only
   network namespace with only approved settings passed in. There is
@@ -208,7 +208,7 @@ def build_plan(root, base_ref=None, reference_python=None,
     stages.append(Stage(
         "local-ci", True, None,
         "unshare -Urn bash -ec 'ip link set lo up; scripts/ci.sh'",
-        detail="fmt, clippy, release build, required tests, SoftHSM "
+        detail="fmt, clippy, fast-profile build, required tests, SoftHSM "
                "token exercise, full parity replay and coverage, "
                "once, via scripts/ci.sh in a loopback-only namespace"))
     if base_ref:

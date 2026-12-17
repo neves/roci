@@ -115,9 +115,8 @@ jobs:
           name: compatibility-${{ github.sha }}-${{ github.run_attempt }}
           path: compatibility-report/
           if-no-files-found: warn
-      # Timing report from the release build inside ci.sh; never a
-      # second build. Missing report (failed/cached build) must not
-      # hide the original status.
+      # Timing report from the fast-profile build inside ci.sh.
+      # Keep the original status when the report is missing.
       - name: Record Cargo timing metadata
         if: always()
         run: |
@@ -127,7 +126,7 @@ jobs:
             echo "attempt: ${{ github.run_attempt }}"
             echo "runner: ${{ runner.os }}-${{ runner.arch }}"
             echo "cargo: $(cargo --version)"
-            echo "profile: release"
+            echo "profile: fast"
           } > target/cargo-timings/metadata.txt
       - name: Upload Cargo timing report
         if: always()
@@ -151,14 +150,16 @@ jobs:
       - name: Select stable Rust
         run: rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: fast-profile
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
       - name: Clear stale Cargo timing reports
         shell: bash
         run: rm -rf target/cargo-timings
       # One Cargo invocation builds all smoke executables in parallel;
-      # the script then runs each with its exact filter and fails on
-      # a missing match. Same tests, profile, and offline operation.
+      # the script then runs each offline with its test filter and
+      # verifies the expected tests executed.
       - name: Verify platform smoke checks
         shell: bash
         run: bash scripts/platform-smoke.sh
@@ -172,7 +173,7 @@ jobs:
             echo "attempt: ${{ github.run_attempt }}"
             echo "runner: ${{ runner.os }}-${{ runner.arch }}"
             echo "cargo: $(cargo --version)"
-            echo "profile: release"
+            echo "profile: fast"
           } > target/cargo-timings/metadata.txt
       - name: Upload Cargo timing report
         if: always()

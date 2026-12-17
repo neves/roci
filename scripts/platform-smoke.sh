@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 build_json="$(mktemp)"
 trap 'rm -f "$build_json"' EXIT
 
-cargo test --locked --offline --release --timings --no-run \
+cargo test --locked --offline --profile fast --timings --no-run \
   --message-format=json \
   -p roci --test iam_smoke --test download --test config \
   -p roci-session --lib > "$build_json"

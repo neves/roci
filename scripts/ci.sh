@@ -47,15 +47,11 @@ rm -f "$compat_dir/parity-report.json" \
 scripts/offline.sh bash -ec '
   cargo fmt --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
-  cargo build --locked --release --timings
+  cargo build --locked --profile fast --timings
 '
 
-# Optimized execution check with the fast profile (no ThinLTO relink):
-# signed loopback requests through the optimized binary. The full
-# parity corpus runs once, instrumented, in the coverage phase below;
-# it previously ran twice (fast, then coverage) with identical cases
-# and assertions. The release build above still verifies the
-# distributed ThinLTO binary compiles.
+# Exercise the optimized binary with signed loopback requests.
+# The full parity corpus runs in the instrumented coverage phase below.
 scripts/offline.sh env ROCI_REQUIRE_TESTS=1 \
   python3 scripts/required_tests.py \
     --expect startup_smoke \

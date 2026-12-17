@@ -78,7 +78,7 @@ unshare -Urn bash -ec 'ip link set lo up; scripts/offline.sh env PATH="$PATH" TM
 """
 
 [tasks.ci]
-description = "Run the full local Linux CI pipeline offline (fmt, clippy, release, parity, coverage; needs SoftHSM)"
+description = "Run the full local Linux CI pipeline offline (fmt, clippy, fast build, parity, coverage; needs SoftHSM)"
 run = """
 mkdir -p target/tmp
 unshare -Urn bash -ec 'ip link set lo up; TMPDIR="$PWD/target/tmp" ROCI_TEST_SOFTHSM="${ROCI_TEST_SOFTHSM:-}" scripts/ci.sh'
