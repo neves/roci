@@ -6,15 +6,15 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 
 ## Measurement method
 
-- On the same machine (Linux, four available CPUs, Rust 1.100.1, default test profile, no explicit SoftHSM override), run `mise run test` once to warm the build cache after each code change.
+- On the same machine (Linux, four available CPUs, Rust 1.100.1, default test profile, no explicit SoftHSM override), warm the build cache before measuring. The baseline used a full run. For tickets, run the focused suite twice and prebuild all workspace tests with `cargo test --locked --workspace --no-run` under the same offline wrapper.
 - In Bash, run `TIMEFORMAT='%3R'` followed by `time mise run test`. Record elapsed seconds for one successful run, including the offline loopback wrapper, Cargo startup, workspace tests and doc tests. Keep the same test selection and avoid concurrent builds. Record any environment changes.
 - Record the new suite’s own harness time separately, using a focused run if it shares a binary. When a ticket lands, fill its row in completion order with the date, measured revision or base plus ticket, and total. Subtract the preceding completed total for the incremental change and the baseline for the cumulative change. Keep signed differences, including decreases. Small differences can come from system load. Repeat noisy measurements and note the range.
-- Publishing a ticket adds no executable tests. Pending rows have no measured increment. Commit each measurement with its implementation.
+- Revisions identify the parent commit plus the ticket changes under test. Pending rows have no measured increment.
 
 | Ticket | Date | Revision | Total (s) | Change (s) | Since baseline (s) | New suite (s) |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Baseline | 2026-12-20 | `a398bdc` | 214.649 | — | 0.000 | — |
-| [01 · credential redaction](issues/01-credential-redaction.md) | Pending | — | — | — | — | — |
+| [01 · credential redaction](issues/01-credential-redaction.md) | 2026-12-20 | `af9ee4d` + 01 | 216.027 | +1.378 | +1.378 | 0.06 |
 | [02 · JSON request serialization](issues/02-json-serialization.md) | Pending | — | — | — | — | — |
 | [03 · datetime normalization](issues/03-datetime.md) | Pending | — | — | — | — | — |
 | [04 · CLI configuration precedence](issues/04-configuration-precedence.md) | Pending | — | — | — | — | — |

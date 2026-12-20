@@ -87,9 +87,16 @@ fn redact_key_values(text: &str, key: &str) -> String {
         let value = &tail[value_start_in_tail..];
         let value_len = match quote {
             Some(q) => value.find(q).unwrap_or(value.len()),
-            None => value
-                .find(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ')' | ']' | '}' | '"'))
-                .unwrap_or(value.len()),
+            None => {
+                // The closing bracket in our placeholder belongs to the value.
+                let rest = value.strip_prefix(PLACEHOLDER).unwrap_or(value);
+                value.len() - rest.len()
+                    + rest
+                        .find(|c: char| {
+                            c.is_whitespace() || matches!(c, ',' | ';' | ')' | ']' | '}' | '"')
+                        })
+                        .unwrap_or(rest.len())
+            }
         };
         if value_len == 0 || &value[..value_len] == PLACEHOLDER {
             out.push_str(&text[cursor..key_end]);
@@ -143,6 +150,13 @@ mod tests {
         assert!(out.contains("done"), "{out}");
         let unterminated = redact("-----BEGIN PRIVATE KEY-----MARKER");
         assert!(!unterminated.contains("MARKER"), "{unterminated}");
+    }
+
+    #[test]
+    fn unquoted_placeholder_is_stable_and_does_not_hide_a_suffix() {
+        let once = "security_token=[REDACTED], done";
+        assert_eq!(redact(once), once);
+        assert_eq!(redact("security_token=[REDACTED]extra, done"), once);
     }
 
     #[test]
