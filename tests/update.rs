@@ -5,11 +5,40 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::{Command, Output},
+    process::{Child, Command, Output, Stdio},
+    sync::RwLock,
 };
 use tempfile::TempDir;
 
+// A child inherits other test threads' writable file descriptors until exec,
+// even with CLOEXEC. Executing one of those files in the meantime fails with
+// ETXTBSY. Keep writes and process creation disjoint, including tar and the
+// version probes. Release the guard before waiting for the child.
+static EXECUTABLES: RwLock<()> = RwLock::new(());
+
+trait FixtureCommand {
+    fn fixture_spawn(&mut self) -> Child;
+    fn fixture_output(&mut self) -> Output;
+}
+
+impl FixtureCommand for Command {
+    fn fixture_spawn(&mut self) -> Child {
+        let _guard = EXECUTABLES.read().unwrap();
+        self.spawn().unwrap()
+    }
+
+    fn fixture_output(&mut self) -> Output {
+        self.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .fixture_spawn()
+            .wait_with_output()
+            .unwrap()
+    }
+}
+
 fn executable(path: &Path, contents: impl AsRef<[u8]>) {
+    let _guard = EXECUTABLES.write().unwrap();
     fs::write(path, contents).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
@@ -41,8 +70,7 @@ fn update_command(path: &Path, fixture: &Path, mode: &str) -> Command {
 fn invoke(path: &Path, fixture: &Path, mode: &str, flags: &[&str]) -> Output {
     update_command(path, fixture, mode)
         .args(flags)
-        .output()
-        .unwrap()
+        .fixture_output()
 }
 
 #[test]
@@ -58,8 +86,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
 
     let output = update_command(&installed, fixture, "ok")
         .env("PATH", fixture.join("missing-tools"))
-        .output()
-        .unwrap();
+        .fixture_output();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("run GitHub CLI (gh)"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("next step: install the GitHub CLI"));
@@ -101,7 +128,8 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert!(Command::new("tar")
         .current_dir(fixture)
         .args(["-czf", &archive, "roci"])
-        .status()
+        .fixture_spawn()
+        .wait()
         .unwrap()
         .success());
     let sum = digest(&SHA256, &fs::read(&archive_file).unwrap());
@@ -184,8 +212,7 @@ fn direct_install_checks_then_replaces_only_verified_binary() {
     assert_eq!(
         Command::new(&installed)
             .arg("--version")
-            .output()
-            .unwrap()
+            .fixture_output()
             .stdout,
         format!("{}\n", version_after_current()).as_bytes()
     );
@@ -271,8 +298,7 @@ fn detects_managed_installs_in_configured_directories() {
         .env_remove("SCOOP")
         .env_remove("SCOOP_GLOBAL")
         .env("MISE_DATA_DIR", &manager_root)
-        .output()
-        .unwrap();
+        .fixture_output();
     assert_eq!(result.status.code(), Some(1), "{result:?}");
     assert!(String::from_utf8_lossy(&result.stderr).contains("Use mise to update"));
     assert_eq!(fs::read(&installed).unwrap(), original);
@@ -291,8 +317,7 @@ fn diagnostics_never_echo_gh_stderr_or_environment_secrets() {
 
     let output = update_command(&installed, fixture, "view-fail-secret")
         .env("UPDATE_SECRET", "synthetic-secret-value")
-        .output()
-        .unwrap();
+        .fixture_output();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("query latest release failed"), "{stderr}");
@@ -355,7 +380,8 @@ fn stage_release(fixture: &Path) -> (Vec<u8>, String) {
     assert!(Command::new("tar")
         .current_dir(fixture)
         .args(["-czf", &archive, "roci"])
-        .status()
+        .fixture_spawn()
+        .wait()
         .unwrap()
         .success());
     let sum = digest(&SHA256, &fs::read(fixture.join(&archive)).unwrap());
@@ -402,9 +428,7 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
     // Interrupt (SIGKILL) while the download is in flight: the stage
     // directory is left behind, but the installed binary is untouched
     // and still runs.
-    let mut child = update_command(&installed, fixture, "download-sleep")
-        .spawn()
-        .unwrap();
+    let mut child = update_command(&installed, fixture, "download-sleep").fixture_spawn();
     for _ in 0..200 {
         if fixture.join("download-started").exists() {
             break;
@@ -418,7 +442,7 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
         digest(&SHA256, &fs::read(&installed).unwrap()).as_ref(),
         original_digest.as_ref()
     );
-    let version = Command::new(&installed).arg("--version").output().unwrap();
+    let version = Command::new(&installed).arg("--version").fixture_output();
     assert_eq!(
         String::from_utf8(version.stdout).unwrap().trim(),
         env!("CARGO_PKG_VERSION")
@@ -442,7 +466,7 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Updated roci"));
     assert_eq!(fs::read(&installed).unwrap(), new);
     assert!(stale_stages(&bin).is_empty());
-    let version = Command::new(&installed).arg("--version").output().unwrap();
+    let version = Command::new(&installed).arg("--version").fixture_output();
     assert_eq!(
         String::from_utf8(version.stdout).unwrap().trim(),
         version_after_current()
@@ -745,7 +769,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn assert_installed(path: &Path, expected: &[u8], version: &str) {
     let actual = fs::read(path).unwrap();
     assert_eq!(sha256_hex(&actual), sha256_hex(expected), "digest");
-    let output = Command::new(path).arg("--version").output().unwrap();
+    let output = Command::new(path).arg("--version").fixture_output();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), version);
 }
@@ -771,8 +795,7 @@ fn invoke_logged(path: &Path, fixture: &Path, mode: &str, flags: &[&str]) -> (Ou
     let output = update_command(path, fixture, mode)
         .env("UPDATE_LOG", &log)
         .args(flags)
-        .output()
-        .unwrap();
+        .fixture_output();
     let trace = fs::read_to_string(&log)
         .unwrap_or_default()
         .lines()
