@@ -19,3 +19,4 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 | [03 · datetime normalization](issues/03-datetime.md) | Pending | — | — | — | — | — |
 | [04 · CLI configuration precedence](issues/04-configuration-precedence.md) | Pending | — | — | — | — | — |
 | [05 · Object Storage download integrity](issues/05-download-integrity.md) | Pending | — | — | — | — | — |
+| [06 · parameter validation and conversion](issues/06-parameter-validation.md) | Pending | — | — | — | — | — |
