@@ -15,3 +15,4 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Baseline | 2026-12-20 | `a398bdc` | 214.649 | — | 0.000 | — |
 | [01 · credential redaction](issues/01-credential-redaction.md) | Pending | — | — | — | — | — |
+| [02 · JSON request serialization](issues/02-json-serialization.md) | Pending | — | — | — | — | — |
