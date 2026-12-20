@@ -19,6 +19,6 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 | [03 · datetime normalization](issues/03-datetime.md) | 2026-12-20 | `c9ae8f4` + 03 | 219.897 | +1.876 | +5.248 | 0.03 |
 | [04 · CLI configuration precedence](issues/04-configuration-precedence.md) | 2026-12-20 | `26736bf` + 04 | 215.913 | -3.984 | +1.264 | 2.67 |
 | [05 · Object Storage download integrity](issues/05-download-integrity.md) | 2026-12-20 | `db4b874` + 05 | 215.399 | -0.514 | +0.750 | 0.55 |
-| [06 · parameter validation and conversion](issues/06-parameter-validation.md) | Pending | — | — | — | — | — |
+| [06 · parameter validation and conversion](issues/06-parameter-validation.md) | 2026-12-20 | `7e0c434` + 06 | 214.649 | -0.750 | +0.000 | 2.00 |
 | [07 · endpoint and region resolution](issues/07-endpoint-resolution.md) | Pending | — | — | — | — | — |
 | [08 · Unicode table rendering](issues/08-unicode-tables.md) | Pending | — | — | — | — | — |
