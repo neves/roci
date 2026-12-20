@@ -15,7 +15,7 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Baseline | 2026-12-20 | `a398bdc` | 214.649 | — | 0.000 | — |
 | [01 · credential redaction](issues/01-credential-redaction.md) | 2026-12-20 | `af9ee4d` + 01 | 216.027 | +1.378 | +1.378 | 0.06 |
-| [02 · JSON request serialization](issues/02-json-serialization.md) | Pending | — | — | — | — | — |
+| [02 · JSON request serialization](issues/02-json-serialization.md) | 2026-12-20 | `4e3d839` + 02 | 218.021 | +1.994 | +3.372 | 0.07 |
 | [03 · datetime normalization](issues/03-datetime.md) | Pending | — | — | — | — | — |
 | [04 · CLI configuration precedence](issues/04-configuration-precedence.md) | Pending | — | — | — | — | — |
 | [05 · Object Storage download integrity](issues/05-download-integrity.md) | Pending | — | — | — | — | — |
