@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 mod download;
+#[cfg(test)]
+mod property_download;
 mod upload;
 pub(super) use download::download;
 pub(super) use upload::upload;
