@@ -1,7 +1,7 @@
 use rsa::pkcs8::{EncodePrivateKey, LineEnding};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     path::Path,
     process::Command,
@@ -382,7 +382,18 @@ fn backup_copy_polls_the_destination_region() {
             if let Ok(connection) = listener.accept() {
                 break connection;
             }
-            assert!(!child.is_finished() && std::time::Instant::now() < deadline);
+            if child.is_finished() {
+                let out = child.join().unwrap();
+                panic!(
+                    "client exited before CONNECT {host}: {} {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timeout waiting for CONNECT {host}"
+            );
             std::thread::sleep(Duration::from_millis(10));
         };
         socket.set_nonblocking(false).unwrap();
@@ -421,6 +432,21 @@ fn backup_copy_polls_the_destination_region() {
                 .contains("opc-request-id: caller-id"),
             host == source
         );
+        // Closing with unread POST data can reset the TCP connection before
+        // the client sees the response and starts polling the destination.
+        if host == source {
+            let length = headers
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .expect("copy request must include Content-Length");
+            let mut payload = vec![0; length];
+            stream.read_exact(&mut payload).unwrap();
+            assert_eq!(payload, br#"{"destinationRegion": "us-phoenix-1"}"#);
+        }
         write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         stream.get_mut().flush().unwrap();
     }
