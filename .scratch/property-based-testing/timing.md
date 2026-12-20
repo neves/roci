@@ -18,3 +18,4 @@ The five existing property test binaries took **5.78 s** in total (parser 5.57 s
 | [02 · JSON request serialization](issues/02-json-serialization.md) | Pending | — | — | — | — | — |
 | [03 · datetime normalization](issues/03-datetime.md) | Pending | — | — | — | — | — |
 | [04 · CLI configuration precedence](issues/04-configuration-precedence.md) | Pending | — | — | — | — | — |
+| [05 · Object Storage download integrity](issues/05-download-integrity.md) | Pending | — | — | — | — | — |
