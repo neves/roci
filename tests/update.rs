@@ -428,7 +428,10 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
     // Interrupt (SIGKILL) while the download is in flight: the stage
     // directory is left behind, but the installed binary is untouched
     // and still runs.
-    let mut child = update_command(&installed, fixture, "download-sleep").fixture_spawn();
+    let mut child = update_command(&installed, fixture, "download-blocked")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .fixture_spawn();
     for _ in 0..200 {
         if fixture.join("download-started").exists() {
             break;
@@ -437,7 +440,11 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
     }
     assert!(fixture.join("download-started").exists());
     child.kill().unwrap();
-    child.wait().unwrap();
+    // Closing stdin releases the simulated download. Drain its inherited
+    // stderr to EOF before inspecting the stage or starting recovery.
+    let interrupted = child.wait_with_output().unwrap();
+    assert!(!interrupted.status.success());
+    assert!(interrupted.stderr.is_empty(), "{interrupted:?}");
     assert_eq!(
         digest(&SHA256, &fs::read(&installed).unwrap()).as_ref(),
         original_digest.as_ref()
@@ -447,10 +454,11 @@ fn killed_update_keeps_previous_binary_and_next_run_recovers() {
         String::from_utf8(version.stdout).unwrap().trim(),
         env!("CARGO_PKG_VERSION")
     );
-    assert_eq!(
-        stale_stages(&bin).len(),
-        1,
-        "killed update leaves its stage"
+    let stages = stale_stages(&bin);
+    assert_eq!(stages.len(), 1, "killed update leaves its stage");
+    assert!(
+        fs::read_dir(bin.join(&stages[0])).unwrap().next().is_none(),
+        "the interrupted download must not copy release files"
     );
 
     // A failed update cleans its own stage; the stale one is reclaimed

@@ -37,9 +37,14 @@ case "$1 $2" in
   "release download")
     [ "$3" = "v$UPDATE_NEW" ]
     if [ "$UPDATE_MODE" = download-fail ]; then exit 1; fi
-    if [ "$UPDATE_MODE" = download-sleep ]; then
+    if [ "$UPDATE_MODE" = download-blocked ]; then
       touch "$UPDATE_FIXTURE/download-started"
-      sleep 30
+      # The test owns the write end and closes it after killing the updater.
+      # Never resume copying into a stage that recovery may already reclaim.
+      if IFS= read -r _; then
+        echo "unexpected input during interrupted download" >&2
+      fi
+      exit 1
     fi
     dest=$PWD
     case "$UPDATE_MODE" in
